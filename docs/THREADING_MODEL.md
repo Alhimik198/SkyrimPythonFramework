@@ -54,3 +54,7 @@ Every `QueuedTask` and `EventSnapshot` stores `sessionGen = SessionManager::Gene
 - On shutdown (`RequestStop()`):
   - `FileWatcher::Stop()` signals its Win32 event and joins immediately.
   - `EventBridge::NotifyWake()` wakes the Python worker so it exits cleanly before process teardown.
+
+## 5. Batched Reads
+
+`spf.Batch` / `run_read_batch` parse all ops under the GIL, release it, and run every read inside **one** `RunSyncQuery` task. Because `DrainOnGameThread()` records the game thread id, nested `GameApi` sync queries run inline there. Results are converted back under the GIL. One batch = one frame wait regardless of the number of reads.

@@ -12,6 +12,7 @@ namespace SPF::Papyrus
 			std::string text;
 		};
 		static std::vector<UiCallResult> GetRecentUiCallResults();
+		static nlohmann::json            VariableToJson(const RE::BSScript::Variable& a_var);
 
 		static bool RegisterNativeFunctions(RE::BSScript::IVirtualMachine* a_vm);
 		static bool DispatchStaticCall(std::string a_scriptName, std::string a_funcName);

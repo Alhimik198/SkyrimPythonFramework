@@ -11,6 +11,8 @@
 - Docs: `PAPYRUS_INTEGRATION.md` described typed args as "planned"; tab/stub/example/test counts were inconsistent across docs.
 
 ### Added
+- **Batched reads** (`spf.Batch`, `spf.read_many`, native `run_read_batch`): N reads execute in ONE game-thread task instead of N frame-bound round trips (~16 ms each at 60 FPS). 30 read ops supported; results converted exactly like the matching `spf.*` functions.
+- **Papyrus event forwarding** (`PapyrusEventHook`, `spf.papyrus.on_event`): hooks `VirtualMachine::SendEvent`/`SendEventAll` (vtable 0x24/0x25) and forwards subscribed events — vanilla and custom events sent by other SKSE plugins (e.g. PO3 `OnActorKilled` after `PO3_Events_Form.RegisterForActorKilled`) — to Python as `papyrus:<event>` with converted arguments. No ESP or compiled receiver script; the native filter is synced automatically from EventBus subscriptions.
 - `spf.papyrus`: universal interop with Papyrus natives of any SKSE plugin — `script()` / `bind()` proxies, `describe()` / `list_scripts()` VM introspection, `available_extensions()`, `.psc` parser with default values, and `generate_bindings()` typed module generator (+ `papyrus.pyi`).
 - Native: `PapyrusBridge::DescribeScriptJson`, `ListLoadedScripts` (`_spf_native.describe_papyrus_script`, `list_papyrus_scripts`).
 - Control Center: **Papyrus Explorer** tab (loaded scripts, known extensions, signatures, call with JSON args, results); Events tab filter + pause; Diagnostics level/text filters, Copy, Enter-to-run console with persistent namespace and awaited Papyrus results.

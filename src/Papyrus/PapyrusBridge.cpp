@@ -1193,6 +1193,12 @@ namespace SPF::Papyrus
 		return res ? std::move(*res) : std::vector<std::string>{};
 	}
 
+	nlohmann::json PapyrusBridge::VariableToJson(const RE::BSScript::Variable& a_var)
+	{
+		auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+		return UnpackVariableToJson(a_var, vm ? vm->GetObjectHandlePolicy() : nullptr, 0);
+	}
+
 	std::vector<PapyrusBridge::UiCallResult> PapyrusBridge::GetRecentUiCallResults()
 	{
 		std::scoped_lock lk(g_uiResultsMutex);

@@ -73,6 +73,7 @@ set(CORE_SOURCES
     src/Engine/GameThreadDispatcher.cpp
     src/Engine/ObjectHandle.cpp
     src/Papyrus/PapyrusBridge.cpp
+    src/Papyrus/PapyrusEventHook.cpp
     src/Persistence/StorageEngine.cpp
     src/Runtime/FileWatcher.cpp
     src/Runtime/NativeBindings.cpp

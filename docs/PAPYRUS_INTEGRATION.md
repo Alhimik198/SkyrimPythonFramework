@@ -54,6 +54,20 @@ papyrus.generate_bindings(["PO3_SKSEFunctions"], "scripts/_bindings")  # typed m
 
 The Control Center **Papyrus Explorer** tab lists loaded scripts, shows signatures of any script (vanilla or extension) and calls functions with JSON arguments.
 
+### Receiving Papyrus events (including extension events)
+
+SPF hooks `VirtualMachine::SendEvent` / `SendEventAll`, so every Papyrus event the VM dispatches is observable. Only names subscribed from Python are converted (others cost one atomic load):
+
+```python
+papyrus.script("PO3_Events_Form").RegisterForActorKilled(0x14)   # extension registers the player handle
+
+@papyrus.on_event("OnActorKilled", form_id=0x14)
+def on_killed(ev):
+    victim, killer = ev.payload["args"]       # {"form_id": ..., "vm_handle": ..., "type": ...}
+```
+
+Payload: `event`, `form_id` (receiver, 0 for aliases/effects/broadcasts), `vm_handle`, `broadcast`, `args`. Events are observed *before* the VM runs handlers; SPF never consumes them.
+
 ## 4. Optional Third-Party Plugin Compatibility
 
 `PapyrusExtenderSSE`, `PapyrusUtil` and others remain **optional**; nothing is linked against them. Detection is runtime-only (`spf.papyrus.available_extensions()`, `spf.probe_optional_skyrim_plugins()`).

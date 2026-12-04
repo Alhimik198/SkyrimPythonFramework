@@ -7,6 +7,7 @@
 #include "Engine/EventBridge.h"
 #include "Engine/GameThreadDispatcher.h"
 #include "Papyrus/PapyrusBridge.h"
+#include "Papyrus/PapyrusEventHook.h"
 #include "Persistence/StorageEngine.h"
 #include "Runtime/PluginRegistry.h"
 #include "Runtime/PythonRuntime.h"
@@ -144,6 +145,7 @@ namespace
 				SPF::Core::SessionManager::GetSingleton()->OnDataLoaded();
 				SPF::Engine::GameThreadDispatcher::GetSingleton()->RecordGameThreadId();
 				SPF::Engine::EventBridge::GetSingleton()->InstallSinks();
+				SPF::Papyrus::PapyrusEventHook::GetSingleton()->Install();
 				SPF::UI::ControlCenter::GetSingleton()->VerifyHooksAtDataLoaded();
 				SPF::UI::ControlCenter::GetSingleton()->InstallFallbackInputSinkIfNeeded();
 				if (cfg.combatHookEnabled) {

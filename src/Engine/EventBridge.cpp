@@ -1,4 +1,5 @@
 #include "Engine/EventBridge.h"
+#include "Papyrus/PapyrusEventHook.h"
 #include "Core/Config.h"
 #include "Core/Diagnostics.h"
 #include "Core/SessionManager.h"
@@ -171,7 +172,12 @@ namespace SPF::Engine
 	void EventBridge::SetSubscribedEvents(const std::vector<std::string>& a_eventNames)
 	{
 		std::uint64_t mask = kNone;
+		std::vector<std::string> papyrusEvents;
 		for (const auto& name : a_eventNames) {
+			if (name.starts_with("papyrus:")) {
+				papyrusEvents.push_back(name.substr(8));
+				continue;
+			}
 			if (name == "actor_hit") mask |= kActorHit;
 			else if (name == "combat_state") mask |= kCombatState;
 			else if (name == "actor_equip") mask |= kActorEquip;
@@ -192,6 +198,7 @@ namespace SPF::Engine
 			else if (name == "camera_state") mask |= kCameraState;
 		}
 		activeMask_.store(mask, std::memory_order_release);
+		Papyrus::PapyrusEventHook::GetSingleton()->SetFilter(std::move(papyrusEvents));
 	}
 
 	bool EventBridge::IsNativeEventSubscribed(std::uint64_t a_bit) const noexcept

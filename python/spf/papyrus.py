@@ -38,7 +38,7 @@ from __future__ import annotations
 import json
 import keyword
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -57,7 +57,9 @@ __all__ = [
     "available_extensions",
     "bind",
     "describe",
+    "event_key",
     "find_psc",
+    "on_event",
     "generate_bindings",
     "generate_module_source",
     "list_scripts",
@@ -544,3 +546,61 @@ def generate_bindings(
         target.write_text(generate_module_source(scr, only_global=only_global), encoding="utf-8")
         written[scr.name] = target
     return written
+
+
+# ---------------------------------------------------------------------------------------------
+# Papyrus events (vanilla + events sent by other SKSE plugins)
+# ---------------------------------------------------------------------------------------------
+def event_key(event_name: str) -> str:
+    """EventBus key for a Papyrus event: ``papyrus:<lowercase name>``."""
+    return f"papyrus:{event_name.strip().lower()}"
+
+
+def on_event(
+    event_name: str,
+    *,
+    form_id: int | None = None,
+    priority: int = 0,
+    once: bool = False,
+    owner: str | None = None,
+    throttle_sec: float = 0.0,
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    """Handle a Papyrus event observed in the VM, without ESP or receiver script.
+
+    SPF hooks ``IVirtualMachine::SendEvent``, so this sees vanilla events and custom events
+    that other SKSE plugins send to registered forms. The handler receives an
+    :class:`~spf.events.EventContext` whose payload is
+    ``{"event", "form_id", "vm_handle", "broadcast", "args": [...]}``.
+
+    Many extension events are only sent to forms that registered for them, e.g.::
+
+        papyrus.script("PO3_Events_Form").RegisterForActorKilled(0x14)
+
+        @papyrus.on_event("OnActorKilled", form_id=0x14)
+        def killed(ev):
+            victim, killer = ev.payload["args"]
+
+    Use ``"*"`` as the name to observe every event (debugging only - it is expensive).
+    """
+    from spf.events import bus
+
+    predicate = None
+    if form_id is not None:
+        wanted = int(form_id)
+
+        def predicate(ev: Any) -> bool:
+            return int(ev.payload.get("form_id", 0) or 0) == wanted
+
+    def _decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
+        bus.subscribe(
+            event_key(event_name),
+            fn,
+            priority=priority,
+            once=once,
+            owner=owner,
+            predicate=predicate,
+            throttle_sec=throttle_sec,
+        )
+        return fn
+
+    return _decorator
