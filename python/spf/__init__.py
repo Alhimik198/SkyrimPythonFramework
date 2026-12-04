@@ -198,6 +198,7 @@ from spf.api import (
     translate_to,
     unequip_item,
 )
+from spf.batch import Batch, BatchResult, read_many
 from spf.behaviors import (
     BehaviorManager,
     BehaviorState,
@@ -294,7 +295,10 @@ from spf.ui import HudPanel, McmPage, UiManager, UiSurface, UiWindow, on_ui_acti
 __version__ = "0.1.0"
 
 __all__ = [
+    "Batch",
+    "BatchResult",
     "papyrus",
+    "read_many",
     "__version__",
     "ATTACK_STATE_NONE",
     "ATTACK_STATE_BOW_DRAW",

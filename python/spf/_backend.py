@@ -764,6 +764,14 @@ class InMemoryBackend(InMemoryAiMixin):
     def combat_list_rules(self) -> list[dict[str, Any]]:
         return list(self.combat_rules)
 
+    def run_read_batch(self, ops: list[tuple[Any, ...]]) -> list[Any]:
+        self.batch_calls = getattr(self, "batch_calls", 0) + 1
+        out: list[Any] = []
+        for op in ops:
+            fn = getattr(self, str(op[0]), None)
+            out.append(fn(*op[1:]) if callable(fn) else None)
+        return out
+
     def describe_papyrus_script(self, class_name: str) -> str | None:
         for name, desc in self.papyrus_scripts.items():
             if name.lower() == str(class_name).lower():

@@ -1102,6 +1102,183 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 		return out;
 	});
 
+	// ------------------------------------------------------------------------------------------
+	// Batched reads: N queries -> ONE game-thread task (one frame wait instead of N).
+	// Each op is parsed under the GIL, executed on the game thread (GameApi's nested
+	// RunSyncQuery runs inline there), and converted back to Python under the GIL.
+	// ------------------------------------------------------------------------------------------
+	{
+		using Converter = std::function<py::object()>;
+		using GtOp = std::function<Converter()>;
+		using Builder = std::function<GtOp(const py::tuple&)>;
+		namespace GA = SPF::Engine;
+
+		const auto u32 = [](const py::tuple& a, std::size_t i, std::uint32_t d = 0) {
+			return a.size() > i ? a[i].cast<std::uint32_t>() : d;
+		};
+		const auto str = [](const py::tuple& a, std::size_t i) {
+			return a.size() > i ? a[i].cast<std::string>() : std::string{};
+		};
+		const auto prim = [](auto a_opt) -> Converter {
+			return [v = std::move(a_opt)]() -> py::object { return v ? py::cast(*v) : py::none(); };
+		};
+
+		auto builders = std::make_shared<std::unordered_map<std::string, Builder>>();
+		auto& b = *builders;
+		b["get_player"] = [](const py::tuple&) -> GtOp {
+			return [] {
+				auto s = GA::GameApi::GetPlayerSnapshot();
+				return Converter([s] { return (s && s->formId != 0) ? py::object(ActorSnapshotToDict(*s)) : py::none(); });
+			};
+		};
+		b["get_actor"] = [u32](const py::tuple& a) -> GtOp {
+			return [id = u32(a, 0, 0x14)] {
+				auto s = GA::GameApi::GetActorSnapshot(id);
+				return Converter([s] { return (s && s->formId != 0) ? py::object(ActorSnapshotToDict(*s)) : py::none(); });
+			};
+		};
+		b["get_actor_extended"] = [u32](const py::tuple& a) -> GtOp {
+			return [id = u32(a, 0, 0x14)] {
+				auto s = GA::GameApi::GetActorExtendedSnapshot(id);
+				return Converter([s] { return (s && s->valid) ? py::object(ActorExtendedToDict(*s)) : py::none(); });
+			};
+		};
+		b["get_actor_value"] = [u32, str](const py::tuple& a) -> GtOp {
+			return [id = u32(a, 0), av = str(a, 1)] {
+				auto s = GA::GameApi::GetActorValue(id, av);
+				return Converter([s] { return (s && s->valid) ? py::object(ActorValueToDict(*s)) : py::none(); });
+			};
+		};
+		b["lookup_form"] = [u32](const py::tuple& a) -> GtOp {
+			return [id = u32(a, 0)] {
+				auto s = GA::GameApi::LookupForm(id);
+				return Converter([s] { return (s && s->valid) ? py::object(FormSnapshotToDict(*s)) : py::none(); });
+			};
+		};
+		b["lookup_form_by_editor_id"] = [str](const py::tuple& a) -> GtOp {
+			return [e = str(a, 0)] {
+				auto s = GA::GameApi::LookupFormByEditorId(e);
+				return Converter([s] { return (s && s->valid) ? py::object(FormSnapshotToDict(*s)) : py::none(); });
+			};
+		};
+		b["get_world"] = [](const py::tuple&) -> GtOp {
+			return [] {
+				auto s = GA::GameApi::GetWorldSnapshot();
+				return Converter([s] { return (s && s->valid) ? py::object(WorldSnapshotToDict(*s)) : py::none(); });
+			};
+		};
+		b["get_crosshair_ref"] = [](const py::tuple&) -> GtOp {
+			return [] {
+				auto s = GA::GameApi::GetCrosshairRef();
+				return Converter([s] { return (s && s->formId != 0) ? py::object(NearbyRefToDict(*s)) : py::none(); });
+			};
+		};
+		b["get_references_in_range"] = [u32](const py::tuple& a) -> GtOp {
+			const float       radius = a.size() > 1 ? a[1].cast<float>() : 1024.0f;
+			const std::size_t maxN = a.size() > 2 ? a[2].cast<std::size_t>() : 64;
+			const bool        actorsOnly = a.size() > 3 ? a[3].cast<bool>() : false;
+			return [id = u32(a, 0, 0x14), radius, maxN, actorsOnly] {
+				auto s = GA::GameApi::GetReferencesInRange(id, radius, maxN, actorsOnly);
+				return Converter([s] { return s ? py::object(NearbyRefsToList(*s)) : py::none(); });
+			};
+		};
+		b["get_inventory"] = [u32](const py::tuple& a) -> GtOp {
+			const std::size_t limit = a.size() > 1 ? a[1].cast<std::size_t>() : 256;
+			return [id = u32(a, 0, 0x14), limit] {
+				auto s = GA::GameApi::GetInventory(id, limit);
+				return Converter([s] { return s ? py::object(InventoryToList(*s)) : py::none(); });
+			};
+		};
+		b["get_quest"] = [u32](const py::tuple& a) -> GtOp {
+			return [id = u32(a, 0)] {
+				auto s = GA::GameApi::GetQuestSnapshot(id);
+				return Converter([s] { return (s && s->valid) ? py::object(QuestSnapshotToDict(*s)) : py::none(); });
+			};
+		};
+		b["get_form_details"] = [u32](const py::tuple& a) -> GtOp {
+			return [id = u32(a, 0)] {
+				auto s = GA::GameApi::GetFormDetails(id);
+				return Converter([s] { return (s && s->valid) ? py::object(FormDetailsToDict(*s)) : py::none(); });
+			};
+		};
+		// Primitive-result reads.
+		b["has_perk"] = [u32, prim](const py::tuple& a) -> GtOp { return [=, x = u32(a, 0), y = u32(a, 1)] { return prim(GA::GameApi::HasPerk(x, y)); }; };
+		b["has_spell"] = [u32, prim](const py::tuple& a) -> GtOp { return [=, x = u32(a, 0), y = u32(a, 1)] { return prim(GA::GameApi::HasSpell(x, y)); }; };
+		b["has_keyword"] = [u32, str, prim](const py::tuple& a) -> GtOp { return [=, x = u32(a, 0), k = str(a, 1)] { return prim(GA::GameApi::HasKeyword(x, k)); }; };
+		b["get_detection_level"] = [u32, prim](const py::tuple& a) -> GtOp { return [=, x = u32(a, 0), y = u32(a, 1)] { return prim(GA::GameApi::GetDetectionLevel(x, y)); }; };
+		b["get_graph_var_float"] = [u32, str, prim](const py::tuple& a) -> GtOp { return [=, x = u32(a, 0), k = str(a, 1)] { return prim(GA::GameApi::GetGraphVariableFloat(x, k)); }; };
+		b["get_graph_var_int"] = [u32, str, prim](const py::tuple& a) -> GtOp { return [=, x = u32(a, 0), k = str(a, 1)] { return prim(GA::GameApi::GetGraphVariableInt(x, k)); }; };
+		b["get_graph_var_bool"] = [u32, str, prim](const py::tuple& a) -> GtOp { return [=, x = u32(a, 0), k = str(a, 1)] { return prim(GA::GameApi::GetGraphVariableBool(x, k)); }; };
+		b["get_global_value"] = [u32, prim](const py::tuple& a) -> GtOp { return [=, x = u32(a, 0)] { return prim(GA::GameApi::GetGlobalValue(x)); }; };
+		b["get_faction_rank"] = [u32, prim](const py::tuple& a) -> GtOp { return [=, x = u32(a, 0), y = u32(a, 1)] { return prim(GA::GameApi::GetFactionRank(x, y)); }; };
+		b["is_quest_stage_done"] = [u32, prim](const py::tuple& a) -> GtOp {
+			return [=, x = u32(a, 0), st = static_cast<std::uint16_t>(u32(a, 1))] { return prim(GA::GameApi::IsQuestStageDone(x, st)); };
+		};
+		b["has_line_of_sight"] = [u32, prim](const py::tuple& a) -> GtOp { return [=, x = u32(a, 0), y = u32(a, 1, 0x14)] { return prim(GA::GameApi::HasLineOfSight(x, y)); }; };
+		b["is_hostile_to_actor"] = [u32, prim](const py::tuple& a) -> GtOp { return [=, x = u32(a, 0), y = u32(a, 1, 0x14)] { return prim(GA::GameApi::IsHostileToActor(x, y)); }; };
+		b["get_relationship_rank"] = [u32, prim](const py::tuple& a) -> GtOp { return [=, x = u32(a, 0), y = u32(a, 1, 0x14)] { return prim(GA::GameApi::GetRelationshipRank(x, y)); }; };
+		b["get_faction_reaction"] = [u32, prim](const py::tuple& a) -> GtOp { return [=, x = u32(a, 0), y = u32(a, 1, 0x14)] { return prim(GA::GameApi::GetFactionReaction(x, y)); }; };
+		b["get_distance"] = [u32, prim](const py::tuple& a) -> GtOp { return [=, x = u32(a, 0), y = u32(a, 1, 0x14)] { return prim(GA::GameApi::GetDistance(x, y)); }; };
+		b["get_heading_angle"] = [u32, prim](const py::tuple& a) -> GtOp {
+			const bool absA = a.size() > 2 ? a[2].cast<bool>() : false;
+			return [=, x = u32(a, 0), y = u32(a, 1, 0x14)] { return prim(GA::GameApi::GetHeadingAngle(x, y, absA)); };
+		};
+		b["has_magic_effect_with_keyword"] = [u32, str, prim](const py::tuple& a) -> GtOp {
+			return [=, x = u32(a, 0), k = str(a, 1)] { return prim(GA::GameApi::HasMagicEffectWithKeyword(x, k)); };
+		};
+		b["form_list_has_form"] = [u32, prim](const py::tuple& a) -> GtOp { return [=, x = u32(a, 0), y = u32(a, 1)] { return prim(GA::GameApi::FormListHasForm(x, y)); }; };
+
+		m.def("batch_read_ops", [builders]() {
+			std::vector<std::string> names;
+			for (const auto& [k, v] : *builders) names.push_back(k);
+			std::ranges::sort(names);
+			return names;
+		});
+
+		m.def("run_read_batch", [builders](const py::list& a_ops) -> py::list {
+			// 1) Parse under the GIL.
+			std::vector<GtOp> ops;
+			ops.reserve(a_ops.size());
+			for (const auto& item : a_ops) {
+				const auto tup = py::reinterpret_borrow<py::sequence>(item);
+				if (tup.size() == 0) throw py::value_error("batch op must be (name, *args)");
+				const auto name = tup[0].cast<std::string>();
+				const auto it = builders->find(name);
+				if (it == builders->end()) throw py::value_error("unsupported batch read op: " + name);
+				py::tuple args(tup.size() - 1);
+				for (std::size_t i = 1; i < tup.size(); ++i) args[i - 1] = tup[i];
+				ops.push_back(it->second(args));
+			}
+			// 2) Execute all ops in ONE game-thread task.
+			std::optional<std::vector<Converter>> results;
+			{
+				py::gil_scoped_release release;
+				results = SPF::Engine::GameThreadDispatcher::GetSingleton()->RunSyncQuery<std::vector<Converter>>(
+					"ReadBatch",
+					[ops = std::move(ops)]() {
+						std::vector<Converter> out;
+						out.reserve(ops.size());
+						for (const auto& op : ops) {
+							try {
+								out.push_back(op());
+							} catch (...) {
+								out.push_back(Converter([] { return py::none(); }));
+							}
+						}
+						return out;
+					});
+			}
+			// 3) Convert under the GIL.
+			py::list out;
+			if (!results) {
+				for (std::size_t i = 0; i < a_ops.size(); ++i) out.append(py::none());
+				return out;
+			}
+			for (auto& conv : *results) out.append(conv ? conv() : py::none());
+			return out;
+		}, py::arg("ops"));
+	}
+
 	SPF::Runtime::RegisterGameApiV5Bindings(m);
 }
 
