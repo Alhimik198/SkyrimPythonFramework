@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Runtime/RuntimeTelemetry.h"
 #include "UI/CustomUiManager.h"
 #include "UI/HotkeyInput.h"
 
@@ -111,6 +112,7 @@ namespace SPF::UI
 		void DrawEventsTab();
 		void DrawDiagnosticsTab();
 		void DrawInspectorTab();
+		void DrawPapyrusTab();
 		void DrawCustomWidgets(const SurfaceSpec& a_surface, bool a_interactive);
 		void DrawHudSurfaces(float a_displayW, float a_displayH, bool a_inMenu, bool a_gamePaused);
 		void DrawStandaloneWindows();
@@ -166,5 +168,23 @@ namespace SPF::UI
 		char        inspectorHexBuf_[32]{ "0x14" };
 		char        syntheticNameBuf_[128]{ "spf_test_event" };
 		char        syntheticJsonBuf_[256]{ R"({"source":"ui"})" };
+		char        eventsFilterBuf_[96]{};
+		bool        eventsPaused_{ false };
+		std::vector<Runtime::RecordedEventSummary> eventsFrozen_;
+		char        diagFilterBuf_[96]{};
+		bool        diagShowInfo_{ true };
+		bool        diagShowWarn_{ true };
+		bool        diagShowError_{ true };
+
+		// Papyrus Explorer
+		char                     papyrusScriptBuf_[128]{ "Debug" };
+		char                     papyrusFilterBuf_[96]{};
+		char                     papyrusArgsBuf_[512]{ "[]" };
+		char                     papyrusTargetBuf_[32]{ "0x14" };
+		std::string              papyrusDescribeJson_;
+		std::string              papyrusSelectedFn_;
+		bool                     papyrusSelectedIsGlobal_{ true };
+		std::vector<std::string> papyrusLoadedScripts_;
+		std::uint32_t            papyrusCallCounter_{ 0 };
 	};
 }

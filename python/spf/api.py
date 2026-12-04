@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import uuid
 from collections.abc import Sequence
 from typing import Any
@@ -28,12 +29,42 @@ from spf.types import (
 )
 
 _pending_papyrus_futures: dict[str, PapyrusFuture] = {}
+_pending_papyrus_deadlines: dict[str, float] = {}
+
+#: Seconds after which an unanswered Papyrus call is failed with a timeout error.
+#: The VM can legitimately be slow (heavy script load), but a call can also be lost
+#: (e.g. the target unloaded), and an awaiting coroutine must never hang forever.
+PAPYRUS_CALL_TIMEOUT_SEC: float = 30.0
+
+
+def _track_papyrus_future(fut: PapyrusFuture) -> None:
+    _pending_papyrus_futures[fut.call_id] = fut
+    _pending_papyrus_deadlines[fut.call_id] = time.monotonic() + PAPYRUS_CALL_TIMEOUT_SEC
+
+
+def expire_papyrus_futures(now: float | None = None) -> int:
+    """Fail pending Papyrus futures whose deadline passed. Returns the number expired."""
+    if not _pending_papyrus_deadlines:
+        return 0
+    now = time.monotonic() if now is None else now
+    expired = [cid for cid, deadline in _pending_papyrus_deadlines.items() if deadline <= now]
+    for cid in expired:
+        _pending_papyrus_deadlines.pop(cid, None)
+        fut = _pending_papyrus_futures.pop(cid, None)
+        if fut is not None:
+            fut.resolve(
+                ok=False,
+                error=f"Papyrus call '{fut.script_name}.{fut.func_name}' timed out "
+                f"after {PAPYRUS_CALL_TIMEOUT_SEC:.0f}s",
+            )
+    return len(expired)
 
 
 def resolve_papyrus_future(payload: dict[str, Any]) -> bool:
     """Resolve an awaiting PapyrusFuture from a `papyrus_call_result` event."""
     call_id = str(payload.get("call_id", ""))
     fut = _pending_papyrus_futures.pop(call_id, None)
+    _pending_papyrus_deadlines.pop(call_id, None)
     if fut is None:
         return False
     fut.resolve(
@@ -48,8 +79,13 @@ def pending_papyrus_count() -> int:
     return len(_pending_papyrus_futures)
 
 
-def clear_pending_papyrus_futures() -> None:
+def clear_pending_papyrus_futures(reason: str = "Papyrus call cancelled") -> None:
+    """Fail (not silently drop) every pending future so done-callbacks still fire."""
+    pending = list(_pending_papyrus_futures.values())
     _pending_papyrus_futures.clear()
+    _pending_papyrus_deadlines.clear()
+    for fut in pending:
+        fut.resolve(ok=False, error=reason)
 
 
 def log_debug(message: str) -> None:
@@ -667,7 +703,7 @@ def call_papyrus_static(
     """Invoke a static Papyrus function with typed args and return an async PapyrusFuture."""
     call_id = uuid.uuid4().hex
     fut = PapyrusFuture(call_id=call_id, script_name=script_name, func_name=func_name)
-    _pending_papyrus_futures[call_id] = fut
+    _track_papyrus_future(fut)
     args_json = json.dumps(list(args), ensure_ascii=False)
     ok = bool(
         get_backend().dispatch_papyrus_static_ex(
@@ -676,6 +712,7 @@ def call_papyrus_static(
     )
     if not ok:
         _pending_papyrus_futures.pop(call_id, None)
+        _pending_papyrus_deadlines.pop(call_id, None)
         fut.dispatched = False
         fut.resolve(ok=False, error="Failed to enqueue Papyrus static call")
     return fut
@@ -687,7 +724,7 @@ def call_papyrus_method(
     """Invoke an instance Papyrus method attached to `form_id` and return a PapyrusFuture."""
     call_id = uuid.uuid4().hex
     fut = PapyrusFuture(call_id=call_id, script_name=script_name, func_name=func_name)
-    _pending_papyrus_futures[call_id] = fut
+    _track_papyrus_future(fut)
     args_json = json.dumps(list(args), ensure_ascii=False)
     ok = bool(
         get_backend().dispatch_papyrus_method(
@@ -696,6 +733,7 @@ def call_papyrus_method(
     )
     if not ok:
         _pending_papyrus_futures.pop(call_id, None)
+        _pending_papyrus_deadlines.pop(call_id, None)
         fut.dispatched = False
         fut.resolve(ok=False, error="Failed to enqueue Papyrus method call")
     return fut
@@ -717,7 +755,7 @@ def call_papyrus_handle_method(
     """Invoke a Papyrus method directly on a VMHandle (`ActiveMagicEffect` / `ReferenceAlias`)."""
     call_id = uuid.uuid4().hex
     fut = PapyrusFuture(call_id=call_id, script_name=script_name, func_name=func_name)
-    _pending_papyrus_futures[call_id] = fut
+    _track_papyrus_future(fut)
     args_json = json.dumps(list(args), ensure_ascii=False)
     ok = bool(
         get_backend().dispatch_papyrus_method_handle(
@@ -726,6 +764,7 @@ def call_papyrus_handle_method(
     )
     if not ok:
         _pending_papyrus_futures.pop(call_id, None)
+        _pending_papyrus_deadlines.pop(call_id, None)
         fut.dispatched = False
         fut.resolve(ok=False, error="Failed to enqueue Papyrus handle method call")
     return fut

@@ -5,6 +5,14 @@ namespace SPF::Papyrus
 	class PapyrusBridge
 	{
 	public:
+		struct UiCallResult
+		{
+			std::string callId;
+			bool        ok{ false };
+			std::string text;
+		};
+		static std::vector<UiCallResult> GetRecentUiCallResults();
+
 		static bool RegisterNativeFunctions(RE::BSScript::IVirtualMachine* a_vm);
 		static bool DispatchStaticCall(std::string a_scriptName, std::string a_funcName);
 		static bool DispatchStaticCallEx(
@@ -47,6 +55,13 @@ namespace SPF::Papyrus
 			std::string a_strArg = "",
 			float       a_numArg = 0.0f,
 			RE::FormID  a_senderFormId = 0);
+
+		// VM introspection (works for vanilla scripts AND natives registered by other SKSE plugins
+		// such as PapyrusExtender / PapyrusUtil, as long as their .pex is installed).
+		static std::optional<std::string> DescribeScriptJson(std::string a_className);
+		static std::string                DescribeScriptOnGameThread(std::string_view a_className);
+		static std::vector<std::string>   ListLoadedScripts();
+		static std::vector<std::string>   ListLoadedScriptsOnGameThread();
 
 		// Chunk mailbox (>128-element Papyrus array / large JSON bypass)
 		static std::int32_t             PushMailboxChunk(const std::string& a_channel, std::string a_chunk);

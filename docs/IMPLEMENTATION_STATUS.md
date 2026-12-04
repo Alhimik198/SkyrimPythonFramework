@@ -7,7 +7,7 @@ Status definitions per `consept.txt` Section 20:
 - `PLANNED` — Designed in roadmap, not yet implemented.
 - `BLOCKED` — Blocked by external dependency or engine limitation.
 
-> Note: All C++ Release targets compiled with zero errors/warnings, PE imports/exports were verified with `dumpbin`, native C++ `CTest` passed (`1/1`), `ruff check` passed (`0` errors), `pytest` passed (`17/17`), and MO2 release packaging passed. **Live deployment and Skyrim SE 1.5.97 / AE 1.6.x gameplay verification remain pending.**
+> Note: All C++ Release targets compiled with zero errors/warnings, PE imports/exports were verified with `dumpbin`, native C++ `CTest` passed (`1/1`), `ruff check` passed (`0` errors), `pytest` passed (`44/44`), and MO2 release packaging passed. **Live deployment and Skyrim SE 1.5.97 / AE 1.6.x gameplay verification remain pending.**
 
 ## Latest Build & Automated Verification Snapshot (2026-12-03)
 
@@ -30,11 +30,12 @@ Status definitions per `consept.txt` Section 20:
 | Expanded Actor, Magic, Equip, Spatial (`ForEachReferenceInRange`), AI, Animation APIs | P0/P1 | `PARTIALLY IMPLEMENTED` | C++ + `_spf_native` compiled; Python wrappers verified in `pytest` mock suite |
 | `CombatHook` (`HandleHealthDamage` `0x104`) + `CombatRuleEngine` | P1 | `PARTIALLY IMPLEMENTED` | `CombatRuleEngine` verified in `spf_unit_tests` (`CTest`) & `pytest`; live hit hook pending |
 | Typed `PapyrusBridge` (`SPF_Bridge.psc`, JSON args, `IStackCallbackFunctor` `PapyrusFuture`) | P0/P1 | `PARTIALLY IMPLEMENTED` | C++ compiled; `PapyrusFuture` resolution verified in `pytest`; live `.psc` run pending |
-| In-Game ImGui DX11 Runtime Control Center (`UI::ControlCenter`, 5 tabs, `Shift+F5` + `@spf.on_hotkey`) | P1 | `PARTIALLY IMPLEMENTED` | Linked with static `imgui` 1.93.0 (`dx11+win32`); `ProcessInputQueue` + `on_hotkey` tested offline; live render pending |
+| In-Game ImGui DX11 Runtime Control Center (`UI::ControlCenter`, 7 tabs, `Shift+F5` + `@spf.on_hotkey`) | P1 | `PARTIALLY IMPLEMENTED` | Linked with static `imgui` 1.93.0 (`dx11+win32`); `ProcessInputQueue` + `on_hotkey` tested offline; live render pending |
 | `StorageEngine` (`global:*` + cosave `'SPFS'`) & `ScopedStorage.migrate()` | P0/P1 | `PARTIALLY IMPLEMENTED` | C++ cosave + JSON compiled; round-trip & schema migrations verified in `pytest` |
 | `FileWatcher` + Topological `Hot Reload` w/ AST Pre-Compile Rollback | P0/P1 | `PARTIALLY IMPLEMENTED` | Overlapped `ReadDirectoryChangesW` compiled; rollback + cascade verified in `pytest` |
 | `EventBus` (Predicates, Throttle, History, Stats) & `Mechanic`/`StateMachine`/`StackCounter` | P0/P1 | `IMPLEMENTED` | Verified offline end-to-end in `pytest` (`test_events.py`, `test_mechanics.py`) |
 | Third-Party C ABI SDK (`SpfPluginApi.h`, `PluginRegistry`, Optional Probes, `.pyi` Stubgen) | P2 | `IMPLEMENTED` | C ABI + registry verified in `CTest` & `pytest` (`test_plugins_and_stubgen.py`) |
-| External IDE Type Stubs (`9 *.pyi`), 3 Examples & `tools/package_release.py` | P0-P3 | `IMPLEMENTED` | AST-parsed in `pytest`, `ruff 0`, `package_release` verified (real DLL zip + fake-tree `pytest`) |
+| External IDE Type Stubs (`13 *.pyi`), 7 Examples & `tools/package_release.py` | P0-P3 | `IMPLEMENTED` | AST-parsed in `pytest`, `ruff 0`, `package_release` verified (real DLL zip + fake-tree `pytest`) |
+| Universal Papyrus Interop (`spf.papyrus`: VM introspection, signature coercion, `.psc` bindings generator, Papyrus Explorer tab) | P2 | `PARTIALLY IMPLEMENTED` | Python layer verified in `pytest` (`test_papyrus_interop.py`); C++ compiled; live VM run pending |
 | Per-Actor `BSAnimationGraphEvent` Sinks & `bhkWorld` Raycast / Physics | P2 | `PLANNED` | Deferred past current milestone per `API_CAPABILITY_MATRIX.md` |
 | Visual Mechanic Node Graph Editor Panel | P3 | `PLANNED` | Future tooling |

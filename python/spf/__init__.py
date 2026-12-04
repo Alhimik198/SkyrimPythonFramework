@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from spf import papyrus
 from spf.actor_ai import (
     activate_ref,
     add_form_to_list,
@@ -293,6 +294,7 @@ from spf.ui import HudPanel, McmPage, UiManager, UiSurface, UiWindow, on_ui_acti
 __version__ = "0.1.0"
 
 __all__ = [
+    "papyrus",
     "__version__",
     "ATTACK_STATE_NONE",
     "ATTACK_STATE_BOW_DRAW",

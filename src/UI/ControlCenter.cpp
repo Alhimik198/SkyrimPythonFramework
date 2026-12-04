@@ -2,10 +2,12 @@
 #include "Core/Config.h"
 #include "Core/Diagnostics.h"
 #include "Core/PatchGuard.h"
+#include "Core/StringUtils.h"
 #include "Core/Paths.h"
 #include "Engine/CombatRuleEngine.h"
 #include "Engine/EventBridge.h"
 #include "Engine/GameThreadDispatcher.h"
+#include "Papyrus/PapyrusBridge.h"
 #include "Persistence/StorageEngine.h"
 #include "Runtime/PluginRegistry.h"
 #include "Runtime/PythonRuntime.h"
@@ -896,6 +898,10 @@ namespace SPF::UI
 							DrawInspectorTab();
 							ImGui::EndTabItem();
 						}
+						if (ImGui::BeginTabItem("Papyrus Explorer")) {
+							DrawPapyrusTab();
+							ImGui::EndTabItem();
+						}
 						ImGui::EndTabBar();
 					}
 				}
@@ -1118,54 +1124,115 @@ namespace SPF::UI
 		}
 	}
 
+	namespace
+	{
+		bool ContainsCaseInsensitive(std::string_view a_hay, std::string_view a_needle)
+		{
+			if (a_needle.empty()) return true;
+			const auto it = std::search(a_hay.begin(), a_hay.end(), a_needle.begin(), a_needle.end(),
+				[](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); });
+			return it != a_hay.end();
+		}
+	}
+
 	void ControlCenter::DrawEventsTab()
 	{
 		ImGui::InputText("Event Name", syntheticNameBuf_, sizeof(syntheticNameBuf_));
 		ImGui::InputText("Payload JSON", syntheticJsonBuf_, sizeof(syntheticJsonBuf_));
 		if (ImGui::Button("Emit Synthetic Event")) {
 			nlohmann::json payload = nlohmann::json::object();
+			bool           valid = true;
 			try {
 				payload = nlohmann::json::parse(syntheticJsonBuf_);
 			} catch (...) {
+				valid = false;
 			}
-			Engine::EventBridge::GetSingleton()->EmitSyntheticEvent(syntheticNameBuf_, "ui", std::move(payload));
+			if (valid) {
+				Engine::EventBridge::GetSingleton()->EmitSyntheticEvent(syntheticNameBuf_, "ui", std::move(payload));
+			} else {
+				Core::Diagnostics::GetSingleton()->Record("warn", "UI", "Synthetic event not sent: payload is not valid JSON.");
+			}
 		}
 
 		ImGui::Separator();
-		const auto events = Runtime::RuntimeTelemetry::GetSingleton()->RecentEvents(64);
-		ImGui::Text("Recent Events (%zu)", events.size());
+		ImGui::SetNextItemWidth(260.0f);
+		ImGui::InputTextWithHint("##evfilter", "filter (name / source / payload)", eventsFilterBuf_, sizeof(eventsFilterBuf_));
+		ImGui::SameLine();
+		if (ImGui::Checkbox("Pause", &eventsPaused_) && eventsPaused_) {
+			eventsFrozen_ = Runtime::RuntimeTelemetry::GetSingleton()->RecentEvents(256);
+		}
+		const auto events = eventsPaused_ ? eventsFrozen_ : Runtime::RuntimeTelemetry::GetSingleton()->RecentEvents(256);
+		const std::string_view filter(eventsFilterBuf_);
+		std::size_t shown = 0;
 		if (ImGui::BeginChild("SPFEventsScroll", ImVec2(0, 0), true)) {
 			for (const auto& ev : events) {
-				ImGui::Text("[%llu] (%s) %s -> %s", ev.sessionGen, ev.source.c_str(), ev.name.c_str(), ev.payloadPreview.c_str());
+				if (!ContainsCaseInsensitive(ev.name, filter) && !ContainsCaseInsensitive(ev.source, filter) &&
+					!ContainsCaseInsensitive(ev.payloadPreview, filter)) {
+					continue;
+				}
+				++shown;
+				ImGui::TextColored(ImVec4(0.55f, 0.8f, 1.0f, 1.0f), "%s", ev.name.c_str());
+				ImGui::SameLine();
+				ImGui::TextDisabled("[%s, gen %llu]", ev.source.c_str(), ev.sessionGen);
+				ImGui::SameLine();
+				ImGui::TextUnformatted(ev.payloadPreview.c_str());
 			}
+			if (shown == 0) ImGui::TextDisabled("No events match.");
 		}
 		ImGui::EndChild();
 	}
 
 	void ControlCenter::DrawDiagnosticsTab()
 	{
-		ImGui::InputText("Python Eval", evalInputBuf_, sizeof(evalInputBuf_));
+		ImGui::SetNextItemWidth(-90.0f);
+		const bool submitted = ImGui::InputTextWithHint("##pyeval", "Python (persistent namespace; e.g. spf.get_player())",
+			evalInputBuf_, sizeof(evalInputBuf_), ImGuiInputTextFlags_EnterReturnsTrue);
 		ImGui::SameLine();
-		if (ImGui::Button("Run")) {
-			if (evalInputBuf_[0] != '\0') {
-				Engine::EventBridge::GetSingleton()->EmitSyntheticEvent(
-					"_spf_eval",
-					"ui",
-					nlohmann::json{ { "code", std::string(evalInputBuf_) } });
-			}
+		if ((ImGui::Button("Run", ImVec2(80.0f, 0.0f)) || submitted) && evalInputBuf_[0] != '\0') {
+			Engine::EventBridge::GetSingleton()->EmitSyntheticEvent(
+				"_spf_eval",
+				"ui",
+				nlohmann::json{ { "code", std::string(evalInputBuf_) } });
+			evalInputBuf_[0] = '\0';
+			ImGui::SetKeyboardFocusHere(-1);
 		}
+		ImGui::Checkbox("info", &diagShowInfo_);
+		ImGui::SameLine();
+		ImGui::Checkbox("warn", &diagShowWarn_);
+		ImGui::SameLine();
+		ImGui::Checkbox("error", &diagShowError_);
+		ImGui::SameLine();
+		ImGui::SetNextItemWidth(220.0f);
+		ImGui::InputTextWithHint("##diagfilter", "filter", diagFilterBuf_, sizeof(diagFilterBuf_));
+		ImGui::SameLine();
+		const bool copy = ImGui::Button("Copy");
 		ImGui::Separator();
 
-		const auto entries = Core::Diagnostics::GetSingleton()->Recent(100);
+		const auto       entries = Core::Diagnostics::GetSingleton()->Recent(300);
+		std::string      clip;
+		std::string_view filter(diagFilterBuf_);
 		if (ImGui::BeginChild("SPFDiagScroll", ImVec2(0, 0), true)) {
 			for (const auto& entry : entries) {
+				const bool isErr = entry.level == "error";
+				const bool isWarn = entry.level == "warn";
+				if ((isErr && !diagShowError_) || (isWarn && !diagShowWarn_) || (!isErr && !isWarn && !diagShowInfo_)) {
+					continue;
+				}
+				if (!ContainsCaseInsensitive(entry.message, filter) && !ContainsCaseInsensitive(entry.category, filter)) {
+					continue;
+				}
 				ImVec4 col(0.85f, 0.85f, 0.85f, 1.0f);
-				if (entry.level == "error") col = ImVec4(0.95f, 0.35f, 0.35f, 1.0f);
-				else if (entry.level == "warn") col = ImVec4(0.95f, 0.80f, 0.30f, 1.0f);
-				ImGui::TextColored(col, "[%s] [%s] %s", entry.level.c_str(), entry.category.c_str(), entry.message.c_str());
+				if (isErr) col = ImVec4(0.95f, 0.35f, 0.35f, 1.0f);
+				else if (isWarn) col = ImVec4(0.95f, 0.80f, 0.30f, 1.0f);
+				else if (entry.category == "Repl") col = ImVec4(0.55f, 0.95f, 0.55f, 1.0f);
+				ImGui::PushStyleColor(ImGuiCol_Text, col);
+				ImGui::TextWrapped("[%s] [%s] %s", entry.level.c_str(), entry.category.c_str(), entry.message.c_str());
+				ImGui::PopStyleColor();
+				if (copy) clip += std::format("[{}] [{}] {}\n", entry.level, entry.category, entry.message);
 			}
 		}
 		ImGui::EndChild();
+		if (copy) ImGui::SetClipboardText(clip.c_str());
 	}
 
 	void ControlCenter::DrawInspectorTab()
@@ -1222,6 +1289,166 @@ namespace SPF::UI
 			}
 		}
 		ImGui::EndChild();
+	}
+
+	void ControlCenter::DrawPapyrusTab()
+	{
+		// NOTE: the overlay renders on Skyrim's main thread, so VM introspection is called directly
+		// (never through GameThreadDispatcher::RunSyncQuery, which would wait on this same thread).
+		ImGui::TextWrapped(
+			"Inspect any Papyrus script loaded by the VM - vanilla, SKSE, or natives added by other plugins "
+			"(PapyrusExtender, PapyrusUtil, JContainers...) - and call its functions. Python: spf.papyrus.script(name).Func(...)");
+		ImGui::SetNextItemWidth(260.0f);
+		const bool enter = ImGui::InputText("Script", papyrusScriptBuf_, sizeof(papyrusScriptBuf_), ImGuiInputTextFlags_EnterReturnsTrue);
+		ImGui::SameLine();
+		if (ImGui::Button("Describe") || enter) {
+			papyrusDescribeJson_ = Papyrus::PapyrusBridge::DescribeScriptOnGameThread(papyrusScriptBuf_);
+			papyrusSelectedFn_.clear();
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("List loaded scripts")) {
+			papyrusLoadedScripts_ = Papyrus::PapyrusBridge::ListLoadedScriptsOnGameThread();
+		}
+
+		if (ImGui::CollapsingHeader("Known Papyrus extensions")) {
+			static constexpr std::array<std::pair<const char*, const char*>, 10> kKnown{ {
+				{ "SKSE", "SKSE" },
+				{ "PapyrusExtender (po3)", "PO3_SKSEFunctions" },
+				{ "PapyrusUtil", "StorageUtil" },
+				{ "PapyrusUtil JSON", "JsonUtil" },
+				{ "JContainers", "JValue" },
+				{ "ConsoleUtil", "ConsoleUtil" },
+				{ "NiOverride", "NiOverride" },
+				{ "MfgFix", "MfgConsoleFunc" },
+				{ "UIExtensions", "UIExtensions" },
+				{ "SPF Bridge", "SPF_Bridge" },
+			} };
+			for (const auto& [label, scriptName] : kKnown) {
+				if (ImGui::SmallButton(std::format("{} ({})", label, scriptName).c_str())) {
+					std::snprintf(papyrusScriptBuf_, sizeof(papyrusScriptBuf_), "%s", scriptName);
+					papyrusDescribeJson_ = Papyrus::PapyrusBridge::DescribeScriptOnGameThread(scriptName);
+					papyrusSelectedFn_.clear();
+				}
+			}
+		}
+
+		if (!papyrusLoadedScripts_.empty() && ImGui::CollapsingHeader("Loaded scripts", ImGuiTreeNodeFlags_DefaultOpen)) {
+			ImGui::SetNextItemWidth(260.0f);
+			ImGui::InputTextWithHint("##scriptfilter", "filter", papyrusFilterBuf_, sizeof(papyrusFilterBuf_));
+			if (ImGui::BeginChild("SPFPapyrusScripts", ImVec2(0, 140.0f), true)) {
+				for (const auto& name : papyrusLoadedScripts_) {
+					if (!ContainsCaseInsensitive(name, papyrusFilterBuf_)) continue;
+					if (ImGui::Selectable(name.c_str())) {
+						std::snprintf(papyrusScriptBuf_, sizeof(papyrusScriptBuf_), "%s", name.c_str());
+						papyrusDescribeJson_ = Papyrus::PapyrusBridge::DescribeScriptOnGameThread(name);
+						papyrusSelectedFn_.clear();
+					}
+				}
+			}
+			ImGui::EndChild();
+		}
+
+		ImGui::Separator();
+		if (papyrusDescribeJson_.empty()) {
+			ImGui::TextDisabled("Describe a script to see its functions.");
+			return;
+		}
+		nlohmann::json desc;
+		try {
+			desc = nlohmann::json::parse(papyrusDescribeJson_);
+		} catch (...) {
+		}
+		if (!desc.is_object()) {
+			ImGui::TextColored(ImVec4(0.95f, 0.5f, 0.3f, 1.0f), "Script '%s' is not available in the VM (not installed?).", papyrusScriptBuf_);
+			return;
+		}
+
+		const auto fmtFn = [](const nlohmann::json& a_fn) {
+			std::string sig = std::format("{} {}(", a_fn.value("return_type", "None"), a_fn.value("name", "?"));
+			bool first = true;
+			for (const auto& p : a_fn.value("params", nlohmann::json::array())) {
+				sig += std::format("{}{} {}", first ? "" : ", ", p.value("type", "?"), p.value("name", "?"));
+				first = false;
+			}
+			sig += ")";
+			if (a_fn.value("is_native", false)) sig += " native";
+			return sig;
+		};
+
+		ImGui::Text("%s extends %s", desc.value("name", "?").c_str(),
+			desc["parent"].is_string() ? desc["parent"].get<std::string>().c_str() : "(none)");
+		if (ImGui::BeginChild("SPFPapyrusFns", ImVec2(0, 220.0f), true)) {
+			for (const auto& [key, isGlobal] : { std::pair{ "global_functions", true }, std::pair{ "member_functions", false } }) {
+				const auto& fns = desc.value(key, nlohmann::json::array());
+				ImGui::TextDisabled("%s (%zu)", isGlobal ? "Global functions" : "Member functions", fns.size());
+				for (const auto& fn : fns) {
+					const auto name = fn.value("name", std::string{});
+					const bool sel = papyrusSelectedFn_ == name && papyrusSelectedIsGlobal_ == isGlobal;
+					if (ImGui::Selectable(fmtFn(fn).c_str(), sel)) {
+						papyrusSelectedFn_ = name;
+						papyrusSelectedIsGlobal_ = isGlobal;
+						nlohmann::json tmpl = nlohmann::json::array();
+						for (const auto& p : fn.value("params", nlohmann::json::array())) {
+							const auto t = Core::ToLowerAscii(p.value("type", ""));
+							if (t == "int") tmpl.push_back(0);
+							else if (t == "float") tmpl.push_back(0.0);
+							else if (t == "bool") tmpl.push_back(false);
+							else if (t == "string") tmpl.push_back("");
+							else if (t.ends_with("[]")) tmpl.push_back(nlohmann::json::array());
+							else tmpl.push_back(20);  // FormID (0x14 = player)
+						}
+						std::snprintf(papyrusArgsBuf_, sizeof(papyrusArgsBuf_), "%s", tmpl.dump().c_str());
+					}
+				}
+			}
+			const auto& props = desc.value("properties", nlohmann::json::array());
+			if (!props.empty()) {
+				ImGui::TextDisabled("Properties (%zu)", props.size());
+				for (const auto& p : props) {
+					ImGui::BulletText("%s %s", p.value("type", "?").c_str(), p.value("name", "?").c_str());
+				}
+			}
+		}
+		ImGui::EndChild();
+
+		if (!papyrusSelectedFn_.empty()) {
+			ImGui::Text("Call %s.%s", papyrusScriptBuf_, papyrusSelectedFn_.c_str());
+			if (!papyrusSelectedIsGlobal_) {
+				ImGui::SetNextItemWidth(120.0f);
+				ImGui::InputText("Target FormID", papyrusTargetBuf_, sizeof(papyrusTargetBuf_));
+				ImGui::SameLine();
+			}
+			ImGui::SetNextItemWidth(-80.0f);
+			ImGui::InputText("##papargs", papyrusArgsBuf_, sizeof(papyrusArgsBuf_));
+			ImGui::SameLine();
+			if (ImGui::Button("Call", ImVec2(70.0f, 0.0f))) {
+				const auto callId = std::format("ui:{}", ++papyrusCallCounter_);
+				bool       queued = false;
+				if (papyrusSelectedIsGlobal_) {
+					queued = Papyrus::PapyrusBridge::DispatchStaticCallEx(papyrusScriptBuf_, papyrusSelectedFn_, papyrusArgsBuf_, callId);
+				} else {
+					std::uint32_t    target = 0;
+					std::string_view sv(papyrusTargetBuf_);
+					if (sv.starts_with("0x") || sv.starts_with("0X")) sv.remove_prefix(2);
+					std::from_chars(sv.data(), sv.data() + sv.size(), target, 16);
+					queued = Papyrus::PapyrusBridge::DispatchMethodCall(target, papyrusScriptBuf_, papyrusSelectedFn_, papyrusArgsBuf_, callId);
+				}
+				if (!queued) {
+					Core::Diagnostics::GetSingleton()->Record("warn", "UI", "Papyrus call could not be queued.");
+				}
+			}
+			ImGui::TextDisabled("Args are a JSON array; object params take FormIDs; types are coerced from the VM signature.");
+		}
+
+		const auto results = Papyrus::PapyrusBridge::GetRecentUiCallResults();
+		if (!results.empty()) {
+			ImGui::Separator();
+			ImGui::TextUnformatted("Results");
+			for (const auto& r : results) {
+				ImGui::TextColored(r.ok ? ImVec4(0.55f, 0.95f, 0.55f, 1.0f) : ImVec4(0.95f, 0.35f, 0.35f, 1.0f),
+					"%s %s", r.callId.c_str(), r.text.c_str());
+			}
+		}
 	}
 
 	void ControlCenter::DrawCustomWidgets(const SurfaceSpec& a_surface, bool a_interactive)

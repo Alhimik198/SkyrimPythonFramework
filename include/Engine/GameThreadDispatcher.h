@@ -63,7 +63,13 @@ namespace SPF::Engine
 				return std::nullopt;
 			}
 
-			return future.get();
+			// The task may be discarded without running (session change / ClearSessionTasks),
+			// which destroys the promise and makes get() throw std::future_error (broken_promise).
+			try {
+				return future.get();
+			} catch (const std::future_error&) {
+				return std::nullopt;
+			}
 		}
 
 		void DrainOnGameThread();

@@ -14,12 +14,13 @@ Aligned with `consept.txt` Section 18 (`P0 -> P1 -> P2 -> P3`).
 - [x] Expanded Actor API (race, factions, keywords, perks, spells, active effects, AI package/combat target/detection, equip/unequip, spell cast/dispel).
 - [x] Pre-damage Combat Hook (`CombatHook` on `HandleHealthDamage` `0x104` + lock-free `CombatRuleEngine`).
 - [x] Typed Papyrus `JsonFunctionArguments` packing & async `IStackCallbackFunctor` `PapyrusFuture` bridge + `DispatchMethodCall` + `SPF_Bridge.psc`.
-- [x] In-Game ImGui DX11 Runtime Control Center (`Shift+F5`: `Overview`, `Modules & Mechanics`, `Events`, `Diagnostics & Console` REPL, `Inspector`).
+- [x] In-Game ImGui DX11 Runtime Control Center (`Shift+F5`: `Overview`, `Modules & Mechanics`, `Scripts UI / MCM`, `Events`, `Diagnostics & Console` REPL, `Inspector`, `Papyrus Explorer`).
 - [x] Spatial world queries (`ForEachReferenceInRange`), C++ offline `CTest` suite (`spf_unit_tests`), event predicates/throttling/history/profiling, storage migrations, and pre-compile hot-reload rollback.
 - [ ] **Final Deployment & Live Skyrim SE 1.5.97 / AE 1.6.x Verification** *(explicitly excluded from this task pending user deployment/runtime session)*.
 
 ## Phase P2 — Extensibility *(Implemented Offline SDK & Core Hooks; Optional Animation/Physics Polish Open)*
 - [x] Public C++ Third-Party SDK (`SpfPluginApi.h` v1, `SPF_MSG_REQUEST_API`, `PluginRegistry`), runtime invocation (`spf.invoke_plugin_command`), and `.pyi` stub generator (`spf.generate_plugin_stubs`).
+- [x] Universal Papyrus interop for third-party extension natives (`spf.papyrus`, VM introspection, signature-aware coercion, `.psc` bindings generator).
 - [x] Optional Skyrim plugin probing (`PapyrusExtenderSSE`, `PapyrusUtil`, `TrueHUD`).
 - [x] `Mechanic` upgrades: `StateMachine`, `StackCounter`, cooldowns, and `combat_ward_mechanic` example.
 - [x] Animation graph variable read/write & event dispatch (`Get/SetGraphVariable*`, `NotifyAnimationGraph`).

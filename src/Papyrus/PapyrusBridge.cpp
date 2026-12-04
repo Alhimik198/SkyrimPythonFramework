@@ -16,6 +16,18 @@ namespace SPF::Papyrus
 		std::mutex                                              g_mailboxMutex;
 		std::unordered_map<std::string, std::vector<std::string>> g_mailboxes;
 
+		// Results of calls issued from the Control Center (call ids prefixed with "ui:").
+		std::mutex                       g_uiResultsMutex;
+		std::deque<PapyrusBridge::UiCallResult> g_uiResults;
+
+		void RecordUiResult(const std::string& a_callId, bool a_ok, std::string a_text)
+		{
+			if (!a_callId.starts_with("ui:")) return;
+			std::scoped_lock lk(g_uiResultsMutex);
+			g_uiResults.push_front(PapyrusBridge::UiCallResult{ a_callId, a_ok, std::move(a_text) });
+			while (g_uiResults.size() > 32) g_uiResults.pop_back();
+		}
+
 		std::string Papyrus_GetVersion(RE::StaticFunctionTag*)
 		{
 			return std::string(SPF_VERSION_STRING);
@@ -133,7 +145,10 @@ namespace SPF::Papyrus
 			return true;
 		}
 
-		constexpr std::uint32_t kMaxPapyrusArraySize = 128;
+		// NOTE: the well-known "128 element" limit only applies to Papyrus *source* array literals
+		// (`new Int[N]`). Arrays created natively through the VM (as SKSE / PapyrusUtil do) may be
+		// larger, so SPF only guards against pathological sizes here.
+		constexpr std::uint32_t kMaxPapyrusArraySize = 32767;
 
 		std::optional<RE::FormID> ExtractFormId(const nlohmann::json& a_item)
 		{
@@ -471,6 +486,148 @@ namespace SPF::Papyrus
 			return nullptr;
 		}
 
+
+		// ---------------------------------------------------------------------------------
+		// VM type introspection + signature-aware argument coercion
+		// ---------------------------------------------------------------------------------
+		std::string TypeInfoToString(const RE::BSScript::TypeInfo& a_type)
+		{
+			if (a_type.IsObject()) {
+				if (const auto* ti = a_type.GetTypeInfo(); ti) {
+					return ti->GetName();
+				}
+				return "Form";
+			}
+			if (a_type.IsObjectArray()) {
+				const auto elem = a_type.GetElementTypeOfArray();
+				if (const auto* ti = elem.GetTypeInfo(); ti) {
+					return std::string(ti->GetName()) + "[]";
+				}
+				return "Form[]";
+			}
+			return a_type.TypeAsString();
+		}
+
+		nlohmann::json FunctionToJson(const RE::BSScript::IFunction& a_fn)
+		{
+			nlohmann::json params = nlohmann::json::array();
+			const auto     count = a_fn.GetParamCount();
+			for (std::uint32_t i = 0; i < count; ++i) {
+				RE::BSFixedString      pname;
+				RE::BSScript::TypeInfo ptype;
+				a_fn.GetParam(i, pname, ptype);
+				params.push_back({ { "name", std::string(pname.c_str()) }, { "type", TypeInfoToString(ptype) } });
+			}
+			return nlohmann::json{
+				{ "name", std::string(a_fn.GetName().c_str()) },
+				{ "return_type", TypeInfoToString(a_fn.GetReturnType()) },
+				{ "is_native", a_fn.GetIsNative() },
+				{ "is_static", a_fn.GetIsStatic() },
+				{ "params", std::move(params) }
+			};
+		}
+
+		RE::BSTSmartPointer<RE::BSScript::IFunction> FindFunction(
+			RE::BSScript::Internal::VirtualMachine* a_vm,
+			std::string_view                        a_className,
+			std::string_view                        a_funcName,
+			bool                                    a_static)
+		{
+			if (!a_vm || a_className.empty() || a_funcName.empty()) {
+				return {};
+			}
+			RE::BSTSmartPointer<RE::BSScript::ObjectTypeInfo> typeInfo;
+			if (!a_vm->GetScriptObjectType1(RE::BSFixedString(a_className), typeInfo) || !typeInfo) {
+				return {};
+			}
+			const auto matches = [&](const RE::BSTSmartPointer<RE::BSScript::IFunction>& a_f) {
+				return a_f && Core::ToLowerAscii(a_f->GetName().c_str()) == Core::ToLowerAscii(a_funcName);
+			};
+			for (auto* cur = typeInfo.get(); cur; cur = cur->GetParent()) {
+				if (a_static) {
+					const auto* it = cur->GetGlobalFuncIter();
+					for (std::uint32_t i = 0; it && i < cur->GetNumGlobalFuncs(); ++i) {
+						if (matches(it[i].func)) return it[i].func;
+					}
+					break;  // global functions are not inherited
+				}
+				const auto* it = cur->GetMemberFuncIter();
+				for (std::uint32_t i = 0; it && i < cur->GetNumMemberFuncs(); ++i) {
+					if (matches(it[i].func)) return it[i].func;
+				}
+			}
+			return {};
+		}
+
+		nlohmann::json CoerceArgToType(const nlohmann::json& a_arg, const RE::BSScript::TypeInfo& a_type)
+		{
+			if (a_arg.is_null()) {
+				return a_arg;
+			}
+			if (a_type.IsFloat()) {
+				if (a_arg.is_number()) return a_arg.get<double>() + 0.0;
+				if (a_arg.is_boolean()) return a_arg.get<bool>() ? 1.0 : 0.0;
+				return a_arg;
+			}
+			if (a_type.IsInt()) {
+				if (a_arg.is_number_float()) return static_cast<std::int64_t>(a_arg.get<double>());
+				if (a_arg.is_boolean()) return a_arg.get<bool>() ? 1 : 0;
+				return a_arg;
+			}
+			if (a_type.IsBool()) {
+				if (a_arg.is_number()) return a_arg.get<double>() != 0.0;
+				if (a_arg.is_string()) return !a_arg.get<std::string>().empty();
+				return a_arg;
+			}
+			if (a_type.IsString()) {
+				if (a_arg.is_string()) return a_arg;
+				return a_arg.dump();
+			}
+			if (a_type.IsObject()) {
+				// Plain integers for object params are FormIDs.
+				if (a_arg.is_number_unsigned() || (a_arg.is_number_integer() && a_arg.get<std::int64_t>() > 0)) {
+					return nlohmann::json{ { "form_id", a_arg.get<std::int64_t>() } };
+				}
+				return a_arg;
+			}
+			if (a_type.IsArray() && a_arg.is_array()) {
+				const auto elem = a_type.GetElementTypeOfArray();
+				nlohmann::json values = nlohmann::json::array();
+				for (const auto& v : a_arg) {
+					values.push_back(CoerceArgToType(v, elem));
+				}
+				return nlohmann::json{ { "array_type", TypeInfoToString(elem) }, { "values", std::move(values) } };
+			}
+			return a_arg;
+		}
+
+		// Returns coerced args; an error string is written when the arity does not match.
+		nlohmann::json CoerceArgsForFunction(
+			const nlohmann::json&            a_args,
+			const RE::BSScript::IFunction*   a_fn,
+			std::string&                     a_errorOut)
+		{
+			if (!a_fn || !a_args.is_array()) {
+				return a_args;
+			}
+			const auto count = a_fn->GetParamCount();
+			if (a_args.size() != count) {
+				a_errorOut = std::format(
+					"'{}.{}' expects {} argument(s) but {} were given (Papyrus default values are not "
+					"available at runtime; pass every argument explicitly)",
+					a_fn->GetObjectTypeName().c_str(), a_fn->GetName().c_str(), count, a_args.size());
+				return a_args;
+			}
+			nlohmann::json out = nlohmann::json::array();
+			for (std::uint32_t i = 0; i < count; ++i) {
+				RE::BSFixedString      pname;
+				RE::BSScript::TypeInfo ptype;
+				a_fn->GetParam(i, pname, ptype);
+				out.push_back(CoerceArgToType(a_args[i], ptype));
+			}
+			return out;
+		}
+
 		bool PackSingleVariable(RE::BSScript::Variable& a_dst, const nlohmann::json& a_item)
 		{
 			if (a_item.is_boolean()) {
@@ -538,6 +695,7 @@ namespace SPF::Papyrus
 				auto*          vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
 				auto*          policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
 				nlohmann::json val = UnpackVariableToJson(a_result, policy, 0);
+				RecordUiResult(callId_, true, val.dump());
 				Engine::EventBridge::GetSingleton()->EmitSyntheticEvent(
 					"papyrus_call_result",
 					"papyrus",
@@ -557,6 +715,7 @@ namespace SPF::Papyrus
 		void EmitCallFailure(const std::string& a_callId, const std::string& a_error)
 		{
 			if (a_callId.empty()) return;
+			RecordUiResult(a_callId, false, a_error);
 			Engine::EventBridge::GetSingleton()->EmitSyntheticEvent(
 				"papyrus_call_result",
 				"papyrus",
@@ -626,6 +785,17 @@ namespace SPF::Papyrus
 					EmitCallFailure(callId, "VirtualMachine unavailable");
 					return;
 				}
+				std::string coerceError;
+				// GetScriptObjectType1 loads + links the .pex on demand. If the signature cannot be
+				// resolved we fall back to the untyped packing and let the VM report the error.
+				if (const auto fnInfo = FindFunction(vm, script, fn, true); fnInfo) {
+					argsArr = CoerceArgsForFunction(argsArr, fnInfo.get(), coerceError);
+				}
+				if (!coerceError.empty()) {
+					Core::Diagnostics::GetSingleton()->Record("warn", "Papyrus", coerceError);
+					EmitCallFailure(callId, coerceError);
+					return;
+				}
 				JsonFunctionArguments                                    args(std::move(argsArr));
 				RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback;
 				if (!callId.empty()) {
@@ -692,6 +862,16 @@ namespace SPF::Papyrus
 				!policy->IsHandleObjectAvailable(a_handle)) {
 				EmitCallFailure(a_callId, "Target has no active VM handle");
 				return;
+			}
+
+			if (const auto fnInfo = FindFunction(a_vm, a_script, a_fn, false); fnInfo) {
+				std::string coerceError;
+				a_argsArr = CoerceArgsForFunction(a_argsArr, fnInfo.get(), coerceError);
+				if (!coerceError.empty()) {
+					Core::Diagnostics::GetSingleton()->Record("warn", "Papyrus", coerceError);
+					EmitCallFailure(a_callId, coerceError);
+					return;
+				}
 			}
 
 			JsonFunctionArguments                                    args(std::move(a_argsArr));
@@ -934,6 +1114,89 @@ namespace SPF::Papyrus
 						std::format("SetProperty failed for '{}.{}'", script, prop));
 				}
 			});
+	}
+
+	std::string PapyrusBridge::DescribeScriptOnGameThread(std::string_view a_className)
+	{
+		auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+		if (!vm || a_className.empty()) {
+			return "null";
+		}
+		RE::BSTSmartPointer<RE::BSScript::ObjectTypeInfo> typeInfo;
+		if (!vm->GetScriptObjectType1(RE::BSFixedString(a_className), typeInfo) || !typeInfo) {
+			return "null";
+		}
+		nlohmann::json out;
+		out["name"] = typeInfo->GetName();
+		out["parent"] = typeInfo->GetParent() ? nlohmann::json(typeInfo->GetParent()->GetName()) : nlohmann::json(nullptr);
+		out["linked"] = typeInfo->IsLinkedValid();
+
+		nlohmann::json globals = nlohmann::json::array();
+		if (const auto* it = typeInfo->GetGlobalFuncIter(); it) {
+			for (std::uint32_t i = 0; i < typeInfo->GetNumGlobalFuncs(); ++i) {
+				if (it[i].func) globals.push_back(FunctionToJson(*it[i].func));
+			}
+		}
+		nlohmann::json members = nlohmann::json::array();
+		if (const auto* it = typeInfo->GetMemberFuncIter(); it) {
+			for (std::uint32_t i = 0; i < typeInfo->GetNumMemberFuncs(); ++i) {
+				if (it[i].func) members.push_back(FunctionToJson(*it[i].func));
+			}
+		}
+		nlohmann::json props = nlohmann::json::array();
+		if (const auto* it = typeInfo->GetPropertyIter(); it) {
+			for (std::uint32_t i = 0; i < typeInfo->GetNumProperties(); ++i) {
+				props.push_back({ { "name", std::string(it[i].name.c_str()) }, { "type", TypeInfoToString(it[i].info.type) } });
+			}
+		}
+		out["global_functions"] = std::move(globals);
+		out["member_functions"] = std::move(members);
+		out["properties"] = std::move(props);
+		return out.dump();
+	}
+
+	std::optional<std::string> PapyrusBridge::DescribeScriptJson(std::string a_className)
+	{
+		if (a_className.empty()) {
+			return std::nullopt;
+		}
+		return Engine::GameThreadDispatcher::GetSingleton()->RunSyncQuery<std::string>(
+			"PapyrusDescribeScript",
+			[name = std::move(a_className)]() { return DescribeScriptOnGameThread(name); },
+			std::chrono::milliseconds(1000));
+	}
+
+	std::vector<std::string> PapyrusBridge::ListLoadedScriptsOnGameThread()
+	{
+		std::vector<std::string> out;
+		auto*                    vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+		if (!vm) {
+			return out;
+		}
+		RE::BSSpinLockGuard lk(vm->typeInfoLock);
+		out.reserve(vm->objectTypeMap.size());
+		for (const auto& [name, info] : vm->objectTypeMap) {
+			out.emplace_back(name.c_str());
+		}
+		std::ranges::sort(out, [](const std::string& a, const std::string& b) {
+			return Core::ToLowerAscii(a) < Core::ToLowerAscii(b);
+		});
+		return out;
+	}
+
+	std::vector<std::string> PapyrusBridge::ListLoadedScripts()
+	{
+		auto res = Engine::GameThreadDispatcher::GetSingleton()->RunSyncQuery<std::vector<std::string>>(
+			"PapyrusListScripts",
+			[]() { return ListLoadedScriptsOnGameThread(); },
+			std::chrono::milliseconds(1000));
+		return res ? std::move(*res) : std::vector<std::string>{};
+	}
+
+	std::vector<PapyrusBridge::UiCallResult> PapyrusBridge::GetRecentUiCallResults()
+	{
+		std::scoped_lock lk(g_uiResultsMutex);
+		return { g_uiResults.begin(), g_uiResults.end() };
 	}
 
 	std::int32_t PapyrusBridge::PushMailboxChunk(const std::string& a_channel, std::string a_chunk)

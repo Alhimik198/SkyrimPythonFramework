@@ -96,6 +96,7 @@ class InMemoryBackend(InMemoryAiMixin):
         self.form_details: dict[int, dict[str, Any]] = {}
         self.papyrus_properties: dict[tuple[int, int, str, str], Any] = {}
         self.papyrus_chunks: dict[str, list[str]] = {}
+        self.papyrus_scripts: dict[str, dict[str, Any]] = {}
         self.ui_surfaces: dict[str, dict[str, Any]] = {}
         self._next_spawn_id: int = 0xFF001000
         self.game_paused: bool = False
@@ -762,6 +763,15 @@ class InMemoryBackend(InMemoryAiMixin):
 
     def combat_list_rules(self) -> list[dict[str, Any]]:
         return list(self.combat_rules)
+
+    def describe_papyrus_script(self, class_name: str) -> str | None:
+        for name, desc in self.papyrus_scripts.items():
+            if name.lower() == str(class_name).lower():
+                return json.dumps(desc)
+        return None
+
+    def list_papyrus_scripts(self) -> list[str]:
+        return sorted(self.papyrus_scripts, key=str.lower)
 
     def dispatch_papyrus_static(self, script_name: str, func_name: str) -> bool:
         self.papyrus_calls.append((script_name, func_name))

@@ -4,9 +4,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from spf._backend import get_backend
-from spf.api import clear_pending_papyrus_futures, resolve_papyrus_future
+from spf.api import (
+    clear_pending_papyrus_futures,
+    expire_papyrus_futures,
+    resolve_papyrus_future,
+)
 from spf.behaviors import behavior_manager
 from spf.events import bus
 from spf.hot_reload import ModuleManager
@@ -52,28 +57,67 @@ def _handle_control_event(event: EventContext) -> bool:
 
     if event.name == "_spf_eval":
         code = str(event.payload.get("code", "")).strip()
-        if not code:
-            return True
-        backend = get_backend()
-        try:
-            import spf
-
-            ns = {"spf": spf}
-            try:
-                val = eval(code, ns, ns)  # noqa: S307
-                msg = f">>> {code} => {val!r}"
-            except SyntaxError:
-                exec(code, ns, ns)  # noqa: S102
-                msg = f">>> {code} (executed)"
-            backend.log_info(msg)
-            backend.report_diagnostic("info", "Repl", msg)
-        except Exception as exc:  # noqa: BLE001
-            err = f"REPL error for '{code}': {exc}"
-            backend.log_error(err)
-            backend.report_diagnostic("error", "PythonError", err)
+        if code:
+            _run_repl(code)
         return True
 
     return False
+
+
+_repl_ns: dict[str, Any] = {}
+
+
+def _run_repl(code: str) -> None:
+    """Execute Control Center console input in a persistent namespace, capturing stdout.
+
+    Awaitables (e.g. ``spf.papyrus.script("Game").GetPlayer()``) are reported when they resolve.
+    """
+    import contextlib
+    import io
+
+    import spf
+    from spf.types import PapyrusFuture
+
+    backend = get_backend()
+    if not _repl_ns:
+        _repl_ns.update({"spf": spf, "papyrus": spf.papyrus, "__name__": "__spf_repl__"})
+
+    def report(level: str, msg: str) -> None:
+        (backend.log_error if level == "error" else backend.log_info)(msg)
+        backend.report_diagnostic(level, "Repl" if level != "error" else "PythonError", msg)
+
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            try:
+                compiled = compile(code, "<console>", "eval")
+            except SyntaxError:
+                exec(compile(code, "<console>", "exec"), _repl_ns)  # noqa: S102
+                val, is_expr = None, False
+            else:
+                val, is_expr = eval(compiled, _repl_ns), True  # noqa: S307
+    except Exception as exc:  # noqa: BLE001
+        report("error", f">>> {code}  !! {type(exc).__name__}: {exc}")
+        return
+    printed = out.getvalue().rstrip()
+    if printed:
+        report("info", printed)
+    if is_expr and val is not None:
+        _repl_ns["_"] = val
+        if isinstance(val, PapyrusFuture) and not val.done:
+            report("info", f">>> {code}  (pending Papyrus call...)")
+
+            def _done(f: PapyrusFuture) -> None:
+                if f.ok:
+                    report("info", f"<<< {f.script_name}.{f.func_name} => {f.result!r}")
+                else:
+                    report("error", f"<<< {f.error}")
+
+            val.add_done_callback(_done)
+        else:
+            report("info", f">>> {code}  => {val!r}")
+    elif not printed:
+        report("info", f">>> {code}")
 
 
 def bootstrap(scripts_dir: str) -> None:
@@ -113,6 +157,7 @@ def tick(
                 state_dirty = True
 
     scheduler.tick(now_sec, paused=bool(game_paused))
+    expire_papyrus_futures()
 
     if events_json:
         try:
@@ -127,7 +172,7 @@ def tick(
                     continue
                 ev = EventContext.from_dict(item)
                 if ev.name == "game_pre_load":
-                    clear_pending_papyrus_futures()
+                    clear_pending_papyrus_futures("Game load cancelled pending Papyrus call")
                     task_runner.clear_session_tasks()
                     behavior_manager.clear_instance_cache()
                 if ev.name == "papyrus_call_result":
@@ -144,7 +189,7 @@ def tick(
 def shutdown() -> None:
     """Cleanly unload all modules, mechanics, timers, tasks, behaviors, UI, and subscriptions."""
     global _manager
-    clear_pending_papyrus_futures()
+    clear_pending_papyrus_futures("SPF runtime shutting down")
     if _manager is not None:
         _manager.shutdown()
         _manager = None

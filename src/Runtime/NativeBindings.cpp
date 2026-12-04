@@ -921,6 +921,22 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 		py::arg("channel"));
 	m.def("papyrus_clear_chunks", &SPF::Papyrus::PapyrusBridge::ClearMailboxChunks,
 		py::arg("channel"));
+	m.def("describe_papyrus_script", [](const std::string& a_className) -> py::object {
+		std::optional<std::string> res;
+		{
+			py::gil_scoped_release release;
+			res = SPF::Papyrus::PapyrusBridge::DescribeScriptJson(a_className);
+		}
+		return (res && *res != "null") ? py::object(py::str(*res)) : py::none();
+	}, py::arg("class_name"));
+	m.def("list_papyrus_scripts", []() {
+		std::vector<std::string> res;
+		{
+			py::gil_scoped_release release;
+			res = SPF::Papyrus::PapyrusBridge::ListLoadedScripts();
+		}
+		return res;
+	});
 
 	// Third-party SKSE Plugin SDK Registry
 	m.def("list_native_plugins", []() {

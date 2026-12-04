@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.1] - 2026-12-04
+### Fixed (code audit)
+- `GameThreadDispatcher::RunSyncQuery`: a query discarded on session change (`ClearSessionTasks` / stale generation) broke its promise and `future.get()` threw `std::future_error` into Python; now returns `None`.
+- `PapyrusFuture`s could hang forever (lost VM callback, unloaded target) and were silently dropped on game load so done-callbacks never fired. Added a 30 s timeout (`expire_papyrus_futures`) and cancellation now resolves futures with an error.
+- Papyrus calls packed arguments by JSON type only (`5` sent to a `Float` param, FormIDs as plain ints were rejected). Arguments are now coerced from the VM function signature; arity mismatches report a clear error.
+- Removed the incorrect 128-element cap on native Papyrus arrays (the limit only applies to Papyrus source literals); cap is now 32767.
+- Control Center: invalid JSON in "Emit Synthetic Event" silently sent an empty payload; now rejected with a diagnostic.
+- REPL: namespace was recreated per command (variables lost) and `print()` output only reached the log.
+- Docs: `PAPYRUS_INTEGRATION.md` described typed args as "planned"; tab/stub/example/test counts were inconsistent across docs.
+
+### Added
+- `spf.papyrus`: universal interop with Papyrus natives of any SKSE plugin — `script()` / `bind()` proxies, `describe()` / `list_scripts()` VM introspection, `available_extensions()`, `.psc` parser with default values, and `generate_bindings()` typed module generator (+ `papyrus.pyi`).
+- Native: `PapyrusBridge::DescribeScriptJson`, `ListLoadedScripts` (`_spf_native.describe_papyrus_script`, `list_papyrus_scripts`).
+- Control Center: **Papyrus Explorer** tab (loaded scripts, known extensions, signatures, call with JSON args, results); Events tab filter + pause; Diagnostics level/text filters, Copy, Enter-to-run console with persistent namespace and awaited Papyrus results.
+
 ## [0.1.0] - 2026-12-04
 ### Added (GameApi v5 Universal ESP + Non-ESP Toolkit & Pure-Python `scared_of_shootings`)
 - **Expanded Snapshots & New Value Structs (`GameApi.h`, `GameApi.cpp`, `spf.types`)**:

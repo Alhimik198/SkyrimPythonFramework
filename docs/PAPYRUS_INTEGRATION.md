@@ -24,12 +24,36 @@ Registered during `SPF_CoreInit` via `SKSE::GetPapyrusInterface()->Register(Papy
   - `spf.call_papyrus_method(form_id, script_name, func_name, *args) -> PapyrusFuture`
   Args support `bool`, `int`, `float`, `str`, and `{"form_id": N}` (`RE::BSScript::PackHandle`), while `SpfStackCallbackFunctor` emits `"papyrus_call_result"` back to resolve the `PapyrusFuture` cleanly without holding Python GIL on the VM thread.
 
-## 2. Documented VM Limitations (Section 8 Compliance)
+## 2. VM Facts & Limitations
 
-1. **Asynchronous VM Execution:** `DispatchStaticCall` schedules a Papyrus VM stack frame; it does **not** run synchronously inline with C++ or Python, and cannot safely return synchronous values mid-frame without an async callback.
-2. **P0 Scope:** P0 implements **zero-argument static calls** (`dispatch_static(script, func)`) plus **arbitrary JSON event/storage bridging** (`SPF_Bridge.EmitEvent`, `GetStorageString`, `SetStorageString`), which covers complex parameter passing via JSON without fragile `BSScript::Variable` marshaling bugs.
-3. **Planned P1/P2 Extensions:**
-   - Typed `IFunctionArguments` packing for `int`/`float`/`bool`/`string`/`TESForm*` parameters and `IStackCallbackFunctor` async `Future` resolution in Python.
-   - `DispatchMethodCall` targeting active script instances attached to `TESObjectREFR` / `Quest` / `Alias`.
-4. **Optional Third-Party Plugin Compatibility:**
-   - `PapyrusExtenderSSE` (`D:\SKSE_dev\donors\PapyrusExtenderSSE`) and `PapyrusUtil` remain **optional** third-party mods, never mandatory dependencies. Any future integration goes through runtime presence detection (`GetModuleHandleW`) or SPF's plugin registration SDK (P2).
+1. **Asynchronous VM execution.** `DispatchStaticCall` / `DispatchMethodCall` queue a VM stack; results arrive through `IStackCallbackFunctor` as a `papyrus_call_result` event that resolves the Python `PapyrusFuture`. Unanswered futures fail after `spf.api.PAPYRUS_CALL_TIMEOUT_SEC` (30 s) and are failed (not silently dropped) on game load / shutdown.
+2. **Typed arguments are implemented** (`bool`/`int`/`float`/`string`/forms/`vm_handle`/arrays). Since 2026-12-04 arguments are **coerced from the function's real VM signature** (`IFunction::GetParam`): `int`↔`float`, numbers→`bool`, plain integers→object FormIDs, Python lists→typed Papyrus arrays. Arity mismatches fail the future with a clear error.
+3. **Default parameter values do not exist at runtime** (they are compiled into callers). `spf.papyrus` fills them from `.psc` sources when available.
+4. **Array size.** The "128 elements" limit applies only to Papyrus *source literals* (`new Int[N]`); natively created arrays may be larger. SPF caps packed arrays at 32767 elements.
+
+## 3. Using Papyrus Extensions From Other SKSE Plugins (`spf.papyrus`)
+
+SKSE plugins (powerofthree's Papyrus Extender, PapyrusUtil, JContainers, ConsoleUtil, NiOverride, MfgFix, ...) extend Papyrus by registering natives on a script class in the VM. SPF calls them **generically by class + function name** — no per-plugin glue, no ESP:
+
+```python
+from spf import papyrus
+
+po3 = papyrus.script("PO3_SKSEFunctions")
+mod = await po3.GetActorValueModifier(0x14, 2, "Health")      # args coerced from VM signature
+
+storage = papyrus.script("StorageUtil")
+await storage.SetIntValue(None, "my_key", 5)
+
+actor = papyrus.bind(0x14, "Actor")                             # member methods
+await actor.SetActorValue("Health", 200.0)
+
+papyrus.describe("JsonUtil")          # live VM signatures
+papyrus.available_extensions()        # which known extension plugins are installed
+papyrus.generate_bindings(["PO3_SKSEFunctions"], "scripts/_bindings")  # typed module from .psc
+```
+
+The Control Center **Papyrus Explorer** tab lists loaded scripts, shows signatures of any script (vanilla or extension) and calls functions with JSON arguments.
+
+## 4. Optional Third-Party Plugin Compatibility
+
+`PapyrusExtenderSSE`, `PapyrusUtil` and others remain **optional**; nothing is linked against them. Detection is runtime-only (`spf.papyrus.available_extensions()`, `spf.probe_optional_skyrim_plugins()`).
