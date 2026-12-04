@@ -1,0 +1,92 @@
+#pragma once
+
+#include "Core/Config.h"
+#include "Core/Diagnostics.h"
+#include "Core/SessionManager.h"
+
+namespace SPF::Engine
+{
+	class GameThreadDispatcher
+	{
+	public:
+		static GameThreadDispatcher* GetSingleton();
+
+		void RecordGameThreadId() noexcept;
+		bool IsOnGameThread() const noexcept;
+
+		bool PostMutation(std::string a_tag, std::function<void()> a_fn, bool a_sessionBound = true);
+
+		template <typename T>
+		std::optional<T> RunSyncQuery(
+			std::string               a_tag,
+			std::function<T()>        a_fn,
+			std::chrono::milliseconds a_timeout = std::chrono::milliseconds{ 0 })
+		{
+			if (IsOnGameThread()) {
+				return a_fn();
+			}
+
+			Core::Diagnostics::GetSingleton()->AddSyncQuery();
+			const auto cfg = Core::ConfigManager::GetSingleton()->Get();
+			if (a_timeout.count() <= 0) {
+				a_timeout = std::chrono::milliseconds(cfg.syncQueryTimeoutMs);
+			}
+
+			auto promise = std::make_shared<std::promise<std::optional<T>>>();
+			auto future = promise->get_future();
+
+			const std::string tagCopy = a_tag;
+			const bool        queued = EnqueueTask(
+				Core::SessionManager::GetSingleton()->Generation(),
+				true,
+				std::move(a_tag),
+				[promise, fn = std::move(a_fn)]() mutable {
+					try {
+						promise->set_value(fn());
+					} catch (...) {
+						try {
+							promise->set_value(std::nullopt);
+						} catch (...) {
+						}
+					}
+				});
+
+			if (!queued) {
+				return std::nullopt;
+			}
+
+			if (future.wait_for(a_timeout) != std::future_status::ready) {
+				Core::Diagnostics::GetSingleton()->AddSyncQueryTimeout();
+				const auto msg = std::format("Sync query '{}' timed out ({} ms).", tagCopy, a_timeout.count());
+				Core::Diagnostics::GetSingleton()->Record("warn", "Dispatcher", msg);
+				logger::warn("[Dispatcher] {}", msg);
+				return std::nullopt;
+			}
+
+			return future.get();
+		}
+
+		void DrainOnGameThread();
+		void ClearSessionTasks();
+		std::size_t QueueDepth() const;
+
+	private:
+		GameThreadDispatcher() = default;
+
+		struct QueuedTask
+		{
+			std::uint64_t         sessionGen{ 0 };
+			bool                  sessionBound{ true };
+			std::string           tag;
+			std::function<void()> fn;
+		};
+
+		bool EnqueueTask(std::uint64_t a_gen, bool a_sessionBound, std::string a_tag, std::function<void()> a_fn);
+		void ScheduleDrainIfNeeded();
+
+		mutable std::mutex     mutex_;
+		std::deque<QueuedTask> queue_;
+		std::atomic<bool>      drainScheduled_{ false };
+		std::atomic<DWORD>     gameThreadId_{ 0 };
+	};
+}

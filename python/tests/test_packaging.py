@@ -1,0 +1,100 @@
+from __future__ import annotations
+
+import json
+import zipfile
+
+from tools.package_release import build_release_package, deploy_to_mo2_mod
+
+
+def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> None:
+    fake_repo = tmp_path / "repo"
+    (fake_repo / "build" / "Release" / "SkyrimPythonFramework").mkdir(parents=True)
+    (fake_repo / "config").mkdir(parents=True)
+    (fake_repo / "data" / "Source" / "Scripts").mkdir(parents=True)
+    (fake_repo / "python" / "spf").mkdir(parents=True)
+    (fake_repo / "python" / "examples" / "demo").mkdir(parents=True)
+    (fake_repo / "python" / "examples" / "last_stand_mechanic").mkdir(parents=True)
+
+    (fake_repo / "build" / "Release" / "SkyrimPythonFramework.dll").write_bytes(b"PROXY_DLL")
+    (
+        fake_repo
+        / "build"
+        / "Release"
+        / "SkyrimPythonFramework"
+        / "SkyrimPythonFrameworkCore.dll"
+    ).write_bytes(b"CORE_DLL")
+    (fake_repo / "config" / "SkyrimPythonFramework.ini").write_text(
+        "[Runtime]\nenabled = true\npython_home =\n", encoding="utf-8"
+    )
+    (fake_repo / "data" / "Source" / "Scripts" / "SPF_Bridge.psc").write_text(
+        "Scriptname SPF_Bridge Hidden\n", encoding="utf-8"
+    )
+    (fake_repo / "python" / "spf" / "__init__.py").write_text(
+        '__version__ = "0.1.0"\n', encoding="utf-8"
+    )
+    (fake_repo / "python" / "examples" / "demo" / "main.py").write_text("x = 1\n", encoding="utf-8")
+    (fake_repo / "python" / "examples" / "last_stand_mechanic" / "spf_module.json").write_text(
+        json.dumps({"id": "last_stand_mechanic", "enabled": True}), encoding="utf-8"
+    )
+
+    embed_src = tmp_path / "embed"
+    embed_src.mkdir()
+    (embed_src / "python313.dll").write_bytes(b"PY313")
+    (embed_src / "python313._pth").write_text("python313.zip\n", encoding="utf-8")
+
+    import tools.package_release as pkg_mod
+    import tools.prepare_embedded_python as prep_mod
+
+    monkeypatch.setattr(pkg_mod, "_repo_root", lambda: fake_repo)
+    monkeypatch.setattr(prep_mod, "_repo_root", lambda: fake_repo)
+
+    summary = build_release_package(
+        output_root=tmp_path / "dist",
+        embed_python=embed_src,
+        with_examples=True,
+    )
+    zip_path = tmp_path / "dist" / "SkyrimPythonFramework-0.1.0.zip"
+    assert zip_path.is_file()
+    assert int(summary["file_count"]) >= 5
+
+    manifest_path = tmp_path / "dist" / "SkyrimPythonFramework-0.1.0" / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["embedded_python_staged"] is True
+
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        names = set(zf.namelist())
+        assert "SKSE/Plugins/SkyrimPythonFramework.dll" in names
+        assert "SKSE/Plugins/SkyrimPythonFramework/SkyrimPythonFrameworkCore.dll" in names
+        assert "SKSE/Plugins/SkyrimPythonFramework/python/python313.dll" in names
+        assert "SKSE/Plugins/SkyrimPythonFramework/python/python313._pth" not in names
+        assert "Source/Scripts/SPF_Bridge.psc" in names
+
+    # Test MO2 mod deployment preserving custom scripts + setting python_home
+    mo2_mod = tmp_path / "mo2_mods" / "SkyrimPythonFramework"
+    custom_dir = mo2_mod / "SKSE" / "Plugins" / "SkyrimPythonFramework" / "scripts" / "user_custom"
+    custom_dir.mkdir(parents=True)
+    (custom_dir / "main.py").write_text("keep = True\n", encoding="utf-8")
+
+    deploy_res = deploy_to_mo2_mod(
+        tmp_path / "dist" / "SkyrimPythonFramework-0.1.0",
+        mo2_mod,
+        python_home=r"C:\Users\Test\Python313",
+        disable_combat_examples=True,
+    )
+    assert deploy_res["meta_ini_created"] is True
+    assert (custom_dir / "main.py").is_file()
+    assert "python_home = C:\\Users\\Test\\Python313" in (
+        mo2_mod / "SKSE" / "Plugins" / "SkyrimPythonFramework.ini"
+    ).read_text(encoding="utf-8")
+    ls_manifest = json.loads(
+        (
+            mo2_mod
+            / "SKSE"
+            / "Plugins"
+            / "SkyrimPythonFramework"
+            / "scripts"
+            / "last_stand_mechanic"
+            / "spf_module.json"
+        ).read_text(encoding="utf-8")
+    )
+    assert ls_manifest["enabled"] is False

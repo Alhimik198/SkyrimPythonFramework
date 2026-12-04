@@ -1,0 +1,132 @@
+#include "Engine/GameThreadDispatcher.h"
+
+namespace SPF::Engine
+{
+	GameThreadDispatcher* GameThreadDispatcher::GetSingleton()
+	{
+		static GameThreadDispatcher singleton;
+		return &singleton;
+	}
+
+	void GameThreadDispatcher::RecordGameThreadId() noexcept
+	{
+		gameThreadId_.store(::GetCurrentThreadId(), std::memory_order_release);
+	}
+
+	bool GameThreadDispatcher::IsOnGameThread() const noexcept
+	{
+		const DWORD gt = gameThreadId_.load(std::memory_order_acquire);
+		return gt != 0 && gt == ::GetCurrentThreadId();
+	}
+
+	bool GameThreadDispatcher::PostMutation(std::string a_tag, std::function<void()> a_fn, bool a_sessionBound)
+	{
+		const auto gen = a_sessionBound ? Core::SessionManager::GetSingleton()->Generation() : 0;
+		return EnqueueTask(gen, a_sessionBound, std::move(a_tag), std::move(a_fn));
+	}
+
+	bool GameThreadDispatcher::EnqueueTask(std::uint64_t a_gen, bool a_sessionBound, std::string a_tag, std::function<void()> a_fn)
+	{
+		const auto cfg = Core::ConfigManager::GetSingleton()->Get();
+		{
+			std::scoped_lock lk(mutex_);
+			if (queue_.size() >= cfg.maxTaskQueue) {
+				Core::Diagnostics::GetSingleton()->AddTaskDropped();
+				Core::Diagnostics::GetSingleton()->Record("warn", "Dispatcher",
+					std::format("Task queue full ({}); dropped '{}'.", cfg.maxTaskQueue, a_tag));
+				return false;
+			}
+			queue_.push_back(QueuedTask{ a_gen, a_sessionBound, std::move(a_tag), std::move(a_fn) });
+		}
+		Core::Diagnostics::GetSingleton()->AddTaskQueued();
+		ScheduleDrainIfNeeded();
+		return true;
+	}
+
+	void GameThreadDispatcher::ScheduleDrainIfNeeded()
+	{
+		if (drainScheduled_.exchange(true, std::memory_order_acq_rel)) {
+			return;
+		}
+		auto* taskIfc = SKSE::GetTaskInterface();
+		if (!taskIfc) {
+			drainScheduled_.store(false, std::memory_order_release);
+			return;
+		}
+		taskIfc->AddTask([]() {
+			GameThreadDispatcher::GetSingleton()->DrainOnGameThread();
+		});
+	}
+
+	void GameThreadDispatcher::DrainOnGameThread()
+	{
+		RecordGameThreadId();
+		drainScheduled_.store(false, std::memory_order_release);
+
+		const auto cfg = Core::ConfigManager::GetSingleton()->Get();
+		const auto budget = std::chrono::microseconds(cfg.gameThreadBudgetUs);
+		const auto start = std::chrono::steady_clock::now();
+
+		bool moreLeft = false;
+		for (;;) {
+			QueuedTask task;
+			{
+				std::scoped_lock lk(mutex_);
+				if (queue_.empty()) {
+					break;
+				}
+				task = std::move(queue_.front());
+				queue_.pop_front();
+				moreLeft = !queue_.empty();
+			}
+
+			const auto currentGen = Core::SessionManager::GetSingleton()->Generation();
+			if (task.sessionBound && task.sessionGen != currentGen) {
+				continue;
+			}
+
+			try {
+				if (task.fn) {
+					task.fn();
+				}
+				Core::Diagnostics::GetSingleton()->AddTaskExecuted();
+			} catch (const std::exception& e) {
+				Core::Diagnostics::GetSingleton()->Record("error", "Dispatcher",
+					std::format("Task '{}' threw: {}", task.tag, e.what()));
+				logger::error("[Dispatcher] Task '{}' exception: {}", task.tag, e.what());
+			} catch (...) {
+				Core::Diagnostics::GetSingleton()->Record("error", "Dispatcher",
+					std::format("Task '{}' threw unknown exception.", task.tag));
+				logger::error("[Dispatcher] Task '{}' unknown exception.", task.tag);
+			}
+
+			if (std::chrono::steady_clock::now() - start >= budget) {
+				break;
+			}
+		}
+
+		const auto elapsedUs = static_cast<std::uint64_t>(
+			std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start).count());
+		Core::Diagnostics::GetSingleton()->RecordGameThreadDrainUs(elapsedUs);
+
+		{
+			std::scoped_lock lk(mutex_);
+			moreLeft = !queue_.empty();
+		}
+		if (moreLeft) {
+			ScheduleDrainIfNeeded();
+		}
+	}
+
+	void GameThreadDispatcher::ClearSessionTasks()
+	{
+		std::scoped_lock lk(mutex_);
+		std::erase_if(queue_, [](const QueuedTask& a_t) { return a_t.sessionBound; });
+	}
+
+	std::size_t GameThreadDispatcher::QueueDepth() const
+	{
+		std::scoped_lock lk(mutex_);
+		return queue_.size();
+	}
+}

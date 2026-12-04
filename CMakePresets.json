@@ -1,0 +1,24 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 23, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "release",
+      "displayName": "MSVC x64 /MD static-deps (vcpkg + Python 3.13)",
+      "description": "Matches build.bat. Requires VCPKG_ROOT and Python 3.13 + pybind11.",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "toolset": "version=14.44",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {
+        "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+        "VCPKG_TARGET_TRIPLET": "x64-windows-static-md",
+        "VCPKG_MANIFEST_MODE": "OFF",
+        "CMAKE_PREFIX_PATH": "$env{VCPKG_ROOT}/installed/x64-windows-static-md"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "release", "configurePreset": "release", "configuration": "Release" }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "id": "hello_player",
+  "name": "Hello Player Example",
+  "version": "0.1.0",
+  "entry": "main.py",
+  "trust_level": "standard",
+  "enabled": true,
+  "reloadable": true,
+  "description": "Greets the player when a save loads and tracks load count per save."
+}

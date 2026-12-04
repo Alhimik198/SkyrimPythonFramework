@@ -1,0 +1,56 @@
+# Threading Model — Skyrim Python Framework (SPF)
+
+## 1. Threads in the Process
+
+SPF operates with three clearly isolated execution roles:
+
+1. **Skyrim Game Thread (Main Thread)**
+   - Owns all `RE::TESForm`, `RE::Actor`, `RE::TESObjectCELL`, `RE::BSScript::IVirtualMachine`, and `RE::ConsoleLog` mutations and lookups.
+   - Executes `GameThreadDispatcher::DrainOnGameThread()` via `SKSE::GetTaskInterface()->AddTask(...)`.
+   - **Invariant:** The Game Thread **NEVER** acquires the Python GIL and **NEVER** runs Python bytecode directly.
+2. **Python Worker Thread (`PythonRuntime`)**
+   - Dedicated `std::jthread` started at `SKSE::MessagingInterface::kDataLoaded`.
+   - Owns the CPython 3.13 interpreter (`PyConfig`) and acquires the GIL while dispatching Python event handlers, mechanic state machines, timers, and hot reloads.
+   - **Invariant:** Releases the GIL (`py::gil_scoped_release`) whenever waiting on `EventBridge::PopBatch()` or waiting on `GameThreadDispatcher::RunSyncQuery()`.
+3. **FileWatcher Thread (`FileWatcher`)**
+   - Dedicated `std::jthread` waiting on `ReadDirectoryChangesW` + a manual-reset Win32 stop event (`WaitForMultipleObjects`).
+   - Debounces filesystem modifications (`debounce_ms = 250`) and pushes changed paths into a mutex-protected queue. Never touches Skyrim engine objects or Python objects directly.
+
+## 2. Lock-Ordering Invariant (Deadlock Freedom)
+
+Because:
+- `PythonWorker` **always releases the GIL** before blocking on `RunSyncQuery()`'s `std::future`, and
+- `GameThread` **never acquires the GIL** (it only pops `QueuedTask` from `taskQueueMutex_`, executes pure C++ `RE::*` work, and sets promises or pushes immutable `EventSnapshot`s into `EventBridge`),
+
+there is **no lock cycle** between the Python GIL and Skyrim's Game Thread:
+
+```text
+PythonWorker (holds GIL)
+   │
+   ├─► Release GIL (py::gil_scoped_release)
+   │      │
+   │      ├─► Post Sync Query promise to taskQueueMutex_
+   │      ├─► Wait on future (bounded sync_query_timeout_ms = 250 ms)
+   │      │         ▲
+   │      │         │ (Game Thread drains queue, sets promise)
+   │      ◄─────────┘
+   └─► Re-acquire GIL with snapshot copy
+```
+
+## 3. Bounded Queues & Frame Budget
+
+- **`EventBridge` queue:** bounded by `[Performance] max_event_queue` (default `2048`). When full, oldest events are dropped and `Diagnostics::eventsDropped` increments. Engine event sinks (`TESHitEvent`, `TESCombatEvent`, etc.) only construct lightweight `EventSnapshot` structs and push in O(1).
+- **`GameThreadDispatcher` queue:** bounded by `[Performance] max_task_queue` (default `1024`). When full, excess mutations are dropped cleanly and logged to `Diagnostics`.
+- **Frame Budget:** `DrainOnGameThread()` enforces `[Performance] game_thread_budget_us` (default `1500` us = `1.5 ms` per frame). If tasks remain when the budget is reached, it stops draining and schedules a continuation via `SKSE::GetTaskInterface()->AddTask`.
+
+## 4. Session Lifecycle & Stale Task Invalidation
+
+Every `QueuedTask` and `EventSnapshot` stores `sessionGen = SessionManager::Generation()`.
+
+- On `kPreLoadGame` or `Serialization::OnRevert`:
+  - `SessionManager` increments `generation_`.
+  - `GameThreadDispatcher::ClearSessionTasks()` purges all queued session-bound tasks.
+  - Any remaining task whose `sessionGen != SessionManager::Generation()` is skipped without touching engine pointers.
+- On shutdown (`RequestStop()`):
+  - `FileWatcher::Stop()` signals its Win32 event and joins immediately.
+  - `EventBridge::NotifyWake()` wakes the Python worker so it exits cleanly before process teardown.

@@ -1,0 +1,10 @@
+{
+  "id": "combat_ward_mechanic",
+  "name": "Combat Ward Mechanic",
+  "version": "0.1.0",
+  "entry": "main.py",
+  "trust_level": "standard",
+  "enabled": true,
+  "reloadable": true,
+  "description": "Demonstrates StateMachine, StackCounter, and native pre-damage rules."
+}

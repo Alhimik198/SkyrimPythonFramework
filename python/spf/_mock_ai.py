@@ -1,0 +1,467 @@
+"""In-memory mock implementations for SPF GameApi v5 AI, faction, crime, and ref operations."""
+
+from __future__ import annotations
+
+from typing import Any
+
+
+class InMemoryAiMixin:
+    """Mixin extending `InMemoryBackend` with GameApi v5 offline queries and mutations."""
+
+    mutations: list[tuple[str, tuple[Any, ...]]]
+    actors: dict[int, dict[str, Any]]
+    actors_extended: dict[int, dict[str, Any]]
+    player: dict[str, Any] | None
+    forms: dict[int, dict[str, Any]]
+    quest_alias_refs: dict[tuple[int, int | str], dict[str, Any]]
+
+    def _init_ai_mock_state(self) -> None:
+        self.line_of_sight: dict[tuple[int, int], bool] = {}
+        self.hostility: dict[tuple[int, int], bool] = {}
+        self.relationship_ranks: dict[tuple[int, int], int] = {}
+        self.faction_reactions: dict[tuple[int, int], int] = {}
+        self.heading_angles: dict[tuple[int, int], float] = {}
+        self.distances: dict[tuple[int, int], float] = {}
+        self.mgef_keywords: set[tuple[int, str]] = set()
+        self.ref_details: dict[int, dict[str, Any]] = {}
+        self.form_lists: dict[int, list[dict[str, Any]]] = {}
+        self.crime_gold: dict[int, dict[str, Any]] = {}
+        self.player_extra: dict[str, Any] = {
+            "valid": True,
+            "is_god_mode": False,
+            "is_grabbing": False,
+            "grabbed_ref_form_id": 0,
+            "command_actor_form_id": 0,
+        }
+
+    def _record_ai(self, name: str, *args: Any) -> bool:
+        self.mutations.append((name, args))
+        return True
+
+    def _actor_dict(self, actor_id: int) -> dict[str, Any] | None:
+        if actor_id == 0x14 and self.player is not None:
+            return self.player
+        return self.actors.get(actor_id)
+
+    def has_line_of_sight(self, observer_id: int, target_id: int) -> bool | None:
+        if observer_id == 0 or target_id == 0:
+            return None
+        return bool(self.line_of_sight.get((int(observer_id), int(target_id)), True))
+
+    def is_hostile_to_actor(self, actor_id: int, target_id: int) -> bool | None:
+        if actor_id == 0 or target_id == 0:
+            return None
+        return bool(self.hostility.get((int(actor_id), int(target_id)), False))
+
+    def get_relationship_rank(self, actor_id: int, target_id: int) -> int | None:
+        if actor_id == 0 or target_id == 0:
+            return None
+        return int(self.relationship_ranks.get((int(actor_id), int(target_id)), 0))
+
+    def get_faction_reaction(self, actor_id: int, other_id: int) -> int | None:
+        if actor_id == 0 or other_id == 0:
+            return None
+        return int(self.faction_reactions.get((int(actor_id), int(other_id)), 0))
+
+    def get_heading_angle(
+        self, ref_id: int, target_id: int, abs_angle: bool = False
+    ) -> float | None:
+        if ref_id == 0 or target_id == 0:
+            return None
+        ang = float(self.heading_angles.get((int(ref_id), int(target_id)), 0.0))
+        return abs(ang) if abs_angle else ang
+
+    def get_distance(self, ref_a_id: int, ref_b_id: int) -> float | None:
+        if ref_a_id == 0 or ref_b_id == 0:
+            return None
+        if (ref_a_id, ref_b_id) in self.distances:
+            return float(self.distances[(ref_a_id, ref_b_id)])
+        return float(self.distances.get((ref_b_id, ref_a_id), 0.0))
+
+    def has_magic_effect_with_keyword(self, actor_id: int, keyword_editor_id: str) -> bool | None:
+        if actor_id == 0 or not keyword_editor_id:
+            return None
+        return (int(actor_id), str(keyword_editor_id)) in self.mgef_keywords
+
+    def get_ref_details(self, ref_id: int) -> dict[str, Any] | None:
+        if ref_id == 0:
+            return None
+        det = self.ref_details.get(int(ref_id))
+        return dict(det) if det is not None else None
+
+    def get_form_list(self, list_id: int, limit: int = 512) -> list[dict[str, Any]] | None:
+        items = self.form_lists.get(int(list_id))
+        return list(items[:limit]) if items is not None else None
+
+    def form_list_has_form(self, list_id: int, form_id: int) -> bool | None:
+        if list_id == 0 or form_id == 0:
+            return None
+        items = self.form_lists.get(int(list_id), ())
+        return any(int(item.get("form_id", 0)) == int(form_id) for item in items)
+
+    def get_crime_gold(self, faction_id: int) -> dict[str, Any] | None:
+        cg = self.crime_gold.get(int(faction_id))
+        return dict(cg) if cg is not None else None
+
+    def get_player_extra(self) -> dict[str, Any] | None:
+        return dict(self.player_extra)
+
+    def initiate_flee(
+        self,
+        actor_id: int,
+        flee_from_id: int,
+        run_once: bool = True,
+        knows: bool = True,
+        combat_mode: bool = False,
+        flee_from_dist: float = 500.0,
+        flee_to_dist: float = 1000.0,
+    ) -> bool:
+        if actor_id == 0 or flee_from_id == 0:
+            return False
+        return self._record_ai(
+            "initiate_flee",
+            actor_id,
+            flee_from_id,
+            run_once,
+            knows,
+            combat_mode,
+            flee_from_dist,
+            flee_to_dist,
+        )
+
+    def set_run_once_package(self, actor_id: int, package_id: int) -> bool:
+        return self._record_ai("set_run_once_package", actor_id, package_id)
+
+    def put_created_package(
+        self,
+        actor_id: int,
+        package_id: int,
+        temp_package: bool = True,
+        allow_from_furniture: bool = True,
+    ) -> bool:
+        return self._record_ai(
+            "put_created_package", actor_id, package_id, temp_package, allow_from_furniture
+        )
+
+    def end_interrupt_package(self, actor_id: int, skip_dialogue: bool = False) -> bool:
+        return self._record_ai("end_interrupt_package", actor_id, skip_dialogue)
+
+    def stop_alarm_on_actor(self, actor_id: int) -> bool:
+        return self._record_ai("stop_alarm_on_actor", actor_id)
+
+    def set_headtrack_target(
+        self, actor_id: int, target_ref_id: int, track_type: int = 2
+    ) -> bool:
+        return self._record_ai("set_headtrack_target", actor_id, target_ref_id, track_type)
+
+    def set_headtrack_position(self, actor_id: int, x: float, y: float, z: float) -> bool:
+        return self._record_ai("set_headtrack_position", actor_id, x, y, z)
+
+    def clear_headtrack_target(
+        self, actor_id: int, track_type: int = 2, default_hold: bool = False
+    ) -> bool:
+        return self._record_ai("clear_headtrack_target", actor_id, track_type, default_hold)
+
+    def draw_weapon(self, actor_id: int, draw: bool = True) -> bool:
+        actor = self._actor_dict(int(actor_id))
+        if actor is not None:
+            actor["is_weapon_drawn"] = bool(draw)
+        return self._record_ai("draw_weapon", actor_id, draw)
+
+    def set_dont_move(self, actor_id: int, dont_move: bool = True) -> bool:
+        ext = self.actors_extended.get(int(actor_id))
+        if ext is not None:
+            ext["is_movement_blocked"] = bool(dont_move)
+        return self._record_ai("set_dont_move", actor_id, dont_move)
+
+    def stop_moving(self, actor_id: int, delta: float = 0.0) -> bool:
+        return self._record_ai("stop_moving", actor_id, delta)
+
+    def enable_ai(self, actor_id: int, enable: bool = True) -> bool:
+        ext = self.actors_extended.get(int(actor_id))
+        if ext is not None:
+            ext["is_ai_enabled"] = bool(enable)
+        return self._record_ai("enable_ai", actor_id, enable)
+
+    def set_player_teammate(self, actor_id: int, teammate: bool = True) -> bool:
+        if actor_id in (0, 0x14):
+            return False
+        actor = self._actor_dict(int(actor_id))
+        if actor is not None:
+            actor["is_player_teammate"] = bool(teammate)
+        return self._record_ai("set_player_teammate", actor_id, teammate)
+
+    def set_actor_behavior_flags(
+        self,
+        actor_id: int,
+        no_bleedout_recovery: bool | None = None,
+        attacking_disabled: bool | None = None,
+        casting_disabled: bool | None = None,
+        allow_pc_dialogue: bool | None = None,
+    ) -> bool:
+        return self._record_ai(
+            "set_actor_behavior_flags",
+            actor_id,
+            no_bleedout_recovery,
+            attacking_disabled,
+            casting_disabled,
+            allow_pc_dialogue,
+        )
+
+    def set_alpha(self, actor_id: int, alpha: float = 1.0) -> bool:
+        return self._record_ai("set_alpha", actor_id, alpha)
+
+    def set_expression(self, actor_id: int, idx: int, value: float) -> bool:
+        return self._record_ai("set_expression", actor_id, idx, value)
+
+    def clear_expression_override(self, actor_id: int) -> bool:
+        return self._record_ai("clear_expression_override", actor_id)
+
+    def play_idle(self, actor_id: int, idle_id: int, target_ref_id: int = 0) -> bool:
+        return self._record_ai("play_idle", actor_id, idle_id, target_ref_id)
+
+    def stop_current_idle(self, actor_id: int, force: bool = True) -> bool:
+        return self._record_ai("stop_current_idle", actor_id, force)
+
+    def clear_furniture(self, actor_id: int) -> bool:
+        actor = self._actor_dict(int(actor_id))
+        if actor is not None:
+            actor["sit_sleep_state"] = 0
+        return self._record_ai("clear_furniture", actor_id)
+
+    def interrupt_cast(self, actor_id: int, restore_magicka: bool = False) -> bool:
+        return self._record_ai("interrupt_cast", actor_id, restore_magicka)
+
+    def knock_explosion(
+        self, actor_id: int, x: float, y: float, z: float, magnitude: float = 1.0
+    ) -> bool:
+        return self._record_ai("knock_explosion", actor_id, x, y, z, magnitude)
+
+    def knock_paralyze(self, actor_id: int) -> bool:
+        return self._record_ai("knock_paralyze", actor_id)
+
+    def create_detection_event(
+        self,
+        actor_id: int,
+        x: float,
+        y: float,
+        z: float,
+        sound_level: int = 50,
+        source_ref_id: int = 0,
+    ) -> bool:
+        return self._record_ai(
+            "create_detection_event", actor_id, x, y, z, sound_level, source_ref_id
+        )
+
+    def kill_actor(self, actor_id: int) -> bool:
+        if actor_id in (0, 0x14):
+            return False
+        actor = self._actor_dict(int(actor_id))
+        if actor is not None:
+            actor["is_dead"] = True
+        return self._record_ai("kill_actor", actor_id)
+
+    def resurrect_actor(
+        self, actor_id: int, reset_inventory: bool = False, attach_3d: bool = True
+    ) -> bool:
+        if actor_id in (0, 0x14):
+            return False
+        actor = self._actor_dict(int(actor_id))
+        if actor is not None:
+            actor["is_dead"] = False
+        return self._record_ai("resurrect_actor", actor_id, reset_inventory, attach_3d)
+
+    def add_perk(self, actor_id: int, perk_id: int, rank: int = 0) -> bool:
+        return self._record_ai("add_perk", actor_id, perk_id, rank)
+
+    def remove_perk(self, actor_id: int, perk_id: int) -> bool:
+        return self._record_ai("remove_perk", actor_id, perk_id)
+
+    def add_shout(self, actor_id: int, shout_id: int) -> bool:
+        return self._record_ai("add_shout", actor_id, shout_id)
+
+    def unlock_word(self, actor_id: int, word_id: int) -> bool:
+        return self._record_ai("unlock_word", actor_id, word_id)
+
+    def set_default_outfit(self, actor_id: int, outfit_id: int, update_3d: bool = True) -> bool:
+        return self._record_ai("set_default_outfit", actor_id, outfit_id, update_3d)
+
+    def reset_inventory(self, actor_id: int, leveled_only: bool = False) -> bool:
+        return self._record_ai("reset_inventory", actor_id, leveled_only)
+
+    def end_dialogue(self, actor_id: int) -> bool:
+        return self._record_ai("end_dialogue", actor_id)
+
+    def mod_crime_gold(self, faction_id: int, amount: int, violent: bool = False) -> bool:
+        cg = self.crime_gold.setdefault(
+            int(faction_id),
+            {
+                "valid": True,
+                "faction_form_id": int(faction_id),
+                "total": 0,
+                "violent": 0,
+                "non_violent": 0,
+                "is_player_enemy": False,
+                "is_player_expelled": False,
+            },
+        )
+        key = "violent" if violent else "non_violent"
+        cg[key] = max(0, int(cg[key]) + int(amount))
+        cg["total"] = int(cg["violent"]) + int(cg["non_violent"])
+        return self._record_ai("mod_crime_gold", faction_id, amount, violent)
+
+    def set_crime_gold(self, faction_id: int, gold: int, violent: bool = False) -> bool:
+        if gold < 0:
+            return False
+        cg = self.crime_gold.setdefault(
+            int(faction_id),
+            {
+                "valid": True,
+                "faction_form_id": int(faction_id),
+                "total": 0,
+                "violent": 0,
+                "non_violent": 0,
+                "is_player_enemy": False,
+                "is_player_expelled": False,
+            },
+        )
+        cg["violent" if violent else "non_violent"] = int(gold)
+        cg["total"] = int(cg["violent"]) + int(cg["non_violent"])
+        return self._record_ai("set_crime_gold", faction_id, gold, violent)
+
+    def clear_all_crime_gold(self, faction_id: int = 0) -> bool:
+        targets = [int(faction_id)] if faction_id else list(self.crime_gold.keys())
+        for fid in targets:
+            if fid in self.crime_gold:
+                self.crime_gold[fid].update({"total": 0, "violent": 0, "non_violent": 0})
+        return self._record_ai("clear_all_crime_gold", faction_id)
+
+    def player_pay_crime_gold(
+        self, faction_id: int, remove_stolen: bool = True, go_to_jail: bool = False
+    ) -> bool:
+        self.clear_all_crime_gold(faction_id)
+        return self._record_ai("player_pay_crime_gold", faction_id, remove_stolen, go_to_jail)
+
+    def send_player_to_jail(
+        self, faction_id: int, remove_inventory: bool = True, real_jail: bool = True
+    ) -> bool:
+        return self._record_ai("send_player_to_jail", faction_id, remove_inventory, real_jail)
+
+    def set_faction_ally(
+        self,
+        faction_a_id: int,
+        faction_b_id: int,
+        self_friend: bool = False,
+        other_friend: bool = False,
+    ) -> bool:
+        return self._record_ai(
+            "set_faction_ally", faction_a_id, faction_b_id, self_friend, other_friend
+        )
+
+    def set_faction_enemy(
+        self,
+        faction_a_id: int,
+        faction_b_id: int,
+        self_neutral: bool = False,
+        other_neutral: bool = False,
+    ) -> bool:
+        return self._record_ai(
+            "set_faction_enemy", faction_a_id, faction_b_id, self_neutral, other_neutral
+        )
+
+    def steal_alarm(
+        self,
+        actor_id: int,
+        thief_id: int,
+        item_id: int,
+        num: int = 1,
+        total: int = 1,
+        owner_id: int = 0,
+        allow_warning: bool = True,
+    ) -> bool:
+        return self._record_ai(
+            "steal_alarm", actor_id, thief_id, item_id, num, total, owner_id, allow_warning
+        )
+
+    def trespass_alarm(
+        self, actor_id: int, trespasser_id: int, ownership_id: int = 0, crime: int = -1
+    ) -> bool:
+        return self._record_ai("trespass_alarm", actor_id, trespasser_id, ownership_id, crime)
+
+    def clear_quest_alias(
+        self, quest_id: int, alias_id: int = 0, alias_name: str = ""
+    ) -> bool:
+        key: int | str = alias_name.lower() if alias_name else alias_id
+        self.quest_alias_refs.pop((quest_id, key), None)
+        return self._record_ai("clear_quest_alias", quest_id, alias_id, alias_name)
+
+    def activate_ref(
+        self, ref_id: int, activator_id: int, default_processing_only: bool = False
+    ) -> bool:
+        return self._record_ai("activate_ref", ref_id, activator_id, default_processing_only)
+
+    def set_lock(self, ref_id: int, locked: bool, lock_level: int = -1) -> bool:
+        det = self.ref_details.get(int(ref_id))
+        if det is not None:
+            det["is_locked"] = bool(locked)
+            if lock_level >= 0:
+                det["lock_level"] = int(lock_level)
+        return self._record_ai("set_lock", ref_id, locked, lock_level)
+
+    def set_ref_owner(self, ref_id: int, owner_form_id: int = 0) -> bool:
+        det = self.ref_details.get(int(ref_id))
+        if det is not None:
+            det["owner_form_id"] = int(owner_form_id)
+        return self._record_ai("set_ref_owner", ref_id, owner_form_id)
+
+    def set_ref_collision(self, ref_id: int, enabled: bool = True) -> bool:
+        return self._record_ai("set_ref_collision", ref_id, enabled)
+
+    def set_ref_display_name(self, ref_id: int, name: str, force: bool = True) -> bool:
+        det = self.ref_details.get(int(ref_id))
+        if det is not None:
+            det["name"] = str(name)
+        return self._record_ai("set_ref_display_name", ref_id, name, force)
+
+    def move_to_nearest_navmesh(self, ref_id: int, min_offset: float = 0.0) -> bool:
+        return self._record_ai("move_to_nearest_navmesh", ref_id, min_offset)
+
+    def play_ref_animation(self, ref_id: int, from_seq: str, to_seq: str) -> bool:
+        return self._record_ai("play_ref_animation", ref_id, from_seq, to_seq)
+
+    def apply_effect_shader(
+        self, ref_id: int, shader_id: int, duration: float = -1.0
+    ) -> bool:
+        return self._record_ai("apply_effect_shader", ref_id, shader_id, duration)
+
+    def apply_art_object(self, ref_id: int, art_id: int, duration: float = -1.0) -> bool:
+        return self._record_ai("apply_art_object", ref_id, art_id, duration)
+
+    def add_form_to_list(self, list_id: int, form_id: int) -> bool:
+        bucket = self.form_lists.setdefault(int(list_id), [])
+        if not any(int(item.get("form_id", 0)) == int(form_id) for item in bucket):
+            form = self.forms.get(int(form_id)) or {
+                "valid": True,
+                "form_id": int(form_id),
+                "local_form_id": int(form_id),
+                "plugin_name": "Dynamic",
+                "stable_key": f"Dynamic|0x{int(form_id):08X}",
+                "form_type": 0,
+                "editor_id": "",
+                "name": "",
+            }
+            bucket.append(dict(form))
+        return self._record_ai("add_form_to_list", list_id, form_id)
+
+    def play_sound(self, sound_form_id: int, actor_id: int = 0) -> bool:
+        return self._record_ai("play_sound", sound_form_id, actor_id)
+
+    def add_skill_experience(self, skill_name: str, amount: float) -> bool:
+        return self._record_ai("add_skill_experience", skill_name, amount)
+
+    def set_god_mode(self, enabled: bool = True) -> bool:
+        self.player_extra["is_god_mode"] = bool(enabled)
+        return self._record_ai("set_god_mode", enabled)
+
+    def set_player_ai_driven(self, enabled: bool = True) -> bool:
+        return self._record_ai("set_player_ai_driven", enabled)

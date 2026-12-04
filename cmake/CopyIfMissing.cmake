@@ -1,0 +1,5 @@
+if(NOT EXISTS "${DST}")
+    get_filename_component(_dst_dir "${DST}" DIRECTORY)
+    file(MAKE_DIRECTORY "${_dst_dir}")
+    file(COPY_FILE "${SRC}" "${DST}")
+endif()

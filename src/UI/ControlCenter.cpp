@@ -1,0 +1,1647 @@
+#include "UI/ControlCenter.h"
+#include "Core/Config.h"
+#include "Core/Diagnostics.h"
+#include "Core/PatchGuard.h"
+#include "Core/Paths.h"
+#include "Engine/CombatRuleEngine.h"
+#include "Engine/EventBridge.h"
+#include "Engine/GameThreadDispatcher.h"
+#include "Persistence/StorageEngine.h"
+#include "Runtime/PluginRegistry.h"
+#include "Runtime/PythonRuntime.h"
+#include "Runtime/RuntimeTelemetry.h"
+
+#include <d3d11.h>
+
+#pragma warning(push)
+#pragma warning(disable : 4127 4244 4996)
+#include <imgui.h>
+#include <imgui_impl_dx11.h>
+#include <imgui_impl_win32.h>
+#pragma warning(pop)
+
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
+
+namespace SPF::UI
+{
+	namespace
+	{
+		std::uint32_t ScanCodeToVk(std::uint32_t a_scanCode) noexcept
+		{
+			if (const auto vk = ScanCodeToVkPure(a_scanCode); vk != 0) {
+				return vk;
+			}
+			return ::MapVirtualKeyW(a_scanCode, MAPVK_VSC_TO_VK_EX);
+		}
+
+		std::string VkToKeyName(std::uint32_t a_vk)
+		{
+			if (a_vk >= VK_F1 && a_vk <= VK_F12) {
+				return std::format("F{}", 1 + (a_vk - VK_F1));
+			}
+			if (a_vk >= 'A' && a_vk <= 'Z') {
+				return std::string(1, static_cast<char>(a_vk));
+			}
+			if (a_vk >= '0' && a_vk <= '9') {
+				return std::string(1, static_cast<char>(a_vk));
+			}
+			if (a_vk >= VK_NUMPAD0 && a_vk <= VK_NUMPAD9) {
+				return std::format("NUM{}", a_vk - VK_NUMPAD0);
+			}
+			switch (a_vk) {
+			case VK_ESCAPE: return "ESC";
+			case VK_BACK: return "BACKSPACE";
+			case VK_SPACE: return "SPACE";
+			case VK_TAB: return "TAB";
+			case VK_RETURN: return "ENTER";
+			case VK_PAUSE: return "PAUSE";
+			case VK_CAPITAL: return "CAPSLOCK";
+			case VK_PRIOR: return "PGUP";
+			case VK_NEXT: return "PGDN";
+			case VK_SNAPSHOT: return "PRINTSCREEN";
+			case VK_LEFT: return "LEFT";
+			case VK_UP: return "UP";
+			case VK_RIGHT: return "RIGHT";
+			case VK_DOWN: return "DOWN";
+			case VK_INSERT: return "INSERT";
+			case VK_DELETE: return "DELETE";
+			case VK_HOME: return "HOME";
+			case VK_END: return "END";
+			default: return std::format("0x{:X}", a_vk);
+			}
+		}
+
+		std::string FormatCombo(std::uint32_t a_vk, bool a_shift, bool a_ctrl, bool a_alt)
+		{
+			std::string out;
+			if (a_ctrl) out += "Ctrl+";
+			if (a_shift) out += "Shift+";
+			if (a_alt) out += "Alt+";
+			out += VkToKeyName(a_vk);
+			return out;
+		}
+
+		const char* InputSourceName(ControlCenter::InputSource a_src) noexcept
+		{
+			switch (a_src) {
+			case ControlCenter::InputSource::kQueueHook: return "QueueHook";
+			case ControlCenter::InputSource::kSafetySink: return "SafetySink";
+			case ControlCenter::InputSource::kWndProc: return "WndProc";
+			default: return "Unknown";
+			}
+		}
+
+		std::uintptr_t ReadRelCallTarget(std::uintptr_t a_site) noexcept
+		{
+			if (!Core::IsRelCallSite(a_site)) {
+				return 0;
+			}
+			std::int32_t rel = 0;
+			std::memcpy(&rel, reinterpret_cast<const std::uint8_t*>(a_site) + 1, sizeof(rel));
+			return static_cast<std::uintptr_t>(
+				static_cast<std::intptr_t>(a_site) + 5 + static_cast<std::intptr_t>(rel));
+		}
+
+		bool ShouldLogDiagnosticNow(std::atomic<std::uint64_t>& a_lastTickMs, std::uint64_t a_minIntervalMs = 500ull) noexcept
+		{
+			const std::uint64_t now = ::GetTickCount64();
+			std::uint64_t       prev = a_lastTickMs.load(std::memory_order_relaxed);
+			if (now >= prev && (now - prev) < a_minIntervalMs) {
+				return false;
+			}
+			return a_lastTickMs.compare_exchange_strong(prev, now, std::memory_order_acq_rel);
+		}
+
+		ModifierState ReadWin32Modifiers() noexcept
+		{
+			auto isDown = [](int a_vk) noexcept -> bool {
+				return (::GetAsyncKeyState(a_vk) & 0x8000) != 0;
+			};
+			return ModifierState{
+				isDown(VK_SHIFT) || isDown(VK_LSHIFT) || isDown(VK_RSHIFT),
+				isDown(VK_CONTROL) || isDown(VK_LCONTROL) || isDown(VK_RCONTROL),
+				isDown(VK_MENU) || isDown(VK_LMENU) || isDown(VK_RMENU)
+			};
+		}
+
+		bool ReadDirectInputModifiers(ModifierState& a_out) noexcept
+		{
+			auto* idm = RE::BSInputDeviceManager::GetSingleton();
+			if (!idm) return false;
+			auto* kb = idm->GetKeyboard();
+			if (!kb || !kb->IsEnabled()) return false;
+
+			using Key = RE::BSKeyboardDevice::Key;
+			a_out.shift = kb->IsPressed(Key::kLeftShift) || kb->IsPressed(Key::kRightShift);
+			a_out.ctrl = kb->IsPressed(Key::kLeftControl) || kb->IsPressed(Key::kRightControl);
+			a_out.alt = kb->IsPressed(Key::kLeftAlt) || kb->IsPressed(Key::kRightAlt);
+			return true;
+		}
+
+		ModifierState ScanBatchModifiers(RE::InputEvent* a_head) noexcept
+		{
+			ModifierState mods;
+			using Key = RE::BSKeyboardDevice::Key;
+			for (auto* cur = a_head; cur != nullptr; cur = cur->next) {
+				const auto* btn = cur->AsButtonEvent();
+				if (!btn || btn->GetDevice() != RE::INPUT_DEVICE::kKeyboard || !btn->IsPressed()) {
+					continue;
+				}
+				const auto code = btn->GetIDCode();
+				if (code == Key::kLeftShift || code == Key::kRightShift) {
+					mods.shift = true;
+				} else if (code == Key::kLeftControl || code == Key::kRightControl) {
+					mods.ctrl = true;
+				} else if (code == Key::kLeftAlt || code == Key::kRightAlt) {
+					mods.alt = true;
+				}
+			}
+			return mods;
+		}
+
+		struct ScopedQueueHookGuard
+		{
+			std::atomic<int>& depth;
+			explicit ScopedQueueHookGuard(std::atomic<int>& a_d) noexcept : depth(a_d)
+			{
+				depth.fetch_add(1, std::memory_order_acq_rel);
+			}
+			~ScopedQueueHookGuard()
+			{
+				depth.fetch_sub(1, std::memory_order_acq_rel);
+			}
+		};
+
+		class SafetyInputSink final : public RE::BSTEventSink<RE::InputEvent*>
+		{
+		public:
+			RE::BSEventNotifyControl ProcessEvent(
+				RE::InputEvent* const*               a_events,
+				RE::BSTEventSource<RE::InputEvent*>*) override
+			{
+				ControlCenter::GetSingleton()->ProcessSafetySinkEvents(a_events);
+				return RE::BSEventNotifyControl::kContinue;
+			}
+		};
+	}
+
+	ControlCenter::ScopedContext::ScopedContext(ImGuiContext* a_ours)
+	{
+		if (!a_ours) return;
+		previous_ = ImGui::GetCurrentContext();
+		if (previous_ != a_ours) {
+			ImGui::SetCurrentContext(a_ours);
+			switched_ = true;
+		}
+	}
+
+	ControlCenter::ScopedContext::~ScopedContext()
+	{
+		if (switched_) {
+			ImGui::SetCurrentContext(previous_);
+		}
+	}
+
+	ControlCenter* ControlCenter::GetSingleton()
+	{
+		static ControlCenter instance;
+		return &instance;
+	}
+
+	void ControlCenter::Install()
+	{
+		if (!hookInstalled_.exchange(true, std::memory_order_acq_rel)) {
+			if (REL::Module::IsVR()) {
+				logger::warn("[UI::ControlCenter] VR runtime detected; DX11 EndFrame hook skipped.");
+				hookInstalled_.store(false, std::memory_order_release);
+			} else {
+				try {
+					REL::Relocation<std::uintptr_t> target{ RELOCATION_ID(75461, 77246), 0x9 };
+					if (!Core::IsRelCallSite(target.address())) {
+						hookInstalled_.store(false, std::memory_order_release);
+						logger::error("[UI::ControlCenter] Renderer::End+0x9 is not a valid CALL site; ImGui overlay disabled.");
+					} else {
+						EndFrameHook::orig = SKSE::GetTrampoline().write_call<5>(target.address(), EndFrameHook::thunk);
+						endFrameSite_ = target.address();
+						endFrameTrampolineTarget_ = ReadRelCallTarget(target.address());
+						logger::info("[UI::ControlCenter] Hooked BSGraphics::Renderer::End+0x9 (0x{:X}, trampoline=0x{:X}).", target.address(), endFrameTrampolineTarget_);
+					}
+				} catch (const std::exception& e) {
+					hookInstalled_.store(false, std::memory_order_release);
+					logger::error("[UI::ControlCenter] Install exception: {}", e.what());
+				}
+			}
+		}
+
+		InstallInputHook();
+	}
+
+	void ControlCenter::InstallInputHook()
+	{
+		if (inputHookInstalled_.load(std::memory_order_acquire) || REL::Module::IsVR()) {
+			return;
+		}
+		try {
+			REL::Relocation<std::uintptr_t> target{ RELOCATION_ID(67315, 68617) };
+			const auto site = target.address() + REL::Relocate(0x7B, 0x7B);
+			if (!Core::IsRelCallSite(site)) {
+				logger::warn("[UI::ControlCenter] ProcessInputQueue+0x7B invalid; will rely on SafetyInputSink + WndProcHook.");
+				return;
+			}
+			ProcessInputQueueHook::orig = SKSE::GetTrampoline().write_call<5>(site, ProcessInputQueueHook::thunk);
+			inputQueueSite_ = site;
+			inputQueueTrampolineTarget_ = ReadRelCallTarget(site);
+			inputHookInstalled_.store(true, std::memory_order_release);
+			const auto cfg = Core::ConfigManager::GetSingleton()->Get();
+			logger::info(
+				"[UI::ControlCenter] Hooked ProcessInputQueue+0x7B (0x{:X}, trampoline=0x{:X}), panel toggle={}.",
+				site,
+				inputQueueTrampolineTarget_,
+				FormatCombo(cfg.uiToggleVk, cfg.uiToggleShift, cfg.uiToggleCtrl, cfg.uiToggleAlt));
+		} catch (const std::exception& e) {
+			logger::warn("[UI::ControlCenter] ProcessInputQueue hook exception ({}); will rely on SafetyInputSink + WndProcHook.", e.what());
+		}
+	}
+
+	void ControlCenter::VerifyHooksAtDataLoaded()
+	{
+		if (REL::Module::IsVR()) {
+			return;
+		}
+		auto inspectSite = [](std::uintptr_t a_site, std::uintptr_t a_expectedTarget, const char* a_name) {
+			if (a_site == 0) {
+				logger::warn("[UI::ControlCenter] Hook verify ({}): not installed.", a_name);
+				return;
+			}
+			MEMORY_BASIC_INFORMATION mbi{};
+			if (::VirtualQuery(reinterpret_cast<LPCVOID>(a_site), &mbi, sizeof(mbi)) == 0 ||
+				mbi.State != MEM_COMMIT) {
+				logger::warn("[UI::ControlCenter] Hook verify ({} @ 0x{:X}): uncommitted memory!", a_name, a_site);
+				return;
+			}
+			const std::uint8_t   opcode = *reinterpret_cast<const std::uint8_t*>(a_site);
+			const std::uintptr_t curTarget = ReadRelCallTarget(a_site);
+			if (opcode != 0xE8) {
+				logger::warn(
+					"[UI::ControlCenter] Hook verify ({} @ 0x{:X}): OVERWRITTEN! opcode=0x{:02X} (expected 0xE8), expectedTarget=0x{:X}.",
+					a_name,
+					a_site,
+					opcode,
+					a_expectedTarget);
+			} else if (curTarget != a_expectedTarget) {
+				logger::info(
+					"[UI::ControlCenter] Hook verify ({} @ 0x{:X}): OK (chained after another plugin: curTarget=0x{:X}, ours=0x{:X}).",
+					a_name,
+					a_site,
+					curTarget,
+					a_expectedTarget);
+			} else {
+				logger::info(
+					"[UI::ControlCenter] Hook verify ({} @ 0x{:X}): OK (head of call chain, target=0x{:X}).",
+					a_name,
+					a_site,
+					curTarget);
+			}
+		};
+
+		inspectSite(inputQueueSite_, inputQueueTrampolineTarget_, "ProcessInputQueue+0x7B");
+		inspectSite(endFrameSite_, endFrameTrampolineTarget_, "Renderer::End+0x9");
+	}
+
+	void ControlCenter::InstallFallbackInputSinkIfNeeded()
+	{
+		InstallSafetyInputSink();
+	}
+
+	void ControlCenter::InstallSafetyInputSink()
+	{
+		if (fallbackSinkInstalled_.exchange(true, std::memory_order_acq_rel)) {
+			return;
+		}
+		if (auto* idm = RE::BSInputDeviceManager::GetSingleton(); idm) {
+			static SafetyInputSink s_sink;
+			idm->AddEventSink(&s_sink);
+			const auto cfg = Core::ConfigManager::GetSingleton()->Get();
+			logger::info(
+				"[UI::ControlCenter] Safety BSInputDeviceManager sink active (always-on dedup layer, queueHook={}), panel toggle={}.",
+				inputHookInstalled_.load(std::memory_order_acquire),
+				FormatCombo(cfg.uiToggleVk, cfg.uiToggleShift, cfg.uiToggleCtrl, cfg.uiToggleAlt));
+		} else {
+			fallbackSinkInstalled_.store(false, std::memory_order_release);
+			logger::warn("[UI::ControlCenter] BSInputDeviceManager unavailable at kDataLoaded; safety sink not installed.");
+		}
+	}
+
+	void ControlCenter::SetOpen(bool a_open)
+	{
+		panelOpen_.store(a_open, std::memory_order_release);
+		pendingWheel_.store(0.0f, std::memory_order_release);
+	}
+
+	bool ControlCenter::IsOpen() const noexcept
+	{
+		return panelOpen_.load(std::memory_order_acquire);
+	}
+
+	bool ControlCenter::HasInteractiveUiOpen() const noexcept
+	{
+		return IsOpen() || CustomUiManager::GetSingleton()->HasAnyVisibleInteractiveWindow();
+	}
+
+	void ControlCenter::ResetControlsOnLoad()
+	{
+		panelOpen_.store(false, std::memory_order_release);
+		pendingWheel_.store(0.0f, std::memory_order_release);
+		wasInteractiveOnFrame_ = false;
+		disabledControlFlags_ = 0;
+		cachedRtvPtr_ = nullptr;
+		cachedRtvW_ = 0;
+		cachedRtvH_ = 0;
+	}
+
+	void ControlCenter::AddMouseWheel(float a_delta)
+	{
+		float expected = pendingWheel_.load(std::memory_order_relaxed);
+		while (!pendingWheel_.compare_exchange_weak(expected, expected + a_delta, std::memory_order_relaxed)) {
+		}
+	}
+
+	void ControlCenter::RegisterHotkey(std::uint32_t a_vk, bool a_shift, bool a_ctrl, bool a_alt, std::string a_owner)
+	{
+		if (a_vk == 0) return;
+		const HotkeyBinding binding{ a_vk, a_shift, a_ctrl, a_alt, std::move(a_owner) };
+		bool added = false;
+		{
+			std::scoped_lock lk(hotkeysMutex_);
+			if (std::find(registeredHotkeys_.begin(), registeredHotkeys_.end(), binding) == registeredHotkeys_.end()) {
+				registeredHotkeys_.push_back(binding);
+				added = true;
+			}
+		}
+		if (added) {
+			if (binding.owner.empty()) {
+				logger::info("[UI::ControlCenter] Registered Python hotkey: {}", FormatCombo(a_vk, a_shift, a_ctrl, a_alt));
+			} else {
+				logger::info("[UI::ControlCenter] Registered Python hotkey: {} (owner='{}')", FormatCombo(a_vk, a_shift, a_ctrl, a_alt), binding.owner);
+			}
+		}
+	}
+
+	std::size_t ControlCenter::ClearHotkeysForOwner(std::string_view a_owner)
+	{
+		if (a_owner.empty()) return 0;
+		std::size_t removed = 0;
+		{
+			std::scoped_lock lk(hotkeysMutex_);
+			const auto       before = registeredHotkeys_.size();
+			std::erase_if(registeredHotkeys_, [a_owner](const HotkeyBinding& a_b) {
+				return a_b.owner == a_owner;
+			});
+			removed = before - registeredHotkeys_.size();
+		}
+		if (removed > 0) {
+			logger::info("[UI::ControlCenter] Cleared {} Python hotkey(s) for owner '{}'.", removed, a_owner);
+		}
+		return removed;
+	}
+
+	void ControlCenter::ClearRegisteredHotkeys()
+	{
+		std::scoped_lock lk(hotkeysMutex_);
+		registeredHotkeys_.clear();
+	}
+
+	std::vector<HotkeyBinding> ControlCenter::ListRegisteredHotkeys() const
+	{
+		std::scoped_lock lk(hotkeysMutex_);
+		return registeredHotkeys_;
+	}
+
+	std::string ControlCenter::FormatHotkeyCombo(std::uint32_t a_vk, bool a_shift, bool a_ctrl, bool a_alt)
+	{
+		return FormatCombo(a_vk, a_shift, a_ctrl, a_alt);
+	}
+
+	bool ControlCenter::IsRegisteredHotkey(std::uint32_t a_vk, bool a_shift, bool a_ctrl, bool a_alt) const
+	{
+		std::scoped_lock lk(hotkeysMutex_);
+		return std::any_of(registeredHotkeys_.begin(), registeredHotkeys_.end(), [&](const HotkeyBinding& a_b) {
+			return a_b.MatchesKey(a_vk, a_shift, a_ctrl, a_alt);
+		});
+	}
+
+	bool ControlCenter::HasAnyRegisteredHotkeyForVk(std::uint32_t a_vk) const
+	{
+		std::scoped_lock lk(hotkeysMutex_);
+		return std::any_of(registeredHotkeys_.begin(), registeredHotkeys_.end(), [a_vk](const HotkeyBinding& a_b) {
+			return a_b.vk == a_vk;
+		});
+	}
+
+	bool ControlCenter::IsInsideQueueHook() const noexcept
+	{
+		return inQueueHookDepth_.load(std::memory_order_acquire) > 0;
+	}
+
+	void ControlCenter::MarkDirectInputAlive() noexcept
+	{
+		lastDirectInputTickMs_.store(::GetTickCount64(), std::memory_order_release);
+	}
+
+	bool ControlCenter::IsDirectInputActiveRecently() const noexcept
+	{
+		const std::uint64_t last = lastDirectInputTickMs_.load(std::memory_order_acquire);
+		if (last == 0ull) {
+			return false;
+		}
+		const std::uint64_t now = ::GetTickCount64();
+		return now >= last && (now - last) <= 1500ull;
+	}
+
+	void ControlCenter::ProcessSafetySinkEvents(RE::InputEvent* const* a_events)
+	{
+		if (!a_events || IsInsideQueueHook()) {
+			return;
+		}
+		if (auto* ui = RE::UI::GetSingleton(); ui && ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME)) {
+			return;
+		}
+
+		MarkDirectInputAlive();
+		if (*a_events != nullptr && !safetySinkActiveLogged_.exchange(true, std::memory_order_acq_rel)) {
+			logger::warn("[UI::ControlCenter] SafetyInputSink handled input (ProcessInputQueueHook was bypassed!).");
+		}
+
+		const ModifierState batchMods = ScanBatchModifiers(*a_events);
+		const bool          interactive = HasInteractiveUiOpen();
+		for (auto* cur = *a_events; cur != nullptr; cur = cur->next) {
+			const auto* btn = cur->AsButtonEvent();
+			if (!btn || !btn->IsDown()) {
+				continue;
+			}
+			if (!HandleButtonEvent(btn, &batchMods, InputSource::kSafetySink) && interactive &&
+				btn->GetDevice() == RE::INPUT_DEVICE::kMouse) {
+				if (btn->GetIDCode() == RE::BSWin32MouseDevice::Key::kWheelUp) {
+					AddMouseWheel(1.0f);
+				} else if (btn->GetIDCode() == RE::BSWin32MouseDevice::Key::kWheelDown) {
+					AddMouseWheel(-1.0f);
+				}
+			}
+		}
+	}
+
+	bool ControlCenter::HandleButtonEvent(
+		const RE::ButtonEvent* a_btn,
+		const ModifierState*   a_batchMods,
+		InputSource            a_source)
+	{
+		if (!a_btn || !a_btn->IsDown()) return false;
+		if (a_btn->GetDevice() != RE::INPUT_DEVICE::kKeyboard) return false;
+
+		const std::uint32_t scanCode = a_btn->GetIDCode();
+		const std::uint32_t vk = ScanCodeToVk(scanCode);
+		if (vk == 0) return false;
+
+		ModifierState      diMods{};
+		const bool         diAvailable = ReadDirectInputModifiers(diMods);
+		const ModifierState batchMods = a_batchMods ? *a_batchMods : ModifierState{};
+		const ModifierState winMods = ReadWin32Modifiers();
+		const ModifierState effective = ResolveEffectiveModifiers(diAvailable, diMods, batchMods, winMods);
+		const ModifierState diCombined{
+			diMods.shift || batchMods.shift,
+			diMods.ctrl || batchMods.ctrl,
+			diMods.alt || batchMods.alt
+		};
+
+		return ProcessKeyDownCore(vk, scanCode, effective, diAvailable, diCombined, winMods, a_source);
+	}
+
+	bool ControlCenter::HandleVirtualKeyDown(
+		std::uint32_t a_vk,
+		std::uint32_t a_scanCode,
+		ModifierState a_mods,
+		InputSource   a_source)
+	{
+		if (a_vk == 0 ||
+			a_vk == VK_SHIFT || a_vk == VK_LSHIFT || a_vk == VK_RSHIFT ||
+			a_vk == VK_CONTROL || a_vk == VK_LCONTROL || a_vk == VK_RCONTROL ||
+			a_vk == VK_MENU || a_vk == VK_LMENU || a_vk == VK_RMENU ||
+			a_vk == VK_LWIN || a_vk == VK_RWIN) {
+			return false;
+		}
+		return ProcessKeyDownCore(a_vk, a_scanCode, a_mods, false, ModifierState{}, a_mods, a_source);
+	}
+
+	bool ControlCenter::ProcessKeyDownCore(
+		std::uint32_t a_vk,
+		std::uint32_t a_scanCode,
+		ModifierState a_effective,
+		bool          a_diAvailable,
+		ModifierState a_diMods,
+		ModifierState a_winMods,
+		InputSource   a_source)
+	{
+		const auto cfg = Core::ConfigManager::GetSingleton()->Get();
+		const bool watched = (cfg.uiEnabled && a_vk == cfg.uiToggleVk) || HasAnyRegisteredHotkeyForVk(a_vk);
+
+		if (watched && a_diAvailable && ModifiersDisagree(a_diMods, a_winMods) &&
+			ShouldLogDiagnosticNow(lastDiagLogTickMs_)) {
+			logger::info(
+				"[UI::ControlCenter] Modifier discrepancy on {} (scan=0x{:X}): di(S={},C={},A={}) vs win(S={},C={},A={}) -> effective(S={},C={},A={})",
+				VkToKeyName(a_vk),
+				a_scanCode,
+				a_diMods.shift,
+				a_diMods.ctrl,
+				a_diMods.alt,
+				a_winMods.shift,
+				a_winMods.ctrl,
+				a_winMods.alt,
+				a_effective.shift,
+				a_effective.ctrl,
+				a_effective.alt);
+		}
+
+		if (cfg.uiEnabled &&
+			a_vk == cfg.uiToggleVk &&
+			a_effective.shift == cfg.uiToggleShift &&
+			a_effective.ctrl == cfg.uiToggleCtrl &&
+			a_effective.alt == cfg.uiToggleAlt) {
+			const bool nextOpen = !IsOpen();
+			SetOpen(nextOpen);
+			logger::info(
+				"[UI::ControlCenter] Panel {} via {} (src={}, di={}/{}/{}, win={}/{}/{})",
+				nextOpen ? "opened" : "closed",
+				FormatCombo(a_vk, a_effective.shift, a_effective.ctrl, a_effective.alt),
+				InputSourceName(a_source),
+				a_diMods.shift,
+				a_diMods.ctrl,
+				a_diMods.alt,
+				a_winMods.shift,
+				a_winMods.ctrl,
+				a_winMods.alt);
+			return true;
+		}
+
+		if (IsOpen()) {
+			if (a_vk == VK_ESCAPE) {
+				SetOpen(false);
+				return true;
+			}
+			return true;
+		}
+
+		if (CustomUiManager::GetSingleton()->HasAnyVisibleInteractiveWindow()) {
+			if (a_vk == VK_ESCAPE) {
+				for (const auto& hiddenId : CustomUiManager::GetSingleton()->HideAllInteractiveWindows()) {
+					Engine::EventBridge::GetSingleton()->EmitSyntheticEvent(
+						"ui_window_closed",
+						"ui",
+						nlohmann::json{ { "surface_id", hiddenId } });
+				}
+				return true;
+			}
+			return true;
+		}
+
+		if (auto* ui = RE::UI::GetSingleton(); ui) {
+			const bool inConsole = ui->IsMenuOpen(RE::Console::MENU_NAME);
+			const bool inMain = ui->IsMenuOpen(RE::MainMenu::MENU_NAME);
+			const bool inApp = ui->IsApplicationMenuOpen();
+			const bool inItem = ui->IsItemMenuOpen();
+			const bool inModal = ui->IsModalMenuOpen();
+			if (inConsole || inMain || inApp || inItem || inModal) {
+				if (IsRegisteredHotkey(a_vk, a_effective.shift, a_effective.ctrl, a_effective.alt) &&
+					ShouldLogDiagnosticNow(lastDiagLogTickMs_)) {
+					logger::info(
+						"[UI::ControlCenter] Registered hotkey {} blocked by open menu (console={}, main={}, app={}, item={}, modal={}).",
+						FormatCombo(a_vk, a_effective.shift, a_effective.ctrl, a_effective.alt),
+						inConsole,
+						inMain,
+						inApp,
+						inItem,
+						inModal);
+				}
+				return false;
+			}
+		}
+
+		const bool isRegistered = IsRegisteredHotkey(a_vk, a_effective.shift, a_effective.ctrl, a_effective.alt);
+		const bool isModifiedFuncKey = (a_vk >= VK_F1 && a_vk <= VK_F12 &&
+			(a_effective.shift || a_effective.ctrl || a_effective.alt));
+		if (isRegistered || isModifiedFuncKey) {
+			if (isRegistered) {
+				logger::info(
+					"[UI::ControlCenter] Triggered Python hotkey: {} (src={})",
+					FormatCombo(a_vk, a_effective.shift, a_effective.ctrl, a_effective.alt),
+					InputSourceName(a_source));
+			}
+			Engine::EventBridge::GetSingleton()->EmitSyntheticEvent(
+				"key_down",
+				"input",
+				nlohmann::json{
+					{ "vk", a_vk },
+					{ "scan_code", a_scanCode },
+					{ "key", VkToKeyName(a_vk) },
+					{ "shift", a_effective.shift },
+					{ "ctrl", a_effective.ctrl },
+					{ "alt", a_effective.alt }
+				});
+			return isRegistered;
+		}
+
+		if (watched && ShouldLogDiagnosticNow(lastDiagLogTickMs_)) {
+			logger::info(
+				"[UI::ControlCenter] Watched key {} (scan=0x{:X}, vk=0x{:X}, src={}) ignored: effective(S={},C={},A={}), di_avail={} di(S={},C={},A={}), win(S={},C={},A={}), toggle={}.",
+				VkToKeyName(a_vk),
+				a_scanCode,
+				a_vk,
+				InputSourceName(a_source),
+				a_effective.shift,
+				a_effective.ctrl,
+				a_effective.alt,
+				a_diAvailable,
+				a_diMods.shift,
+				a_diMods.ctrl,
+				a_diMods.alt,
+				a_winMods.shift,
+				a_winMods.ctrl,
+				a_winMods.alt,
+				FormatCombo(cfg.uiToggleVk, cfg.uiToggleShift, cfg.uiToggleCtrl, cfg.uiToggleAlt));
+		}
+
+		return false;
+	}
+
+	void ControlCenter::LockGameControls(bool a_lock)
+	{
+		auto* cm = RE::ControlMap::GetSingleton();
+		if (!cm) return;
+
+		using UEFlag = RE::UserEvents::USER_EVENT_FLAG;
+		constexpr std::uint32_t kBlockMask =
+			static_cast<std::uint32_t>(UEFlag::kMovement) |
+			static_cast<std::uint32_t>(UEFlag::kLooking) |
+			static_cast<std::uint32_t>(UEFlag::kActivate) |
+			static_cast<std::uint32_t>(UEFlag::kMenu) |
+			static_cast<std::uint32_t>(UEFlag::kConsole) |
+			static_cast<std::uint32_t>(UEFlag::kPOVSwitch) |
+			static_cast<std::uint32_t>(UEFlag::kFighting) |
+			static_cast<std::uint32_t>(UEFlag::kSneaking) |
+			static_cast<std::uint32_t>(UEFlag::kMainFour) |
+			static_cast<std::uint32_t>(UEFlag::kWheelZoom) |
+			static_cast<std::uint32_t>(UEFlag::kJumping);
+
+		if (a_lock) {
+			const auto enabled = cm->GetRuntimeData().enabledControls.underlying();
+			const auto toDisable = enabled & kBlockMask;
+			if (toDisable != 0) {
+				cm->ToggleControls(static_cast<UEFlag>(toDisable), false, true);
+				disabledControlFlags_ |= toDisable;
+			}
+		} else if (disabledControlFlags_ != 0) {
+			cm->ToggleControls(static_cast<UEFlag>(disabledControlFlags_), true, true);
+			disabledControlFlags_ = 0;
+		}
+	}
+
+	void ControlCenter::AttachWindowHook()
+	{
+		if (hwnd_ && origWndProc_) return;
+		auto* data = RE::BSGraphics::Renderer::GetRendererDataSingleton();
+		if (!data) return;
+
+		hwnd_ = reinterpret_cast<HWND>(data->renderWindows[0].hWnd);
+		if (hwnd_ && !origWndProc_) {
+			origWndProc_ = reinterpret_cast<WNDPROC>(
+				::SetWindowLongPtrW(hwnd_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(WndProcHook)));
+			if (origWndProc_ && !wndProcAttachedLogged_.exchange(true, std::memory_order_acq_rel)) {
+				logger::info(
+					"[UI::ControlCenter] Attached WndProcHook to hwnd=0x{:X} (orig=0x{:X}).",
+					reinterpret_cast<std::uintptr_t>(hwnd_),
+					reinterpret_cast<std::uintptr_t>(origWndProc_));
+			}
+		}
+	}
+
+	bool ControlCenter::InitImGui()
+	{
+		if (imguiInitialized_.load(std::memory_order_acquire)) return true;
+
+		auto* data = RE::BSGraphics::Renderer::GetRendererDataSingleton();
+		if (!data) return false;
+
+		device_ = reinterpret_cast<ID3D11Device*>(data->forwarder);
+		context_ = reinterpret_cast<ID3D11DeviceContext*>(data->context);
+		hwnd_ = reinterpret_cast<HWND>(data->renderWindows[0].hWnd);
+		if (!device_ || !context_ || !hwnd_) return false;
+
+		AttachWindowHook();
+
+		IMGUI_CHECKVERSION();
+		imguiContext_ = ImGui::CreateContext();
+		ScopedContext ctx(imguiContext_);
+
+		ImGuiIO& io = ImGui::GetIO();
+		io.IniFilename = nullptr;
+		io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+
+		const float scale = std::clamp(Core::ConfigManager::GetSingleton()->Get().uiScale, 0.6f, 2.5f);
+		std::error_code ec;
+		constexpr const char* kFontPath = "C:\\Windows\\Fonts\\segoeui.ttf";
+		if (std::filesystem::exists(kFontPath, ec)) {
+			static constexpr ImWchar kRanges[] = {
+				0x0020, 0x00FF,
+				0x0400, 0x052F,
+				0
+			};
+			io.Fonts->AddFontFromFileTTF(kFontPath, 16.5f * scale, nullptr, kRanges);
+		} else {
+			io.Fonts->AddFontDefault();
+			io.FontGlobalScale = scale;
+		}
+
+		ImGui::StyleColorsDark();
+		ImGuiStyle& style = ImGui::GetStyle();
+		style.WindowRounding = 6.0f;
+		style.FrameRounding = 4.0f;
+		if (std::abs(scale - 1.0f) > 0.01f) {
+			style.ScaleAllSizes(scale);
+		}
+
+		if (!ImGui_ImplWin32_Init(hwnd_) || !ImGui_ImplDX11_Init(device_, context_)) {
+			logger::error("[UI::ControlCenter] ImGui Win32/DX11 backend init failed.");
+			return false;
+		}
+
+		imguiInitialized_.store(true, std::memory_order_release);
+		logger::info("[UI::ControlCenter] Initialized ImGui DX11 overlay.");
+		return true;
+	}
+
+	void ControlCenter::RenderOverlay(
+		bool a_controlOpen,
+		bool a_interactive,
+		bool a_inMainMenu,
+		bool a_inMenu,
+		bool a_gamePaused)
+	{
+		if (!imguiInitialized_.load(std::memory_order_acquire) || !context_) return;
+
+		auto* data = RE::BSGraphics::Renderer::GetRendererDataSingleton();
+		if (!data) return;
+
+		struct ComTargetsGuard
+		{
+			ID3D11RenderTargetView* rtv{ nullptr };
+			ID3D11DepthStencilView* dsv{ nullptr };
+			~ComTargetsGuard()
+			{
+				if (rtv) rtv->Release();
+				if (dsv) dsv->Release();
+			}
+		} targets;
+
+		context_->OMGetRenderTargets(1, &targets.rtv, &targets.dsv);
+		auto* fallbackRTV = targets.rtv
+			? nullptr
+			: reinterpret_cast<ID3D11RenderTargetView*>(data->renderWindows[0].renderView);
+		auto* activeRTV = targets.rtv ? targets.rtv : fallbackRTV;
+		if (!activeRTV) return;
+
+		if (activeRTV != cachedRtvPtr_ || cachedRtvW_ == 0 || cachedRtvH_ == 0) {
+			ID3D11Resource* resource = nullptr;
+			activeRTV->GetResource(&resource);
+			if (resource) {
+				ID3D11Texture2D* tex = nullptr;
+				if (SUCCEEDED(resource->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&tex))) && tex) {
+					D3D11_TEXTURE2D_DESC desc{};
+					tex->GetDesc(&desc);
+					if (desc.Width > 0 && desc.Height > 0) {
+						cachedRtvPtr_ = activeRTV;
+						cachedRtvW_ = desc.Width;
+						cachedRtvH_ = desc.Height;
+					}
+					tex->Release();
+				}
+				resource->Release();
+			}
+		}
+
+		const UINT width = cachedRtvW_ ? cachedRtvW_ : static_cast<UINT>(data->renderWindows[0].windowWidth);
+		const UINT height = cachedRtvH_ ? cachedRtvH_ : static_cast<UINT>(data->renderWindows[0].windowHeight);
+		if (width == 0 || height == 0) return;
+
+		{
+			ScopedContext ctx(imguiContext_);
+			ImGuiIO&      io = ImGui::GetIO();
+			const bool    hasFocus = (::GetForegroundWindow() == hwnd_);
+			io.MouseDrawCursor = a_interactive;
+
+			ImGui_ImplDX11_NewFrame();
+			ImGui_ImplWin32_NewFrame();
+			io.DisplaySize = ImVec2(static_cast<float>(width), static_cast<float>(height));
+
+			if (a_interactive && hasFocus) {
+				POINT cursor{};
+				RECT  client{};
+				if (::GetCursorPos(&cursor) && ::ScreenToClient(hwnd_, &cursor) && ::GetClientRect(hwnd_, &client)) {
+					const float cw = static_cast<float>(client.right - client.left);
+					const float ch = static_cast<float>(client.bottom - client.top);
+					if (cw > 0.0f && ch > 0.0f) {
+						io.AddMousePosEvent(
+							static_cast<float>(cursor.x) * (static_cast<float>(width) / cw),
+							static_cast<float>(cursor.y) * (static_cast<float>(height) / ch));
+					}
+				}
+				const bool swapped = ::GetSystemMetrics(SM_SWAPBUTTON) != 0;
+				io.AddMouseButtonEvent(0, (::GetAsyncKeyState(swapped ? VK_RBUTTON : VK_LBUTTON) & 0x8000) != 0);
+				io.AddMouseButtonEvent(1, (::GetAsyncKeyState(swapped ? VK_LBUTTON : VK_RBUTTON) & 0x8000) != 0);
+				io.AddMouseButtonEvent(2, (::GetAsyncKeyState(VK_MBUTTON) & 0x8000) != 0);
+
+				const float wheel = pendingWheel_.exchange(0.0f, std::memory_order_relaxed);
+				if (wheel != 0.0f) io.AddMouseWheelEvent(0.0f, wheel);
+			}
+
+			ImGui::NewFrame();
+
+			DrawHudSurfaces(static_cast<float>(width), static_cast<float>(height), a_inMainMenu || a_inMenu, a_gamePaused);
+			DrawStandaloneWindows();
+
+			if (a_controlOpen) {
+				ImGui::SetNextWindowSize(ImVec2(880.0f, 580.0f), ImGuiCond_FirstUseEver);
+				bool openFlag = IsOpen();
+				if (ImGui::Begin("Skyrim Python Framework - Control Center (Shift+F5)", &openFlag)) {
+					if (ImGui::BeginTabBar("SPFTabs")) {
+						if (ImGui::BeginTabItem("Overview")) {
+							DrawOverviewTab();
+							ImGui::EndTabItem();
+						}
+						if (ImGui::BeginTabItem("Modules & Mechanics")) {
+							DrawModulesTab();
+							ImGui::EndTabItem();
+						}
+						if (ImGui::BeginTabItem("Scripts UI / MCM")) {
+							DrawMcmTab();
+							ImGui::EndTabItem();
+						}
+						if (ImGui::BeginTabItem("Events")) {
+							DrawEventsTab();
+							ImGui::EndTabItem();
+						}
+						if (ImGui::BeginTabItem("Diagnostics & Console")) {
+							DrawDiagnosticsTab();
+							ImGui::EndTabItem();
+						}
+						if (ImGui::BeginTabItem("Inspector")) {
+							DrawInspectorTab();
+							ImGui::EndTabItem();
+						}
+						ImGui::EndTabBar();
+					}
+				}
+				ImGui::End();
+				if (!openFlag) {
+					SetOpen(false);
+				}
+			}
+
+			ImGui::Render();
+
+			const auto* drawData = ImGui::GetDrawData();
+			if (drawData && drawData->TotalVtxCount > 0) {
+				bool usedFallback = false;
+				if (!targets.rtv && fallbackRTV) {
+					usedFallback = true;
+					context_->OMSetRenderTargets(1, &fallbackRTV, nullptr);
+				}
+
+				ImGui_ImplDX11_RenderDrawData(const_cast<ImDrawData*>(drawData));
+
+				if (usedFallback) {
+					context_->OMSetRenderTargets(0, nullptr, nullptr);
+				}
+			}
+		}
+	}
+
+	void ControlCenter::DrawOverviewTab()
+	{
+		const bool  ready = Runtime::PythonRuntime::GetSingleton()->IsReady();
+		const auto  perf = Core::Diagnostics::GetSingleton()->GetPerfSnapshot();
+		const auto* sm = Core::SessionManager::GetSingleton();
+		const auto  rules = Engine::CombatRuleEngine::GetSingleton()->ListRules();
+		const auto  plugins = Runtime::PluginRegistry::GetSingleton()->ListPlugins();
+		const auto  probes = Runtime::PluginRegistry::GetSingleton()->ProbeOptionalSkyrimPlugins();
+
+		ImGui::Text("SPF Version: %s", SPF_VERSION_STRING);
+		ImGui::SameLine();
+		ImGui::TextColored(
+			ready ? ImVec4(0.3f, 0.9f, 0.4f, 1.0f) : ImVec4(0.95f, 0.55f, 0.2f, 1.0f),
+			ready ? "[Python Ready]" : "[Python Initializing / Disabled]");
+		ImGui::Text("Session Generation: %llu | In-Game: %s", sm->Generation(), sm->IsInGame() ? "Yes" : "No");
+		ImGui::Separator();
+
+		if (ImGui::Button("Reload All Scripts")) {
+			Runtime::PythonRuntime::GetSingleton()->RequestReloadAll();
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Save Global Storage")) {
+			Persistence::StorageEngine::GetSingleton()->SaveGlobalToDisk();
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Emit Test Event")) {
+			Engine::EventBridge::GetSingleton()->EmitSyntheticEvent("spf_ui_ping", "ui", nlohmann::json{ { "ping", true } });
+		}
+
+		ImGui::Separator();
+		ImGui::Text("Events Received: %llu (Dropped: %llu, Queue: %zu)",
+			perf.eventsReceived, perf.eventsDropped, Engine::EventBridge::GetSingleton()->QueueDepth());
+		ImGui::Text("Game Thread Tasks: %llu/%llu (Dropped: %llu, Queue: %zu)",
+			perf.tasksExecuted, perf.tasksQueued, perf.tasksDropped, Engine::GameThreadDispatcher::GetSingleton()->QueueDepth());
+		ImGui::Text("Sync Queries: %llu (Timeouts: %llu)", perf.syncQueries, perf.syncQueryTimeouts);
+		ImGui::Text("Game Thread Drain Us (Last / Max): %llu / %llu", perf.lastGameThreadDrainUs, perf.maxGameThreadDrainUs);
+		ImGui::Text("Hot Reloads: %llu | Python Errors: %llu", perf.reloadCount, perf.pythonErrors);
+		ImGui::Text("Active Pre-Damage Combat Rules: %zu | Registered Native Plugins: %zu", rules.size(), plugins.size());
+
+		ImGui::Separator();
+		ImGui::TextUnformatted("Optional Skyrim Plugins:");
+		for (const auto& probe : probes) {
+			ImGui::BulletText("%s (%s): %s", probe.name.c_str(), probe.dllName.c_str(), probe.loaded ? "Loaded" : "Not loaded");
+		}
+	}
+
+	void ControlCenter::DrawModulesTab()
+	{
+		const auto mods = Runtime::RuntimeTelemetry::GetSingleton()->GetModules();
+		const auto mechs = Runtime::RuntimeTelemetry::GetSingleton()->GetMechanics();
+		const auto hotkeys = ListRegisteredHotkeys();
+		const auto cfg = Core::ConfigManager::GetSingleton()->Get();
+
+		auto countMatches = [&](std::uint32_t a_vk, bool a_shift, bool a_ctrl, bool a_alt) {
+			int count = 0;
+			if (cfg.uiEnabled &&
+				cfg.uiToggleVk == a_vk &&
+				cfg.uiToggleShift == a_shift &&
+				cfg.uiToggleCtrl == a_ctrl &&
+				cfg.uiToggleAlt == a_alt) {
+				++count;
+			}
+			for (const auto& hk : hotkeys) {
+				if (hk.MatchesKey(a_vk, a_shift, a_ctrl, a_alt)) {
+					++count;
+				}
+			}
+			return count;
+		};
+
+		ImGui::Text("Loaded Python Modules (%zu)", mods.size());
+		if (ImGui::BeginTable("SPFModulesTable", 6, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+			ImGui::TableSetupColumn("ID");
+			ImGui::TableSetupColumn("Version");
+			ImGui::TableSetupColumn("Loads");
+			ImGui::TableSetupColumn("Status");
+			ImGui::TableSetupColumn("Hotkeys");
+			ImGui::TableSetupColumn("Action");
+			ImGui::TableHeadersRow();
+
+			for (const auto& mod : mods) {
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(mod.id.c_str());
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(mod.version.c_str());
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", mod.loadCount);
+				ImGui::TableNextColumn();
+				if (mod.quarantined) {
+					ImGui::TextColored(ImVec4(0.95f, 0.35f, 0.35f, 1.0f), "Error");
+					if (!mod.lastError.empty() && ImGui::IsItemHovered()) {
+						ImGui::SetTooltip("%s", mod.lastError.c_str());
+					}
+				} else {
+					ImGui::TextColored(ImVec4(0.4f, 0.9f, 0.4f, 1.0f), mod.enabled ? "Active" : "Disabled");
+				}
+				ImGui::TableNextColumn();
+				std::string modKeys;
+				for (const auto& hk : hotkeys) {
+					if (hk.owner == mod.id) {
+						if (!modKeys.empty()) modKeys += ", ";
+						modKeys += FormatCombo(hk.vk, hk.shift, hk.ctrl, hk.alt);
+					}
+				}
+				ImGui::TextUnformatted(modKeys.empty() ? "-" : modKeys.c_str());
+				ImGui::TableNextColumn();
+				ImGui::PushID(mod.id.c_str());
+				if (ImGui::SmallButton("Reload")) {
+					Engine::EventBridge::GetSingleton()->EmitSyntheticEvent(
+						"_spf_reload_module",
+						"ui",
+						nlohmann::json{ { "module_id", mod.id } });
+				}
+				ImGui::PopID();
+			}
+			ImGui::EndTable();
+		}
+
+		ImGui::Spacing();
+		ImGui::Text("Registered Mechanics (%zu)", mechs.size());
+		if (ImGui::BeginTable("SPFMechanicsTable", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+			ImGui::TableSetupColumn("ID");
+			ImGui::TableSetupColumn("Owner");
+			ImGui::TableSetupColumn("State");
+			ImGui::TableSetupColumn("Action");
+			ImGui::TableHeadersRow();
+
+			for (const auto& mech : mechs) {
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(mech.id.c_str());
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(mech.owner.c_str());
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(mech.enabled ? "Enabled" : "Disabled");
+				ImGui::TableNextColumn();
+				ImGui::PushID(mech.id.c_str());
+				if (ImGui::SmallButton(mech.enabled ? "Disable" : "Enable")) {
+					Engine::EventBridge::GetSingleton()->EmitSyntheticEvent(
+						"_spf_toggle_mechanic",
+						"ui",
+						nlohmann::json{ { "mechanic_id", mech.id }, { "enable", !mech.enabled } });
+				}
+				ImGui::PopID();
+			}
+			ImGui::EndTable();
+		}
+
+		ImGui::Spacing();
+		const std::size_t totalHotkeys = hotkeys.size() + (cfg.uiEnabled ? 1u : 0u);
+		ImGui::Text("Registered Hotkeys (%zu)", totalHotkeys);
+		if (ImGui::BeginTable("SPFHotkeysTable", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+			ImGui::TableSetupColumn("Combo");
+			ImGui::TableSetupColumn("Owner");
+			ImGui::TableSetupColumn("VK");
+			ImGui::TableSetupColumn("Status");
+			ImGui::TableHeadersRow();
+
+			if (cfg.uiEnabled) {
+				const auto combo = FormatCombo(cfg.uiToggleVk, cfg.uiToggleShift, cfg.uiToggleCtrl, cfg.uiToggleAlt);
+				const bool conflict = countMatches(cfg.uiToggleVk, cfg.uiToggleShift, cfg.uiToggleCtrl, cfg.uiToggleAlt) > 1;
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(combo.c_str());
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted("Control Center (INI)");
+				ImGui::TableNextColumn();
+				ImGui::Text("0x%02X", cfg.uiToggleVk);
+				ImGui::TableNextColumn();
+				ImGui::TextColored(
+					conflict ? ImVec4(0.95f, 0.50f, 0.25f, 1.0f) : ImVec4(0.4f, 0.9f, 0.4f, 1.0f),
+					conflict ? "Conflict!" : "Active");
+			}
+
+			for (const auto& hk : hotkeys) {
+				const auto combo = FormatCombo(hk.vk, hk.shift, hk.ctrl, hk.alt);
+				const bool conflict = countMatches(hk.vk, hk.shift, hk.ctrl, hk.alt) > 1;
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(combo.c_str());
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(hk.owner.empty() ? "<global>" : hk.owner.c_str());
+				ImGui::TableNextColumn();
+				ImGui::Text("0x%02X", hk.vk);
+				ImGui::TableNextColumn();
+				ImGui::TextColored(
+					conflict ? ImVec4(0.95f, 0.50f, 0.25f, 1.0f) : ImVec4(0.4f, 0.9f, 0.4f, 1.0f),
+					conflict ? "Conflict!" : "Active");
+			}
+			ImGui::EndTable();
+		}
+	}
+
+	void ControlCenter::DrawEventsTab()
+	{
+		ImGui::InputText("Event Name", syntheticNameBuf_, sizeof(syntheticNameBuf_));
+		ImGui::InputText("Payload JSON", syntheticJsonBuf_, sizeof(syntheticJsonBuf_));
+		if (ImGui::Button("Emit Synthetic Event")) {
+			nlohmann::json payload = nlohmann::json::object();
+			try {
+				payload = nlohmann::json::parse(syntheticJsonBuf_);
+			} catch (...) {
+			}
+			Engine::EventBridge::GetSingleton()->EmitSyntheticEvent(syntheticNameBuf_, "ui", std::move(payload));
+		}
+
+		ImGui::Separator();
+		const auto events = Runtime::RuntimeTelemetry::GetSingleton()->RecentEvents(64);
+		ImGui::Text("Recent Events (%zu)", events.size());
+		if (ImGui::BeginChild("SPFEventsScroll", ImVec2(0, 0), true)) {
+			for (const auto& ev : events) {
+				ImGui::Text("[%llu] (%s) %s -> %s", ev.sessionGen, ev.source.c_str(), ev.name.c_str(), ev.payloadPreview.c_str());
+			}
+		}
+		ImGui::EndChild();
+	}
+
+	void ControlCenter::DrawDiagnosticsTab()
+	{
+		ImGui::InputText("Python Eval", evalInputBuf_, sizeof(evalInputBuf_));
+		ImGui::SameLine();
+		if (ImGui::Button("Run")) {
+			if (evalInputBuf_[0] != '\0') {
+				Engine::EventBridge::GetSingleton()->EmitSyntheticEvent(
+					"_spf_eval",
+					"ui",
+					nlohmann::json{ { "code", std::string(evalInputBuf_) } });
+			}
+		}
+		ImGui::Separator();
+
+		const auto entries = Core::Diagnostics::GetSingleton()->Recent(100);
+		if (ImGui::BeginChild("SPFDiagScroll", ImVec2(0, 0), true)) {
+			for (const auto& entry : entries) {
+				ImVec4 col(0.85f, 0.85f, 0.85f, 1.0f);
+				if (entry.level == "error") col = ImVec4(0.95f, 0.35f, 0.35f, 1.0f);
+				else if (entry.level == "warn") col = ImVec4(0.95f, 0.80f, 0.30f, 1.0f);
+				ImGui::TextColored(col, "[%s] [%s] %s", entry.level.c_str(), entry.category.c_str(), entry.message.c_str());
+			}
+		}
+		ImGui::EndChild();
+	}
+
+	void ControlCenter::DrawInspectorTab()
+	{
+		ImGui::InputText("Target FormID (hex)", inspectorHexBuf_, sizeof(inspectorHexBuf_));
+		ImGui::SameLine();
+		if (ImGui::Button("Inspect Player (0x14)")) {
+			std::snprintf(inspectorHexBuf_, sizeof(inspectorHexBuf_), "0x14");
+			Runtime::RuntimeTelemetry::GetSingleton()->RequestInspectorRefresh(0x14, 2048.0f);
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Inspect FormID")) {
+			std::uint32_t    parsedId = 0x14;
+			std::string_view sv(inspectorHexBuf_);
+			if (sv.starts_with("0x") || sv.starts_with("0X")) sv.remove_prefix(2);
+			std::from_chars(sv.data(), sv.data() + sv.size(), parsedId, 16);
+			Runtime::RuntimeTelemetry::GetSingleton()->RequestInspectorRefresh(parsedId, 2048.0f);
+		}
+
+		const auto cache = Runtime::RuntimeTelemetry::GetSingleton()->GetInspectorSnapshot();
+		ImGui::TextUnformatted(cache.statusMessage.c_str());
+		ImGui::Separator();
+
+		if (cache.world && cache.world->valid) {
+			ImGui::Text("Cell: '%s' (0x%08X) | Worldspace: '%s' | Hour: %.2f | Weather: %s",
+				cache.world->cellName.c_str(),
+				cache.world->cellFormId,
+				cache.world->worldspaceName.c_str(),
+				cache.world->gameHour,
+				cache.world->weatherEditorId.c_str());
+		}
+		if (cache.actor) {
+			const auto& a = *cache.actor;
+			ImGui::Text("Actor '%s' (0x%08X) Lv %u | HP %.1f/%.1f | MP %.1f/%.1f | SP %.1f/%.1f | Gold %d",
+				a.name.c_str(), a.formId, a.level,
+				a.health, a.maxHealth, a.magicka, a.maxMagicka, a.stamina, a.maxStamina, a.goldCount);
+		}
+		if (cache.actorExt && cache.actorExt->valid) {
+			const auto& ext = *cache.actorExt;
+			ImGui::Text("Race: %s (%s) | Factions: %zu | Keywords: %zu | Active Effects: %zu",
+				ext.raceName.c_str(), ext.raceEditorId.c_str(),
+				ext.factions.size(), ext.keywords.size(), ext.activeEffects.size());
+		}
+
+		ImGui::Spacing();
+		ImGui::Text("Nearby References (%zu)", cache.nearbyRefs.size());
+		if (ImGui::BeginChild("SPFNearbyScroll", ImVec2(0, 0), true)) {
+			for (const auto& ref : cache.nearbyRefs) {
+				ImGui::Text("0x%08X | %-24s | %.0fu | %s",
+					ref.formId,
+					ref.name.c_str(),
+					ref.distance,
+					ref.isActor ? "Actor" : "Object");
+			}
+		}
+		ImGui::EndChild();
+	}
+
+	void ControlCenter::DrawCustomWidgets(const SurfaceSpec& a_surface, bool a_interactive)
+	{
+		auto emitAction = [&](const WidgetSpec& a_w, nlohmann::json a_value) {
+			CustomUiManager::GetSingleton()->UpdateWidgetValue(a_surface.id, a_w.id, a_value);
+			Engine::EventBridge::GetSingleton()->EmitSyntheticEvent(
+				"ui_action",
+				"ui",
+				nlohmann::json{
+					{ "surface_id", a_surface.id },
+					{ "widget_id", a_w.id },
+					{ "kind", a_w.kind },
+					{ "owner", a_surface.owner },
+					{ "value", std::move(a_value) }
+				});
+		};
+
+		bool sectionOpen = true;
+		for (const auto& w : a_surface.widgets) {
+			if (w.kind == "collapsing_header") {
+				ImGui::PushID(w.id.c_str());
+				const char* lbl = !w.label.empty() ? w.label.c_str() : (!w.text.empty() ? w.text.c_str() : w.id.c_str());
+				sectionOpen = ImGui::CollapsingHeader(lbl, w.defaultOpen ? ImGuiTreeNodeFlags_DefaultOpen : 0);
+				ImGui::PopID();
+				continue;
+			}
+			if (!sectionOpen) {
+				continue;
+			}
+
+			ImGui::PushID(w.id.c_str());
+			const char* labelStr = !w.label.empty() ? w.label.c_str() : w.id.c_str();
+			if (w.kind == "separator") {
+				ImGui::Separator();
+			} else if (w.kind == "spacing") {
+				ImGui::Spacing();
+			} else if (w.kind == "same_line") {
+				ImGui::SameLine();
+			} else if (w.kind == "text") {
+				ImGui::TextUnformatted(w.text.c_str());
+			} else if (w.kind == "colored_text") {
+				ImGui::TextColored(ImVec4(w.color[0], w.color[1], w.color[2], w.color[3]), "%s", w.text.c_str());
+			} else if (w.kind == "progress_bar") {
+				const float barWidth = w.width > 0.0f ? w.width : (a_interactive ? -FLT_MIN : 180.0f);
+				const float frac = std::clamp(w.floatVal, 0.0f, 1.0f);
+				ImGui::ProgressBar(
+					frac,
+					ImVec2(barWidth, w.height),
+					w.overlayText.empty() ? nullptr : w.overlayText.c_str());
+			} else if (a_interactive && w.kind == "button") {
+				if (ImGui::Button(labelStr, ImVec2(w.width, w.height))) {
+					emitAction(w, true);
+				}
+			} else if (a_interactive && w.kind == "checkbox") {
+				bool val = w.boolVal;
+				if (ImGui::Checkbox(labelStr, &val)) {
+					emitAction(w, val);
+				}
+			} else if (a_interactive && w.kind == "slider_float") {
+				float val = w.floatVal;
+				if (w.width > 0.0f) ImGui::SetNextItemWidth(w.width);
+				const char* fmt = w.format.empty() ? "%.2f" : w.format.c_str();
+				if (ImGui::SliderFloat(labelStr, &val, w.minVal, w.maxVal, fmt)) {
+					emitAction(w, val);
+				}
+			} else if (a_interactive && w.kind == "slider_int") {
+				int         val = w.intVal;
+				const int   minI = static_cast<int>(w.minVal);
+				const int   maxI = static_cast<int>(w.maxVal);
+				if (w.width > 0.0f) ImGui::SetNextItemWidth(w.width);
+				if (ImGui::SliderInt(labelStr, &val, minI, maxI)) {
+					emitAction(w, val);
+				}
+			} else if (a_interactive && w.kind == "input_text") {
+				std::array<char, 512> buf{};
+				std::snprintf(buf.data(), buf.size(), "%s", w.text.c_str());
+				if (w.width > 0.0f) ImGui::SetNextItemWidth(w.width);
+				if (ImGui::InputText(labelStr, buf.data(), buf.size())) {
+					emitAction(w, std::string(buf.data()));
+				}
+			} else if (a_interactive && w.kind == "combo") {
+				int idx = (!w.options.empty())
+					? std::clamp(w.intVal, 0, static_cast<int>(w.options.size()) - 1)
+					: -1;
+				const char* preview = (idx >= 0) ? w.options[static_cast<std::size_t>(idx)].c_str() : "";
+				if (w.width > 0.0f) ImGui::SetNextItemWidth(w.width);
+				if (ImGui::BeginCombo(labelStr, preview)) {
+					for (int i = 0; i < static_cast<int>(w.options.size()); ++i) {
+						const bool isSel = (i == idx);
+						if (ImGui::Selectable(w.options[static_cast<std::size_t>(i)].c_str(), isSel)) {
+							emitAction(w, i);
+						}
+						if (isSel) {
+							ImGui::SetItemDefaultFocus();
+						}
+					}
+					ImGui::EndCombo();
+				}
+			}
+			ImGui::PopID();
+		}
+	}
+
+	void ControlCenter::DrawMcmTab()
+	{
+		const auto pages = CustomUiManager::GetSingleton()->SnapshotByKind(SurfaceKind::kMcm);
+		if (pages.empty()) {
+			ImGui::TextDisabled("No Python MCM pages registered. Use spf.McmPage(...) in a script module.");
+			return;
+		}
+
+		bool foundSelected = false;
+		for (const auto& p : pages) {
+			if (p.id == selectedMcmId_) {
+				foundSelected = true;
+				break;
+			}
+		}
+		if (!foundSelected) {
+			selectedMcmId_ = pages.front().id;
+		}
+
+		if (ImGui::BeginChild("SPFMcmList", ImVec2(220.0f, 0.0f), true)) {
+			for (const auto& p : pages) {
+				const bool isSel = (p.id == selectedMcmId_);
+				ImGui::PushID(p.id.c_str());
+				if (ImGui::Selectable(p.title.c_str(), isSel)) {
+					selectedMcmId_ = p.id;
+				}
+				if (!p.owner.empty() && ImGui::IsItemHovered()) {
+					ImGui::SetTooltip("Module: %s", p.owner.c_str());
+				}
+				ImGui::PopID();
+			}
+		}
+		ImGui::EndChild();
+
+		ImGui::SameLine();
+
+		if (ImGui::BeginChild("SPFMcmContent", ImVec2(0.0f, 0.0f), true)) {
+			for (const auto& p : pages) {
+				if (p.id != selectedMcmId_) continue;
+				ImGui::Text("%s", p.title.c_str());
+				if (!p.owner.empty()) {
+					ImGui::SameLine();
+					ImGui::TextDisabled("[%s]", p.owner.c_str());
+				}
+				ImGui::Separator();
+				DrawCustomWidgets(p, true);
+				break;
+			}
+		}
+		ImGui::EndChild();
+	}
+
+	void ControlCenter::DrawHudSurfaces(float a_displayW, float a_displayH, bool a_inMenu, bool a_gamePaused)
+	{
+		const auto huds = CustomUiManager::GetSingleton()->SnapshotByKind(SurfaceKind::kHud);
+		for (const auto& h : huds) {
+			if (!h.visible) continue;
+			if (a_inMenu && !h.showInMenus) continue;
+			if (a_gamePaused && h.hideWhenPaused) continue;
+
+			const float xPos = h.normalizedPos ? (h.posX * a_displayW) : h.posX;
+			const float yPos = h.normalizedPos ? (h.posY * a_displayH) : h.posY;
+			ImGui::SetNextWindowPos(ImVec2(xPos, yPos), ImGuiCond_Always, ImVec2(h.pivotX, h.pivotY));
+			if (h.width > 0.0f || h.height > 0.0f) {
+				ImGui::SetNextWindowSize(ImVec2(h.width, h.height), ImGuiCond_Always);
+			}
+			ImGui::SetNextWindowBgAlpha(h.bgAlpha);
+
+			ImGuiWindowFlags flags =
+				ImGuiWindowFlags_NoInputs |
+				ImGuiWindowFlags_NoNav |
+				ImGuiWindowFlags_NoTitleBar |
+				ImGuiWindowFlags_NoResize |
+				ImGuiWindowFlags_NoMove |
+				ImGuiWindowFlags_NoSavedSettings |
+				ImGuiWindowFlags_NoFocusOnAppearing;
+			if (h.width <= 0.0f && h.height <= 0.0f) {
+				flags |= ImGuiWindowFlags_AlwaysAutoResize;
+			}
+			if (h.bgAlpha <= 0.0f) {
+				flags |= ImGuiWindowFlags_NoBackground;
+			}
+
+			const std::string winName = "##SPFHUD_" + h.id;
+			if (ImGui::Begin(winName.c_str(), nullptr, flags)) {
+				DrawCustomWidgets(h, false);
+			}
+			ImGui::End();
+		}
+	}
+
+	void ControlCenter::DrawStandaloneWindows()
+	{
+		const auto windows = CustomUiManager::GetSingleton()->SnapshotByKind(SurfaceKind::kWindow);
+		for (const auto& w : windows) {
+			if (!w.visible) continue;
+
+			ImGui::SetNextWindowPos(ImVec2(w.posX, w.posY), ImGuiCond_FirstUseEver, ImVec2(w.pivotX, w.pivotY));
+			if (w.width > 0.0f || w.height > 0.0f) {
+				ImGui::SetNextWindowSize(
+					ImVec2(w.width > 0.0f ? w.width : 380.0f, w.height > 0.0f ? w.height : 260.0f),
+					ImGuiCond_FirstUseEver);
+			}
+			ImGui::SetNextWindowBgAlpha(w.bgAlpha);
+
+			bool openFlag = true;
+			const std::string titleWithId = std::format("{}##SPFWIN_{}", w.title, w.id);
+			if (ImGui::Begin(titleWithId.c_str(), &openFlag)) {
+				DrawCustomWidgets(w, true);
+			}
+			ImGui::End();
+
+			if (!openFlag) {
+				CustomUiManager::GetSingleton()->SetSurfaceVisible(w.id, false);
+				Engine::EventBridge::GetSingleton()->EmitSyntheticEvent(
+					"ui_window_closed",
+					"ui",
+					nlohmann::json{ { "surface_id", w.id }, { "owner", w.owner } });
+			}
+		}
+	}
+
+	void ControlCenter::EndFrameHook::thunk(std::uint32_t a_windowID)
+	{
+		Engine::EventBridge::GetSingleton()->RefreshGamePausedState();
+		auto*      self = GetSingleton();
+		auto*      ui = RE::UI::GetSingleton();
+		const bool inLoadingMenu = ui && ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME);
+		const bool inMainMenu = ui && ui->IsMenuOpen(RE::MainMenu::MENU_NAME);
+		const bool inMenu = ui && (
+			ui->IsApplicationMenuOpen() ||
+			ui->IsItemMenuOpen() ||
+			ui->IsModalMenuOpen() ||
+			ui->IsMenuOpen(RE::Console::MENU_NAME));
+		const bool gamePaused = Engine::EventBridge::GetSingleton()->IsGamePaused();
+
+		const bool controlOpen = !inLoadingMenu && self->IsOpen();
+		const bool interactive = !inLoadingMenu && self->HasInteractiveUiOpen();
+		const bool hasHud = !inLoadingMenu && CustomUiManager::GetSingleton()->HasAnyVisibleHud();
+
+		if (std::exchange(self->wasInteractiveOnFrame_, interactive) != interactive &&
+			self->imguiInitialized_.load(std::memory_order_acquire) &&
+			self->imguiContext_) {
+			ScopedContext ctx(self->imguiContext_);
+			ImGui::GetIO().ClearInputKeys();
+		}
+
+		if (!interactive && !hasHud) {
+			self->AttachWindowHook();
+			if (!self->endFrameHeartbeatLogged_.exchange(true, std::memory_order_acq_rel)) {
+				logger::info(
+					"[UI::ControlCenter] First EndFrameHook frame reached (hwnd=0x{:X}, wndProcAttached={}).",
+					reinterpret_cast<std::uintptr_t>(self->hwnd_),
+					origWndProc_ != nullptr);
+			}
+			self->LockGameControls(false);
+			orig(a_windowID);
+			return;
+		}
+
+		if (!self->endFrameHeartbeatLogged_.exchange(true, std::memory_order_acq_rel)) {
+			self->AttachWindowHook();
+			logger::info(
+				"[UI::ControlCenter] First EndFrameHook frame reached (hwnd=0x{:X}, wndProcAttached={}).",
+				reinterpret_cast<std::uintptr_t>(self->hwnd_),
+				origWndProc_ != nullptr);
+		}
+
+		self->LockGameControls(interactive);
+		try {
+			if (!self->imguiInitialized_.load(std::memory_order_acquire)) {
+				self->InitImGui();
+			}
+			if (self->imguiInitialized_.load(std::memory_order_acquire)) {
+				self->RenderOverlay(controlOpen, interactive, inMainMenu, inMenu, gamePaused);
+			}
+		} catch (const std::exception& e) {
+			logger::error("[UI::ControlCenter] Render exception: {}", e.what());
+		} catch (...) {
+		}
+
+		orig(a_windowID);
+	}
+
+	void ControlCenter::ProcessInputQueueHook::thunk(
+		RE::BSTEventSource<RE::InputEvent*>* a_dispatcher,
+		RE::InputEvent* const*               a_events)
+	{
+		auto* self = GetSingleton();
+		self->MarkDirectInputAlive();
+		ScopedQueueHookGuard guard(self->inQueueHookDepth_);
+
+		if (!a_events || !*a_events) {
+			orig(a_dispatcher, a_events);
+			return;
+		}
+
+		if (!self->queueHookHeartbeatLogged_.exchange(true, std::memory_order_acq_rel)) {
+			logger::info(
+				"[UI::ControlCenter] First ProcessInputQueueHook input batch received (site=0x{:X}).",
+				self->inputQueueSite_);
+		}
+
+		auto* ui = RE::UI::GetSingleton();
+		if (ui && ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME)) {
+			orig(a_dispatcher, a_events);
+			return;
+		}
+
+		const ModifierState batchMods = ScanBatchModifiers(*a_events);
+		const bool          interactive = self->HasInteractiveUiOpen();
+		RE::InputEvent*     first = *a_events;
+		RE::InputEvent*     last = *a_events;
+		std::size_t         keptCount = 0;
+
+		for (auto* cur = *a_events; cur != nullptr; cur = cur->next) {
+			bool suppress = false;
+
+			if (const auto* btn = cur->AsButtonEvent(); btn && btn->IsDown()) {
+				suppress = self->HandleButtonEvent(btn, &batchMods, InputSource::kQueueHook);
+				if (!suppress && interactive && btn->GetDevice() == RE::INPUT_DEVICE::kMouse) {
+					if (btn->GetIDCode() == RE::BSWin32MouseDevice::Key::kWheelUp) {
+						self->AddMouseWheel(1.0f);
+					} else if (btn->GetIDCode() == RE::BSWin32MouseDevice::Key::kWheelDown) {
+						self->AddMouseWheel(-1.0f);
+					}
+				}
+			}
+
+			if (interactive) {
+				suppress = true;
+			}
+
+			if (suppress) {
+				if (cur != last) {
+					last->next = cur->next;
+				} else {
+					last = cur->next;
+					first = cur->next;
+				}
+			} else {
+				last = cur;
+				++keptCount;
+			}
+		}
+
+		if (keptCount == 0) {
+			constexpr RE::InputEvent* const empty[] = { nullptr };
+			orig(a_dispatcher, empty);
+		} else {
+			RE::InputEvent* const out[] = { first };
+			orig(a_dispatcher, out);
+		}
+	}
+
+	LRESULT CALLBACK ControlCenter::WndProcHook(HWND a_hwnd, UINT a_msg, WPARAM a_wParam, LPARAM a_lParam)
+	{
+		auto* self = GetSingleton();
+
+		// Layer 3 emergency hotkey fallback only when DirectInput pipeline hasn't ticked for >1.5s.
+		if ((a_msg == WM_KEYDOWN || a_msg == WM_SYSKEYDOWN) &&
+			((a_lParam & (static_cast<LPARAM>(1) << 30)) == 0) &&
+			!self->IsDirectInputActiveRecently()) {
+			const auto vk = static_cast<std::uint32_t>(a_wParam);
+			const auto cfg = Core::ConfigManager::GetSingleton()->Get();
+			if (!self->HasInteractiveUiOpen() || vk == VK_ESCAPE || (cfg.uiEnabled && vk == cfg.uiToggleVk)) {
+				const auto scanCode = static_cast<std::uint32_t>((a_lParam >> 16) & 0xFF);
+				if (self->HandleVirtualKeyDown(vk, scanCode, ReadWin32Modifiers(), InputSource::kWndProc)) {
+					if (!self->wndProcFallbackLogged_.exchange(true, std::memory_order_acq_rel)) {
+						logger::warn("[UI::ControlCenter] Hotkey caught via WndProcHook fallback (DirectInput inactive >1.5s).");
+					}
+					return TRUE;
+				}
+			}
+		}
+
+		if (self->HasInteractiveUiOpen()) {
+			if (a_msg == WM_MOUSEWHEEL) {
+				const float delta = static_cast<float>(GET_WHEEL_DELTA_WPARAM(a_wParam)) / static_cast<float>(WHEEL_DELTA);
+				self->AddMouseWheel(delta);
+				return TRUE;
+			}
+			if (self->imguiInitialized_.load(std::memory_order_acquire)) {
+				ScopedContext ctx(self->imguiContext_);
+				if (ImGui_ImplWin32_WndProcHandler(a_hwnd, a_msg, a_wParam, a_lParam)) {
+					return TRUE;
+				}
+			}
+			switch (a_msg) {
+			case WM_MOUSEMOVE:
+			case WM_LBUTTONDOWN:
+			case WM_LBUTTONUP:
+			case WM_LBUTTONDBLCLK:
+			case WM_RBUTTONDOWN:
+			case WM_RBUTTONUP:
+			case WM_MBUTTONDOWN:
+			case WM_MBUTTONUP:
+			case WM_CHAR:
+			case WM_KEYDOWN:
+			case WM_KEYUP:
+				return TRUE;
+			default:
+				break;
+			}
+		}
+
+		if (self->imguiInitialized_.load(std::memory_order_acquire) && (a_msg == WM_KEYUP || a_msg == WM_SYSKEYUP)) {
+			ScopedContext ctx(self->imguiContext_);
+			ImGui_ImplWin32_WndProcHandler(a_hwnd, a_msg, a_wParam, a_lParam);
+		}
+
+		if (self->imguiInitialized_.load(std::memory_order_acquire) && a_msg == WM_KILLFOCUS) {
+			ScopedContext ctx(self->imguiContext_);
+			ImGui::GetIO().ClearInputKeys();
+		}
+
+		return ::CallWindowProcW(origWndProc_, a_hwnd, a_msg, a_wParam, a_lParam);
+	}
+}

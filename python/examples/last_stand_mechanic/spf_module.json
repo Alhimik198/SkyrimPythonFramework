@@ -1,0 +1,10 @@
+{
+  "id": "last_stand_mechanic",
+  "name": "Last Stand Mechanic",
+  "version": "0.1.0",
+  "entry": "main.py",
+  "trust_level": "standard",
+  "enabled": true,
+  "reloadable": true,
+  "description": "Triggers an adrenaline surge healing burst when the player drops below 25% HP on hit."
+}

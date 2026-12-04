@@ -1,0 +1,157 @@
+#include "Runtime/RuntimeTelemetry.h"
+#include "Engine/GameThreadDispatcher.h"
+
+namespace SPF::Runtime
+{
+	RuntimeTelemetry* RuntimeTelemetry::GetSingleton()
+	{
+		static RuntimeTelemetry instance;
+		return &instance;
+	}
+
+	void RuntimeTelemetry::RecordEvent(
+		std::uint64_t         a_timestampMs,
+		std::uint64_t         a_sessionGen,
+		std::string_view      a_name,
+		std::string_view      a_source,
+		const nlohmann::json& a_payload)
+	{
+		std::string preview = a_payload.is_null() ? "{}" : a_payload.dump();
+		if (preview.size() > 220) {
+			preview.resize(217);
+			preview += "...";
+		}
+
+		std::scoped_lock lk(eventsMutex_);
+		if (events_.size() >= kMaxRecordedEvents) {
+			events_.pop_front();
+		}
+		events_.push_back(RecordedEventSummary{
+			a_timestampMs,
+			a_sessionGen,
+			std::string(a_name),
+			std::string(a_source),
+			std::move(preview)
+		});
+	}
+
+	std::vector<RecordedEventSummary> RuntimeTelemetry::RecentEvents(std::size_t a_limit) const
+	{
+		std::scoped_lock                  lk(eventsMutex_);
+		std::vector<RecordedEventSummary> out;
+		const std::size_t                 count = std::min(a_limit, events_.size());
+		out.reserve(count);
+		for (auto it = events_.rbegin(); it != events_.rend() && out.size() < count; ++it) {
+			out.push_back(*it);
+		}
+		return out;
+	}
+
+	void RuntimeTelemetry::PublishPythonState(const std::string& a_modulesJson, const std::string& a_mechanicsJson)
+	{
+		std::vector<RuntimeModuleSummary>   mods;
+		std::vector<RuntimeMechanicSummary> mechs;
+
+		try {
+			const auto jMods = nlohmann::json::parse(a_modulesJson);
+			if (jMods.is_array()) {
+				for (const auto& item : jMods) {
+					if (!item.is_object()) continue;
+					RuntimeModuleSummary m;
+					m.id = item.value("id", "");
+					m.name = item.value("name", m.id);
+					m.version = item.value("version", "0.1.0");
+					m.loadCount = item.value("load_count", 0);
+					m.enabled = item.value("enabled", true);
+					m.quarantined = item.value("quarantined", false);
+					m.lastError = item.value("last_error", "");
+					mods.push_back(std::move(m));
+				}
+			}
+		} catch (...) {
+		}
+
+		try {
+			const auto jMechs = nlohmann::json::parse(a_mechanicsJson);
+			if (jMechs.is_array()) {
+				for (const auto& item : jMechs) {
+					if (!item.is_object()) continue;
+					RuntimeMechanicSummary mech;
+					mech.id = item.value("id", "");
+					mech.owner = item.value("owner", "");
+					mech.className = item.value("class", "");
+					mech.enabled = item.value("enabled", false);
+					mechs.push_back(std::move(mech));
+				}
+			}
+		} catch (...) {
+		}
+
+		std::scoped_lock lk(stateMutex_);
+		modules_ = std::move(mods);
+		mechanics_ = std::move(mechs);
+	}
+
+	std::vector<RuntimeModuleSummary> RuntimeTelemetry::GetModules() const
+	{
+		std::scoped_lock lk(stateMutex_);
+		return modules_;
+	}
+
+	std::vector<RuntimeMechanicSummary> RuntimeTelemetry::GetMechanics() const
+	{
+		std::scoped_lock lk(stateMutex_);
+		return mechanics_;
+	}
+
+	void RuntimeTelemetry::RequestInspectorRefresh(RE::FormID a_targetFormId, float a_scanRadius)
+	{
+		bool expected = false;
+		if (!inspectorBusy_.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
+			return;
+		}
+
+		{
+			std::scoped_lock lk(inspectorMutex_);
+			inspector_.refreshing = true;
+			inspector_.targetFormId = a_targetFormId;
+			inspector_.statusMessage = std::format("Querying 0x{:08X} on Game Thread...", a_targetFormId);
+		}
+
+		const bool queued = Engine::GameThreadDispatcher::GetSingleton()->PostMutation(
+			"TelemetryInspectorRefresh",
+			[this, a_targetFormId, a_scanRadius]() {
+				auto actor = Engine::GameApi::GetActorSnapshot(a_targetFormId);
+				auto ext = Engine::GameApi::GetActorExtendedSnapshot(a_targetFormId);
+				auto world = Engine::GameApi::GetWorldSnapshot();
+				auto nearby = Engine::GameApi::GetReferencesInRange(0x14, a_scanRadius, 32, false);
+
+				std::scoped_lock lk(inspectorMutex_);
+				inspector_.valid = true;
+				inspector_.refreshing = false;
+				inspector_.targetFormId = a_targetFormId;
+				inspector_.actor = (actor && actor->formId != 0) ? actor : std::nullopt;
+				inspector_.actorExt = (ext && ext->valid) ? ext : std::nullopt;
+				inspector_.world = world;
+				inspector_.nearbyRefs = nearby.value_or(std::vector<Engine::NearbyRefSnapshot>{});
+				inspector_.statusMessage = inspector_.actor
+					? std::format("Inspected '{}' (0x{:08X}), {} nearby ref(s)", inspector_.actor->name, a_targetFormId, inspector_.nearbyRefs.size())
+					: std::format("Target 0x{:08X} not found as actor; {} nearby ref(s)", a_targetFormId, inspector_.nearbyRefs.size());
+				inspectorBusy_.store(false, std::memory_order_release);
+			},
+			false);
+
+		if (!queued) {
+			std::scoped_lock lk(inspectorMutex_);
+			inspector_.refreshing = false;
+			inspector_.statusMessage = "Task queue full or unavailable.";
+			inspectorBusy_.store(false, std::memory_order_release);
+		}
+	}
+
+	InspectorCacheState RuntimeTelemetry::GetInspectorSnapshot() const
+	{
+		std::scoped_lock lk(inspectorMutex_);
+		return inspector_;
+	}
+}

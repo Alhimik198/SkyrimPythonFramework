@@ -1,0 +1,403 @@
+"""Module discovery and dependency-aware hot-reload manager with syntax pre-check."""
+
+from __future__ import annotations
+
+import importlib
+import importlib.util
+import sys
+import traceback
+from dataclasses import dataclass, field
+from pathlib import Path
+from types import CodeType, ModuleType
+
+from spf._backend import get_backend, module_owner_context
+from spf.behaviors import behavior_manager
+from spf.events import bus
+from spf.mechanics import registry
+from spf.tasks import task_runner
+from spf.timers import scheduler
+from spf.types import ModuleManifest
+from spf.ui import ui_manager
+
+
+@dataclass(slots=True)
+class LoadedModuleState:
+    manifest: ModuleManifest
+    module_dir: Path
+    entry_path: Path
+    py_module_name: str
+    py_module: ModuleType | None = None
+    load_count: int = 0
+    last_error: str | None = None
+    quarantined: bool = False
+    registered_submodules: list[str] = field(default_factory=list)
+
+
+class ModuleManager:
+    """Discovers, topologically orders, and hot-reloads SPF script modules."""
+
+    NAMESPACE_PREFIX = "spf_mods"
+
+    def __init__(self, scripts_dir: Path) -> None:
+        self.scripts_dir = Path(scripts_dir)
+        self.modules: dict[str, LoadedModuleState] = {}
+
+    def discover_manifests(self) -> list[tuple[Path, ModuleManifest]]:
+        if not self.scripts_dir.is_dir():
+            return []
+
+        found: list[tuple[Path, ModuleManifest]] = []
+        for manifest_path in sorted(self.scripts_dir.glob("*/spf_module.json")):
+            try:
+                manifest = ModuleManifest.from_file(manifest_path)
+                found.append((manifest_path.parent, manifest))
+            except Exception as exc:  # noqa: BLE001
+                backend = get_backend()
+                msg = f"Failed to parse module manifest '{manifest_path}': {exc}"
+                backend.log_error(msg)
+                backend.report_diagnostic("error", "ModuleLoader", msg)
+        return found
+
+    @staticmethod
+    def topological_order(
+        items: list[tuple[Path, ModuleManifest]],
+    ) -> list[tuple[Path, ModuleManifest]]:
+        by_id = {m.id: (d, m) for d, m in items}
+        visited: dict[str, int] = {}  # 0/absent=unvisited, 1=visiting, 2=done
+        ordered: list[tuple[Path, ModuleManifest]] = []
+
+        def _visit(mod_id: str) -> None:
+            state = visited.get(mod_id, 0)
+            if state == 2 or state == 1:
+                return
+            visited[mod_id] = 1
+            entry = by_id.get(mod_id)
+            if entry is not None:
+                for dep in entry[1].dependencies:
+                    if dep in by_id:
+                        _visit(dep)
+                ordered.append(entry)
+            visited[mod_id] = 2
+
+        for _, manifest in items:
+            _visit(manifest.id)
+        return ordered
+
+    def _collect_dependents(self, root_id: str) -> list[str]:
+        reverse_deps: dict[str, list[str]] = {}
+        for mod_id, state in self.modules.items():
+            for dep in state.manifest.dependencies:
+                reverse_deps.setdefault(dep, []).append(mod_id)
+
+        affected: list[str] = [root_id]
+        seen: set[str] = {root_id}
+        queue: list[str] = [root_id]
+        while queue:
+            cur = queue.pop(0)
+            for child in reverse_deps.get(cur, ()):
+                if child not in seen:
+                    seen.add(child)
+                    affected.append(child)
+                    queue.append(child)
+        return affected
+
+    @staticmethod
+    def precompile_entry(entry_path: Path) -> str | None:
+        """Validate Python syntax BEFORE unloading the currently live module."""
+        _, err = ModuleManager._compile_entry(entry_path)
+        return err
+
+    @staticmethod
+    def _compile_entry(entry_path: Path) -> tuple[CodeType | None, str | None]:
+        if not entry_path.is_file():
+            return None, f"Entry file not found: {entry_path}"
+        try:
+            source = entry_path.read_text(encoding="utf-8")
+            code = compile(source, str(entry_path), "exec")
+            return code, None
+        except SyntaxError as exc:
+            return None, f"SyntaxError at {entry_path.name}:{exc.lineno}:{exc.offset}: {exc.msg}"
+        except OSError as exc:
+            return None, f"Read failure for {entry_path}: {exc}"
+
+    def _record_disabled_state(self, mod_dir: Path, manifest: ModuleManifest) -> None:
+        existing = self.modules.get(manifest.id)
+        load_count = existing.load_count if existing is not None else 0
+        self.modules[manifest.id] = LoadedModuleState(
+            manifest=manifest,
+            module_dir=mod_dir,
+            entry_path=(mod_dir / manifest.entry).resolve(),
+            py_module_name=f"{self.NAMESPACE_PREFIX}.{manifest.id}",
+            py_module=None,
+            load_count=load_count,
+            last_error=None,
+            quarantined=False,
+        )
+
+    def load_all(self) -> int:
+        loaded = 0
+        ordered = self.topological_order(self.discover_manifests())
+        for mod_dir, manifest in ordered:
+            if not manifest.enabled:
+                self._record_disabled_state(mod_dir, manifest)
+                get_backend().log_info(f"Module '{manifest.id}' disabled via manifest")
+                continue
+            if self.load_module(mod_dir, manifest):
+                loaded += 1
+        return loaded
+
+    def load_module(self, mod_dir: Path, manifest: ModuleManifest) -> bool:
+        mod_id = manifest.id
+        entry_path = (mod_dir / manifest.entry).resolve()
+
+        # Pre-compile source BEFORE touching an already loaded live module (preserves rollback
+        # AND guarantees fresh source execution even when mtime+byte-length match cached .pyc).
+        code_obj, syntax_err = self._compile_entry(entry_path)
+        if syntax_err is not None or code_obj is None:
+            backend = get_backend()
+            backend.log_error(f"Pre-compile check failed for '{mod_id}': {syntax_err}")
+            backend.report_diagnostic(
+                "error", "PythonError", f"Pre-compile [{mod_id}]: {syntax_err}"
+            )
+            existing = self.modules.get(mod_id)
+            if existing is not None:
+                existing.last_error = syntax_err
+                existing.quarantined = True
+            else:
+                self.modules[mod_id] = LoadedModuleState(
+                    manifest=manifest,
+                    module_dir=mod_dir,
+                    entry_path=entry_path,
+                    py_module_name=f"{self.NAMESPACE_PREFIX}.{mod_id}",
+                    last_error=syntax_err,
+                    quarantined=True,
+                )
+            return False
+
+        if mod_id in self.modules:
+            self.unload_module(mod_id)
+
+        py_name = f"{self.NAMESPACE_PREFIX}.{mod_id}"
+        state = LoadedModuleState(
+            manifest=manifest,
+            module_dir=mod_dir,
+            entry_path=entry_path,
+            py_module_name=py_name,
+        )
+
+        mod_dir_str = str(mod_dir)
+        added_sys_path = mod_dir_str not in sys.path
+        if added_sys_path:
+            sys.path.insert(0, mod_dir_str)
+
+        try:
+            self._ensure_namespace_package()
+            spec = importlib.util.spec_from_file_location(py_name, entry_path)
+            if spec is None:
+                raise ImportError(f"Cannot build import spec for '{entry_path}'")
+
+            module_obj = importlib.util.module_from_spec(spec)
+            module_obj.__file__ = str(entry_path)
+            sys.modules[py_name] = module_obj
+
+            with module_owner_context(mod_id):
+                exec(code_obj, module_obj.__dict__)  # noqa: S102
+                on_load = getattr(module_obj, "on_load", None)
+                if callable(on_load):
+                    on_load()
+
+            state.py_module = module_obj
+            state.load_count += 1
+            state.last_error = None
+            state.quarantined = False
+            self.modules[mod_id] = state
+            get_backend().log_info(
+                f"Loaded SPF module '{manifest.id}' v{manifest.version} ({entry_path.name})"
+            )
+            return True
+        except Exception as exc:  # noqa: BLE001
+            self._cleanup_module_runtime(mod_id, py_name)
+            state.last_error = f"{exc}\n{traceback.format_exc()}"
+            state.quarantined = True
+            self.modules[mod_id] = state
+            backend = get_backend()
+            backend.log_error(f"Error loading module '{mod_id}': {state.last_error}")
+            backend.report_diagnostic("error", "PythonError", f"Load failure [{mod_id}]: {exc}")
+            return False
+        finally:
+            if added_sys_path and mod_dir_str in sys.path:
+                sys.path.remove(mod_dir_str)
+
+    def unload_module(self, mod_id: str) -> None:
+        state = self.modules.get(mod_id)
+        if state is None:
+            return
+        if state.py_module is not None:
+            on_unload = getattr(state.py_module, "on_unload", None)
+            if callable(on_unload):
+                try:
+                    with module_owner_context(mod_id):
+                        on_unload()
+                except Exception as exc:  # noqa: BLE001
+                    get_backend().log_warn(f"on_unload error in '{mod_id}': {exc}")
+        self._cleanup_module_runtime(mod_id, state.py_module_name)
+
+    def _cleanup_module_runtime(self, mod_id: str, py_name: str) -> None:
+        registry.deactivate_owner(mod_id)
+        behavior_manager.clear_owner(mod_id)
+        task_runner.clear_owner(mod_id)
+        ui_manager.clear_owner(mod_id)
+        bus.clear_owner(mod_id)
+        scheduler.clear_owner(mod_id)
+        backend = get_backend()
+        clear_hk = getattr(backend, "clear_hotkeys_for_owner", None)
+        if callable(clear_hk):
+            clear_hk(mod_id)
+        clear_rules = getattr(backend, "combat_clear_owner_rules", None)
+        if callable(clear_rules):
+            clear_rules(mod_id)
+        prefix = f"{py_name}."
+        for key in [k for k in sys.modules if k == py_name or k.startswith(prefix)]:
+            sys.modules.pop(key, None)
+
+    def _ensure_namespace_package(self) -> None:
+        if self.NAMESPACE_PREFIX not in sys.modules:
+            pkg = ModuleType(self.NAMESPACE_PREFIX)
+            pkg.__path__ = [str(self.scripts_dir)]
+            sys.modules[self.NAMESPACE_PREFIX] = pkg
+
+    def reload_module(self, mod_id: str, *, cascade: bool = True) -> bool:
+        targets = self._collect_dependents(mod_id) if cascade else [mod_id]
+        importlib.invalidate_caches()
+        any_reloaded = False
+        any_state_changed = False
+        for target_id in targets:
+            prev = self.modules.get(target_id)
+            prev_count = prev.load_count if prev else 0
+            manifest_path = (prev.module_dir / "spf_module.json") if prev else (
+                self.scripts_dir / target_id / "spf_module.json"
+            )
+            if not manifest_path.is_file():
+                self.unload_module(target_id)
+                self.modules.pop(target_id, None)
+                any_state_changed = True
+                continue
+
+            try:
+                manifest = ModuleManifest.from_file(manifest_path)
+            except Exception as exc:  # noqa: BLE001
+                backend = get_backend()
+                msg = f"Failed to parse module manifest '{manifest_path}': {exc}"
+                backend.log_error(msg)
+                backend.report_diagnostic("error", "ModuleLoader", msg)
+                if prev is not None:
+                    prev.last_error = msg
+                    prev.quarantined = True
+                    any_state_changed = True
+                continue
+
+            if not manifest.enabled:
+                was_active = prev is not None and (
+                    prev.py_module is not None or prev.manifest.enabled
+                )
+                self.unload_module(target_id)
+                self._record_disabled_state(manifest_path.parent, manifest)
+                if was_active:
+                    get_backend().log_info(f"Module '{target_id}' disabled via manifest")
+                    any_state_changed = True
+                continue
+            if not manifest.reloadable:
+                get_backend().log_info(
+                    f"Skipping hot reload for non-reloadable module '{target_id}'"
+                )
+                continue
+
+            ok = self.load_module(manifest_path.parent, manifest)
+            if target_id in self.modules:
+                self.modules[target_id].load_count = prev_count + (1 if ok else 0)
+            if ok:
+                any_reloaded = True
+                any_state_changed = True
+            elif target_id in self.modules:
+                any_state_changed = True
+        if any_reloaded:
+            get_backend().add_reload_count()
+        return any_reloaded or any_state_changed
+
+    def reload_all(self) -> int:
+        importlib.invalidate_caches()
+        get_backend().clear_registered_hotkeys()
+        reloaded = 0
+        ordered = self.topological_order(self.discover_manifests())
+        discovered = {manifest.id: (mod_dir, manifest) for mod_dir, manifest in ordered}
+
+        for old_id in list(self.modules.keys()):
+            if old_id not in discovered:
+                self.unload_module(old_id)
+                self.modules.pop(old_id, None)
+
+        for mod_dir, manifest in ordered:
+            mod_id = manifest.id
+            prev = self.modules.get(mod_id)
+            prev_count = prev.load_count if prev else 0
+            if not manifest.enabled:
+                self.unload_module(mod_id)
+                self._record_disabled_state(mod_dir, manifest)
+                continue
+            if self.load_module(mod_dir, manifest):
+                self.modules[mod_id].load_count = prev_count + 1
+                reloaded += 1
+        if reloaded > 0:
+            get_backend().add_reload_count()
+        return reloaded
+
+    def handle_changed_files(self, changed_files: list[str]) -> list[str]:
+        """Map relative changed file paths under `scripts_dir` to module reloads."""
+        if not changed_files:
+            return []
+
+        affected_dirs: set[str] = set()
+        for rel in changed_files:
+            norm = rel.replace("\\", "/").lstrip("/")
+            if not norm:
+                continue
+            top_dir = norm.split("/", 1)[0]
+            affected_dirs.add(top_dir)
+
+        reloaded_ids: list[str] = []
+        dir_to_id = {state.module_dir.name: mod_id for mod_id, state in self.modules.items()}
+
+        for folder in sorted(affected_dirs):
+            manifest_path = self.scripts_dir / folder / "spf_module.json"
+            mod_id = dir_to_id.get(folder)
+            if mod_id is None and manifest_path.is_file():
+                try:
+                    mod_id = ModuleManifest.from_file(manifest_path).id
+                except Exception:  # noqa: BLE001
+                    mod_id = None
+            if mod_id and self.reload_module(mod_id, cascade=True):
+                reloaded_ids.append(mod_id)
+        return reloaded_ids
+
+    def summarize_states(self) -> list[dict[str, object]]:
+        return [
+            {
+                "id": st.manifest.id,
+                "name": st.manifest.name,
+                "version": st.manifest.version,
+                "load_count": st.load_count,
+                "enabled": st.manifest.enabled,
+                "quarantined": st.quarantined,
+                "last_error": st.last_error or "",
+            }
+            for st in self.modules.values()
+        ]
+
+    def shutdown(self) -> None:
+        for mod_id in list(self.modules.keys()):
+            self.unload_module(mod_id)
+        self.modules.clear()
+        task_runner.clear_all()
+        behavior_manager.clear_all()
+        ui_manager.clear_all()
+        get_backend().clear_registered_hotkeys()

@@ -1,0 +1,16 @@
+{
+  "pythonVersion": "3.13",
+  "pythonPlatform": "Windows",
+  "typeCheckingMode": "basic",
+  "include": [
+    "python/spf",
+    "python/examples",
+    "python/tests",
+    "tools"
+  ],
+  "extraPaths": [
+    "python",
+    "python/typings"
+  ],
+  "stubPath": "python/typings"
+}

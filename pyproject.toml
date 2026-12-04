@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "skyrim-python-framework"
+version = "0.1.0"
+description = "Skyrim Python Framework (SPF) Python 3.13 SDK and developer tooling"
+requires-python = ">=3.13"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+src = ["python", "tools"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["python/tests"]
+pythonpath = [".", "python"]
+addopts = "-p no:asyncio"

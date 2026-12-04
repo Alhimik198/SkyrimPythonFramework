@@ -1,0 +1,306 @@
+"""Typed, priority-ordered, owner-scoped EventBus with filters, throttling, and history."""
+
+from __future__ import annotations
+
+import inspect
+import time
+from collections import deque
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+from spf._backend import get_backend, get_current_owner, safe_call
+from spf.types import EventContext
+
+KEY_VK_MAP: dict[str, int] = {
+    **{f"F{i}": 0x6F + i for i in range(1, 13)},
+    **{chr(c): c for c in range(ord("A"), ord("Z") + 1)},
+    **{str(i): ord("0") + i for i in range(10)},
+    "ESC": 0x1B,
+    "ESCAPE": 0x1B,
+    "SPACE": 0x20,
+    "TAB": 0x09,
+    "ENTER": 0x0D,
+    "RETURN": 0x0D,
+    "INSERT": 0x2D,
+    "DELETE": 0x2E,
+    "HOME": 0x24,
+    "END": 0x23,
+}
+
+
+def resolve_key_vk(key: str | int) -> int:
+    """Resolve a key name (e.g. 'F6', 'K') or Win32 virtual-key code to VK int."""
+    if isinstance(key, int):
+        return int(key)
+    norm = key.strip().upper()
+    if norm in KEY_VK_MAP:
+        return KEY_VK_MAP[norm]
+    raise ValueError(f"Unsupported key name: {key!r}")
+
+EventHandler = Callable[[EventContext], Any]
+EventPredicate = Callable[[EventContext], bool]
+
+
+@dataclass(order=True, slots=True)
+class _Subscription:
+    sort_key: tuple[int, int]
+    callback: EventHandler = field(compare=False)
+    owner: str | None = field(compare=False)
+    once: bool = field(compare=False)
+    sub_id: int = field(compare=False)
+    predicate: EventPredicate | None = field(compare=False, default=None)
+    throttle_sec: float = field(compare=False, default=0.0)
+    last_called_at: float = field(compare=False, default=-1e9)
+    calls: int = field(compare=False, default=0)
+    total_us: float = field(compare=False, default=0.0)
+
+
+class EventBus:
+    """In-process pub/sub event bus with filters, throttling, profiling, and owner cleanup."""
+
+    def __init__(self, history_limit: int = 256) -> None:
+        self._listeners: dict[str, list[_Subscription]] = {}
+        self._history: deque[EventContext] = deque(maxlen=max(1, history_limit))
+        self._next_id: int = 1
+
+    def active_event_names(self) -> list[str]:
+        return sorted(self._listeners.keys())
+
+    def _sync_subscriptions(self) -> None:
+        sync_fn = getattr(get_backend(), "set_subscribed_events", None)
+        if callable(sync_fn):
+            sync_fn(self.active_event_names())
+
+    def subscribe(
+        self,
+        event_name: str,
+        callback: EventHandler,
+        *,
+        priority: int = 0,
+        once: bool = False,
+        owner: str | None = None,
+        predicate: EventPredicate | None = None,
+        throttle_sec: float = 0.0,
+    ) -> int:
+        resolved_owner = owner if owner is not None else get_current_owner()
+        sub_id = self._next_id
+        self._next_id += 1
+
+        entry = _Subscription(
+            sort_key=(-priority, sub_id),
+            callback=callback,
+            owner=resolved_owner,
+            once=once,
+            sub_id=sub_id,
+            predicate=predicate,
+            throttle_sec=max(0.0, float(throttle_sec)),
+        )
+        bucket = self._listeners.setdefault(event_name, [])
+        bucket.append(entry)
+        bucket.sort()
+        self._sync_subscriptions()
+        return sub_id
+
+    def unsubscribe(self, callback_or_id: EventHandler | int) -> int:
+        removed = 0
+        for name in list(self._listeners.keys()):
+            before = self._listeners[name]
+            if isinstance(callback_or_id, int):
+                after = [s for s in before if s.sub_id != callback_or_id]
+            else:
+                after = [s for s in before if s.callback is not callback_or_id]
+            removed += len(before) - len(after)
+            if after:
+                self._listeners[name] = after
+            else:
+                del self._listeners[name]
+        if removed:
+            self._sync_subscriptions()
+        return removed
+
+    def clear_owner(self, owner: str) -> int:
+        removed = 0
+        for name in list(self._listeners.keys()):
+            before = self._listeners[name]
+            after = [s for s in before if s.owner != owner]
+            removed += len(before) - len(after)
+            if after:
+                self._listeners[name] = after
+            else:
+                del self._listeners[name]
+        if removed:
+            self._sync_subscriptions()
+        return removed
+
+    def clear_all(self) -> None:
+        self._listeners.clear()
+        self._history.clear()
+        self._sync_subscriptions()
+
+    def subscriber_count(self, event_name: str | None = None) -> int:
+        if event_name is not None:
+            return len(self._listeners.get(event_name, ()))
+        return sum(len(items) for items in self._listeners.values())
+
+    def recent_events(self, limit: int = 64) -> list[EventContext]:
+        items = list(self._history)
+        return items[-max(0, limit):] if limit > 0 else []
+
+    def handler_stats(self) -> list[dict[str, Any]]:
+        stats: list[dict[str, Any]] = []
+        for event_name, subs in self._listeners.items():
+            for sub in subs:
+                stats.append(
+                    {
+                        "sub_id": sub.sub_id,
+                        "event": event_name,
+                        "owner": sub.owner,
+                        "calls": sub.calls,
+                        "total_us": round(sub.total_us, 2),
+                    }
+                )
+        return stats
+
+    def dispatch(self, event: EventContext, *, now: float | None = None) -> int:
+        self._history.append(event)
+        subs = list(self._listeners.get(event.name, ()))
+        if not subs:
+            return 0
+
+        current = time.monotonic() if now is None else float(now)
+        once_ids: set[int] = set()
+        executed = 0
+
+        for sub in subs:
+            if sub.predicate is not None:
+                matched = safe_call(
+                    lambda fn=sub.predicate: bool(fn(event)),
+                    f"Event '{event.name}' predicate",
+                )
+                if not matched:
+                    continue
+
+            if sub.throttle_sec > 0.0 and (current - sub.last_called_at) < sub.throttle_sec:
+                continue
+
+            sub.last_called_at = current
+            if sub.once:
+                once_ids.add(sub.sub_id)
+
+            t0 = time.perf_counter()
+            res = safe_call(lambda fn=sub.callback: fn(event), f"Event '{event.name}' handler")
+            if inspect.iscoroutine(res):
+                from spf.tasks import task_runner
+
+                task_runner.spawn(
+                    res,
+                    owner=sub.owner,
+                    name=f"event:{event.name}",
+                )
+            sub.total_us += (time.perf_counter() - t0) * 1_000_000.0
+            sub.calls += 1
+            executed += 1
+
+        if once_ids:
+            current_subs = self._listeners.get(event.name, [])
+            remaining = [s for s in current_subs if s.sub_id not in once_ids]
+            if remaining:
+                self._listeners[event.name] = remaining
+            else:
+                self._listeners.pop(event.name, None)
+            self._sync_subscriptions()
+        return executed
+
+
+bus = EventBus()
+
+
+def on(
+    event_name: str,
+    *,
+    priority: int = 0,
+    once: bool = False,
+    owner: str | None = None,
+    predicate: EventPredicate | None = None,
+    throttle_sec: float = 0.0,
+) -> Callable[[EventHandler], EventHandler]:
+    """Decorator registering a handler function on the global SPF EventBus."""
+
+    def _decorator(fn: EventHandler) -> EventHandler:
+        bus.subscribe(
+            event_name,
+            fn,
+            priority=priority,
+            once=once,
+            owner=owner,
+            predicate=predicate,
+            throttle_sec=throttle_sec,
+        )
+        return fn
+
+    return _decorator
+
+
+def off(callback_or_id: EventHandler | int) -> int:
+    """Unregister a handler callback or subscription ID from the global EventBus."""
+    return bus.unsubscribe(callback_or_id)
+
+
+def on_hotkey(
+    key: str | int,
+    *,
+    shift: bool = False,
+    ctrl: bool = False,
+    alt: bool = False,
+    throttle_sec: float = 0.25,
+    priority: int = 0,
+    owner: str | None = None,
+) -> Callable[[EventHandler], EventHandler]:
+    """Register and subscribe to a global Skyrim DirectInput hotkey combo."""
+    vk = resolve_key_vk(key)
+    req_shift = bool(shift)
+    req_ctrl = bool(ctrl)
+    req_alt = bool(alt)
+    resolved_owner = owner if owner is not None else (get_current_owner() or "")
+    get_backend().register_hotkey(vk, req_shift, req_ctrl, req_alt, resolved_owner)
+
+    def _matches(ev: EventContext) -> bool:
+        return (
+            int(ev.payload.get("vk", 0)) == vk
+            and bool(ev.payload.get("shift", False)) is req_shift
+            and bool(ev.payload.get("ctrl", False)) is req_ctrl
+            and bool(ev.payload.get("alt", False)) is req_alt
+        )
+
+    return on(
+        "key_down",
+        priority=priority,
+        owner=owner,
+        predicate=_matches,
+        throttle_sec=throttle_sec,
+    )
+
+
+def on_mod_event(
+    event_name: str,
+    *,
+    priority: int = 0,
+    once: bool = False,
+    owner: str | None = None,
+    throttle_sec: float = 0.0,
+) -> Callable[[EventHandler], EventHandler]:
+    """Subscribe to an SKSE ModCallbackEvent matching `event_name` (case-insensitive)."""
+    expected = event_name.strip().lower()
+
+    def _matches(ev: EventContext) -> bool:
+        return str(ev.payload.get("event_name", "")).lower() == expected
+
+    return on(
+        "mod_event",
+        priority=priority,
+        once=once,
+        owner=owner,
+        predicate=_matches,
+        throttle_sec=throttle_sec,
+    )

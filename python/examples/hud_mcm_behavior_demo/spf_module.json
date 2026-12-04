@@ -1,0 +1,11 @@
+{
+  "id": "hud_mcm_behavior_demo",
+  "name": "HUD, MCM & Virtual Behavior Demo",
+  "version": "0.1.0",
+  "entry": "main.py",
+  "trust_level": "standard",
+  "enabled": false,
+  "reloadable": true,
+  "description": "Demonstrates click-through HUD overlays, Control Center MCM tab, async coroutines, FormBehavior virtual scripts, and runtime weapon cloning.",
+  "dependencies": []
+}

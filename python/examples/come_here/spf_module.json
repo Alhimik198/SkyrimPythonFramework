@@ -1,0 +1,10 @@
+{
+  "id": "come_here",
+  "name": "Come Here (Crosshair NPC)",
+  "version": "0.1.0",
+  "entry": "main.py",
+  "trust_level": "standard",
+  "enabled": true,
+  "reloadable": true,
+  "description": "Makes the NPC under the crosshair walk over to the player on Shift+F9."
+}
