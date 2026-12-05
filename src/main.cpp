@@ -5,9 +5,11 @@
 #include "Engine/CombatHook.h"
 #include "Engine/CombatRuleEngine.h"
 #include "Engine/EventBridge.h"
+#include "Engine/FormJournal.h"
 #include "Engine/GameThreadDispatcher.h"
 #include "Papyrus/PapyrusBridge.h"
 #include "Papyrus/PapyrusEventHook.h"
+#include "Papyrus/PythonCall.h"
 #include "Persistence/StorageEngine.h"
 #include "Runtime/PluginRegistry.h"
 #include "Runtime/PythonRuntime.h"
@@ -99,6 +101,8 @@ namespace
 		SPF::Papyrus::PapyrusBridge::ClearAllMailboxChunks();
 		SPF::UI::ControlCenter::GetSingleton()->ResetControlsOnLoad();
 		SPF::Persistence::StorageEngine::GetSingleton()->RevertSaveData();
+		SPF::Engine::FormJournal::GetSingleton()->Revert();
+		SPF::Papyrus::PythonCall::ClearOnRevert();
 	}
 
 	void OnSave(SKSE::SerializationInterface* a_intfc)
@@ -106,6 +110,7 @@ namespace
 		auto* storage = SPF::Persistence::StorageEngine::GetSingleton();
 		storage->SaveCosave(a_intfc);
 		storage->SaveGlobalToDisk();
+		SPF::Engine::FormJournal::GetSingleton()->Save(a_intfc);
 	}
 
 	void OnLoad(SKSE::SerializationInterface* a_intfc)
@@ -119,6 +124,8 @@ namespace
 		while (a_intfc && a_intfc->GetNextRecordInfo(type, version, length)) {
 			if (type == SPF::Persistence::StorageEngine::kCosaveRecord) {
 				storage->LoadCosave(a_intfc, version, length);
+			} else if (type == SPF::Engine::FormJournal::kRecordType) {
+				SPF::Engine::FormJournal::GetSingleton()->Load(a_intfc, version, length);
 			}
 		}
 	}
@@ -174,6 +181,7 @@ namespace
 				logger::info("[Lifecycle] kPostLoadGame (success={}, rawData=0x{:X}, dataLen={})", success, rawData, a_msg->dataLen);
 				SPF::Core::SessionManager::GetSingleton()->OnPostLoadGame();
 				SPF::Engine::GameThreadDispatcher::GetSingleton()->RecordGameThreadId();
+				SPF::Engine::FormJournal::GetSingleton()->ReplayPending();  // re-create clones + re-apply edits
 				// Defer Python notification to the first live SKSE TaskInterface frame so sync queries (e.g. get_player)
 				// never time out while Skyrim finishes loading the world.
 				SPF::Engine::GameThreadDispatcher::GetSingleton()->PostMutation(

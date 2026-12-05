@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from spf import guard, sandbox
+from spf import exports, guard, sandbox
 from spf._backend import get_backend
 from spf.api import (
     clear_pending_papyrus_futures,
@@ -54,6 +54,10 @@ def _handle_control_event(event: EventContext) -> bool:
             else:
                 mech.deactivate()
             _publish_state_snapshot()
+        return True
+
+    if event.name == "_spf_python_call":
+        exports.handle_call(event.payload)
         return True
 
     if event.name == "_spf_eval":

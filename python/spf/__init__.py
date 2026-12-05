@@ -207,6 +207,7 @@ from spf.behaviors import (
     bind_behavior,
 )
 from spf.events import EventBus, bus, off, on, on_hotkey, on_mod_event, resolve_key_vk
+from spf.exports import papyrus_callable
 from spf.mechanics import (
     Mechanic,
     MechanicRegistry,
@@ -298,6 +299,7 @@ __all__ = [
     "Batch",
     "BatchResult",
     "papyrus",
+    "papyrus_callable",
     "read_many",
     "__version__",
     "ATTACK_STATE_NONE",

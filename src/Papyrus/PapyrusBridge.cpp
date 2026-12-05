@@ -1,4 +1,5 @@
 #include "Papyrus/PapyrusBridge.h"
+#include "Papyrus/PythonCall.h"
 #include "Core/Diagnostics.h"
 #include "Core/StringUtils.h"
 #include "Engine/EventBridge.h"
@@ -756,6 +757,7 @@ namespace SPF::Papyrus
 		a_vm->RegisterFunction("GetChunk", "SPF_Bridge", Papyrus_GetChunk);
 		a_vm->RegisterFunction("ClearChunks", "SPF_Bridge", Papyrus_ClearChunks);
 		logger::info("[Papyrus] Registered 10 SPF_Bridge native functions.");
+		PythonCall::Register(a_vm);
 		return true;
 	}
 

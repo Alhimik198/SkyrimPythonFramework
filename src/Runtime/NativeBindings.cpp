@@ -9,6 +9,8 @@
 #include "Engine/GameApi.h"
 #include "Engine/GameThreadDispatcher.h"
 #include "Papyrus/PapyrusBridge.h"
+#include "Papyrus/PythonCall.h"
+#include "Engine/FormJournal.h"
 #include "Persistence/StorageEngine.h"
 #include "Runtime/PluginRegistry.h"
 #include "Runtime/PythonRuntime.h"
@@ -1057,6 +1059,11 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 		}
 		return out;
 	});
+
+	m.def("return_python_call", [](const std::string& a_callId, bool a_ok, const std::string& a_resultJson) {
+		return SPF::Papyrus::PythonCall::Complete(a_callId, a_ok, a_resultJson);
+	}, py::arg("call_id"), py::arg("ok"), py::arg("result_json"));
+	m.def("get_form_journal", []() { return SPF::Engine::FormJournal::GetSingleton()->JournalJson(); });
 
 	// Script watchdog (see Runtime/ScriptWatchdog.h)
 	m.def("watchdog_configure", [](py::object a_excType, std::uint32_t a_timeoutMs) {

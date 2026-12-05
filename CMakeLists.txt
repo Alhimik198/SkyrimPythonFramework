@@ -68,12 +68,14 @@ set(CORE_SOURCES
     src/Engine/CombatHook.cpp
     src/Engine/CombatRuleEngine.cpp
     src/Engine/EventBridge.cpp
+    src/Engine/FormJournal.cpp
     src/Engine/GameApi.cpp
     src/Engine/GameApiAi.cpp
     src/Engine/GameThreadDispatcher.cpp
     src/Engine/ObjectHandle.cpp
     src/Papyrus/PapyrusBridge.cpp
     src/Papyrus/PapyrusEventHook.cpp
+    src/Papyrus/PythonCall.cpp
     src/Persistence/StorageEngine.cpp
     src/Runtime/FileWatcher.cpp
     src/Runtime/NativeBindings.cpp

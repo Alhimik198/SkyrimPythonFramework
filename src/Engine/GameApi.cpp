@@ -1,5 +1,6 @@
 #include "Core/StringUtils.h"
 #include "Engine/GameApi.h"
+#include "Engine/FormJournal.h"
 #include "Engine/GameThreadDispatcher.h"
 #include "Engine/ObjectHandle.h"
 
@@ -1606,14 +1607,10 @@ namespace SPF::Engine
 					src->Is(RE::FormType::Cell, RE::FormType::WorldSpace, RE::FormType::Land, RE::FormType::Quest)) {
 					return FormSnapshot{};
 				}
-				auto* dup = src->CreateDuplicateForm(false, nullptr);
-				if (!dup) {
-					return FormSnapshot{};
-				}
-				if (!editorIdCopy.empty() && RE::TESForm::LookupByEditorID(editorIdCopy) == nullptr) {
-					dup->SetFormEditorID(editorIdCopy.c_str());
-				}
-				return BuildFormSnapshot(dup);
+				auto* journal = FormJournal::GetSingleton();
+				auto* dup = journal->ApplyAndRecord(nlohmann::json{
+					{ "op", "clone" }, { "template", journal->KeyForForm(src) }, { "editor_id", editorIdCopy } });
+				return dup ? BuildFormSnapshot(dup) : FormSnapshot{};
 			});
 	}
 
@@ -1779,6 +1776,26 @@ namespace SPF::Engine
 			});
 	}
 
+	RE::BGSKeyword* GameApi::ResolveKeywordOnGameThread(std::string_view a_spec)
+	{
+		return ResolveKeywordSpec(a_spec);
+	}
+
+	namespace
+	{
+		// Journal an edit of a BASE form (persisted per save via the cosave; see FormJournal).
+		void JournalEdit(RE::TESForm* a_form, nlohmann::json a_op)
+		{
+			if (auto* refr = a_form ? a_form->AsReference() : nullptr; refr && refr->GetBaseObject()) {
+				a_form = refr->GetBaseObject();
+			}
+			if (!a_form || a_form->IsDeleted()) return;
+			auto* journal = FormJournal::GetSingleton();
+			a_op["form"] = journal->KeyForForm(a_form);
+			journal->ApplyAndRecord(std::move(a_op));
+		}
+	}
+
 	bool GameApi::SetFormName(RE::FormID a_formId, std::string a_name)
 	{
 		if (a_formId == 0) return false;
@@ -1788,9 +1805,9 @@ namespace SPF::Engine
 				auto* form = ObjectHandle::ResolveFormByIdOnGameThread(a_formId);
 				if (!form || form->IsDeleted()) return;
 				if (auto* refr = form->AsReference(); refr) {
-					refr->SetDisplayName(RE::BSFixedString(name), true);
-				} else if (auto* fn = form->As<RE::TESFullName>(); fn) {
-					fn->SetFullName(name.c_str());
+					refr->SetDisplayName(RE::BSFixedString(name), true);  // saved by the game itself
+				} else {
+					JournalEdit(form, nlohmann::json{ { "op", "name" }, { "value", name } });
 				}
 			});
 	}
@@ -1803,12 +1820,7 @@ namespace SPF::Engine
 			[a_formId, a_value]() {
 				auto* form = ObjectHandle::ResolveFormByIdOnGameThread(a_formId);
 				if (!form || form->IsDeleted()) return;
-				if (auto* refr = form->AsReference(); refr && refr->GetBaseObject()) {
-					form = refr->GetBaseObject();
-				}
-				if (auto* valForm = form->As<RE::TESValueForm>(); valForm) {
-					valForm->value = a_value;
-				}
+				JournalEdit(form, nlohmann::json{ { "op", "value" }, { "value", a_value } });
 			});
 	}
 
@@ -1820,12 +1832,7 @@ namespace SPF::Engine
 			[a_formId, a_weight]() {
 				auto* form = ObjectHandle::ResolveFormByIdOnGameThread(a_formId);
 				if (!form || form->IsDeleted()) return;
-				if (auto* refr = form->AsReference(); refr && refr->GetBaseObject()) {
-					form = refr->GetBaseObject();
-				}
-				if (auto* wForm = form->As<RE::TESWeightForm>(); wForm) {
-					wForm->weight = a_weight;
-				}
+				JournalEdit(form, nlohmann::json{ { "op", "weight" }, { "value", a_weight } });
 			});
 	}
 
@@ -1836,15 +1843,8 @@ namespace SPF::Engine
 			"AddKeywordToForm",
 			[a_formId, spec = std::move(a_keywordSpec)]() {
 				auto* form = ObjectHandle::ResolveFormByIdOnGameThread(a_formId);
-				auto* kw = ResolveKeywordSpec(spec);
-				if (!form || !kw || form->IsDeleted()) return;
-				auto* kwForm = form->As<RE::BGSKeywordForm>();
-				if (!kwForm && form->AsReference() && form->AsReference()->GetBaseObject()) {
-					kwForm = form->AsReference()->GetBaseObject()->As<RE::BGSKeywordForm>();
-				}
-				if (kwForm) {
-					kwForm->AddKeyword(kw);
-				}
+				if (!form || !ResolveKeywordSpec(spec) || form->IsDeleted()) return;
+				JournalEdit(form, nlohmann::json{ { "op", "kw_add" }, { "keyword", spec } });
 			});
 	}
 
@@ -1855,15 +1855,8 @@ namespace SPF::Engine
 			"RemoveKeywordFromForm",
 			[a_formId, spec = std::move(a_keywordSpec)]() {
 				auto* form = ObjectHandle::ResolveFormByIdOnGameThread(a_formId);
-				auto* kw = ResolveKeywordSpec(spec);
-				if (!form || !kw || form->IsDeleted()) return;
-				auto* kwForm = form->As<RE::BGSKeywordForm>();
-				if (!kwForm && form->AsReference() && form->AsReference()->GetBaseObject()) {
-					kwForm = form->AsReference()->GetBaseObject()->As<RE::BGSKeywordForm>();
-				}
-				if (kwForm) {
-					kwForm->RemoveKeyword(kw);
-				}
+				if (!form || !ResolveKeywordSpec(spec) || form->IsDeleted()) return;
+				JournalEdit(form, nlohmann::json{ { "op", "kw_remove" }, { "keyword", spec } });
 			});
 	}
 
@@ -1883,17 +1876,13 @@ namespace SPF::Engine
 		return GameThreadDispatcher::GetSingleton()->PostMutation(
 			"EditWeapon",
 			[a_weaponId, a_damage, a_speed, a_reach, a_stagger, a_critDamage]() {
-				auto* form = ObjectHandle::ResolveFormByIdOnGameThread(a_weaponId);
-				if (auto* refr = form ? form->AsReference() : nullptr; refr && refr->GetBaseObject()) {
-					form = refr->GetBaseObject();
-				}
-				auto* weap = form ? form->As<RE::TESObjectWEAP>() : nullptr;
-				if (!weap) return;
-				if (a_damage) weap->attackDamage = *a_damage;
-				if (a_speed) weap->weaponData.speed = *a_speed;
-				if (a_reach) weap->weaponData.reach = *a_reach;
-				if (a_stagger) weap->weaponData.staggerValue = *a_stagger;
-				if (a_critDamage) weap->criticalData.damage = *a_critDamage;
+				nlohmann::json op{ { "op", "weapon" } };
+				if (a_damage) op["damage"] = *a_damage;
+				if (a_speed) op["speed"] = *a_speed;
+				if (a_reach) op["reach"] = *a_reach;
+				if (a_stagger) op["stagger"] = *a_stagger;
+				if (a_critDamage) op["crit"] = *a_critDamage;
+				JournalEdit(ObjectHandle::ResolveFormByIdOnGameThread(a_weaponId), std::move(op));
 			});
 	}
 
@@ -1904,13 +1893,8 @@ namespace SPF::Engine
 		return GameThreadDispatcher::GetSingleton()->PostMutation(
 			"EditArmor",
 			[a_armorId, scaled]() {
-				auto* form = ObjectHandle::ResolveFormByIdOnGameThread(a_armorId);
-				if (auto* refr = form ? form->AsReference() : nullptr; refr && refr->GetBaseObject()) {
-					form = refr->GetBaseObject();
-				}
-				if (auto* armor = form ? form->As<RE::TESObjectARMO>() : nullptr; armor) {
-					armor->armorRating = scaled;
-				}
+				JournalEdit(ObjectHandle::ResolveFormByIdOnGameThread(a_armorId),
+					nlohmann::json{ { "op", "armor" }, { "rating", scaled } });
 			});
 	}
 
@@ -1930,15 +1914,12 @@ namespace SPF::Engine
 		return GameThreadDispatcher::GetSingleton()->PostMutation(
 			"EditSpell",
 			[a_spellId, a_costOverride, a_chargeTime, a_castDuration, a_range]() {
-				auto* spell = RE::TESForm::LookupByID<RE::SpellItem>(a_spellId);
-				if (!spell) return;
-				if (a_costOverride) {
-					spell->data.costOverride = *a_costOverride;
-					spell->data.flags.set(RE::SpellItem::SpellFlag::kCostOverride);
-				}
-				if (a_chargeTime) spell->data.chargeTime = *a_chargeTime;
-				if (a_castDuration) spell->data.castDuration = *a_castDuration;
-				if (a_range) spell->data.range = *a_range;
+				nlohmann::json op{ { "op", "spell" } };
+				if (a_costOverride) op["cost"] = *a_costOverride;
+				if (a_chargeTime) op["charge"] = *a_chargeTime;
+				if (a_castDuration) op["duration"] = *a_castDuration;
+				if (a_range) op["range"] = *a_range;
+				JournalEdit(RE::TESForm::LookupByID(a_spellId), std::move(op));
 			});
 	}
 }

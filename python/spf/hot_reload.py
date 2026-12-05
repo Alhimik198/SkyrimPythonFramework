@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from types import CodeType, ModuleType
 
-from spf import guard, sandbox
+from spf import exports, guard, sandbox
 from spf._backend import get_backend, module_owner_context
 from spf.behaviors import behavior_manager
 from spf.events import bus
@@ -254,6 +254,7 @@ class ModuleManager:
 
     def _cleanup_module_runtime(self, mod_id: str, py_name: str) -> None:
         registry.deactivate_owner(mod_id)
+        exports.clear_owner(mod_id)
         behavior_manager.clear_owner(mod_id)
         task_runner.clear_owner(mod_id)
         ui_manager.clear_owner(mod_id)

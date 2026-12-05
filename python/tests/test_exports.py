@@ -1,0 +1,45 @@
+"""Tests for spf.exports (Papyrus -> Python CallPython with return values)."""
+
+from __future__ import annotations
+
+import spf
+from spf import exports, tasks
+from spf._backend import module_owner_context
+
+
+def _call(name, args, cid="pc:1"):
+    exports.handle_call({"call_id": cid, "function": name, "args": args})
+
+
+def test_sync_export_returns_value(isolated_spf_runtime):
+    with module_owner_context("mymod"):
+
+        @spf.papyrus_callable()
+        def bonus(level, boss):
+            return level * (2.5 if boss else 1.0)
+
+    _call("MyMod.Bonus", [4, True])
+    assert isolated_spf_runtime.python_call_results[-1] == ("pc:1", True, 10.0)
+    assert exports.clear_owner("mymod") == 1
+    _call("mymod.bonus", [1, False], "pc:2")
+    assert isolated_spf_runtime.python_call_results[-1] == ("pc:2", False, None)
+
+
+def test_failing_and_async_exports(isolated_spf_runtime):
+    @spf.papyrus_callable("Boom")
+    def boom():
+        raise ValueError("x")
+
+    @spf.papyrus_callable("Later")
+    async def later(x):
+        await tasks.sleep(0.5)
+        return {"form_id": x}
+
+    _call("boom", [], "pc:3")
+    assert isolated_spf_runtime.python_call_results[-1] == ("pc:3", False, None)
+    _call("later", [20], "pc:4")
+    assert all(r[0] != "pc:4" for r in isolated_spf_runtime.python_call_results)
+    from spf.timers import scheduler
+
+    scheduler.tick(1e9)
+    assert ("pc:4", True, {"form_id": 20}) in isolated_spf_runtime.python_call_results

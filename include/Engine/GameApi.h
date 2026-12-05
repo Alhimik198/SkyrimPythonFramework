@@ -433,6 +433,7 @@ namespace SPF::Engine
 		static bool SetActivationBlocked(RE::FormID a_refId, bool a_blocked = true);
 		static bool SetEssential(RE::FormID a_actorOrNpcId, bool a_essential = true);
 		static bool SetProtected(RE::FormID a_actorOrNpcId, bool a_protected = true);
+		static RE::BGSKeyword* ResolveKeywordOnGameThread(std::string_view a_spec);
 		static bool SetFormName(RE::FormID a_formId, std::string a_name);
 		static bool SetFormValue(RE::FormID a_formId, std::int32_t a_value);
 		static bool SetFormWeight(RE::FormID a_formId, float a_weight);

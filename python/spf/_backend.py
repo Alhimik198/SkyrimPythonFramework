@@ -764,6 +764,14 @@ class InMemoryBackend(InMemoryAiMixin):
     def combat_list_rules(self) -> list[dict[str, Any]]:
         return list(self.combat_rules)
 
+    def return_python_call(self, call_id: str, ok: bool, result_json: str) -> bool:
+        self.python_call_results = getattr(self, "python_call_results", [])
+        self.python_call_results.append((call_id, ok, json.loads(result_json)))
+        return True
+
+    def get_form_journal(self) -> str:
+        return json.dumps({"ops": [], "clones": {}, "originals": 0})
+
     def run_read_batch(self, ops: list[tuple[Any, ...]]) -> list[Any]:
         self.batch_calls = getattr(self, "batch_calls", 0) + 1
         out: list[Any] = []

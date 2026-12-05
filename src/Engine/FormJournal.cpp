@@ -1,0 +1,292 @@
+#include "Engine/FormJournal.h"
+
+#include "Core/Diagnostics.h"
+#include "Core/StringUtils.h"
+#include "Engine/EventBridge.h"
+#include "Engine/GameApi.h"
+#include "Engine/ObjectHandle.h"
+
+namespace SPF::Engine
+{
+	namespace
+	{
+		RE::TESForm* BaseOf(RE::TESForm* a_form)
+		{
+			if (auto* refr = a_form ? a_form->AsReference() : nullptr; refr && refr->GetBaseObject()) {
+				return refr->GetBaseObject();
+			}
+			return a_form;
+		}
+
+		template <class T>
+		std::optional<T> Opt(const nlohmann::json& a_op, const char* a_key)
+		{
+			if (a_op.contains(a_key) && !a_op[a_key].is_null()) return a_op[a_key].get<T>();
+			return std::nullopt;
+		}
+	}
+
+	FormJournal* FormJournal::GetSingleton()
+	{
+		static FormJournal singleton;
+		return &singleton;
+	}
+
+	std::string FormJournal::KeyForForm(const RE::TESForm* a_form) const
+	{
+		if (!a_form) return {};
+		std::scoped_lock lk(mutex_);
+		if (const auto it = cloneKeys_.find(a_form->GetFormID()); it != cloneKeys_.end()) {
+			return it->second;
+		}
+		return ObjectHandle::MakeStableFormKey(a_form);
+	}
+
+	RE::TESForm* FormJournal::ResolveKey(std::string_view a_key) const
+	{
+		if (a_key.starts_with("clone:")) {
+			std::scoped_lock lk(mutex_);
+			const auto it = clones_.find(std::string(a_key));
+			return it != clones_.end() ? RE::TESForm::LookupByID(it->second) : nullptr;
+		}
+		return ObjectHandle::ResolveStableFormKeyOnGameThread(a_key);
+	}
+
+	void FormJournal::CaptureOriginal(RE::TESForm* a_form, const std::string& a_field, nlohmann::json a_value)
+	{
+		const auto id = a_form->GetFormID();
+		for (const auto& [fid, fv] : originals_) {
+			if (fid == id && fv.first == a_field) return;  // keep the FIRST (true) original
+		}
+		originals_.push_back({ id, { a_field, std::move(a_value) } });
+	}
+
+	RE::TESForm* FormJournal::Apply(const nlohmann::json& a_op, bool a_capture)
+	{
+		const auto op = a_op.value("op", "");
+		if (op == "clone") {
+			const auto key = a_op.value("key", "");
+			auto*      tmpl = ResolveKey(a_op.value("template", ""));
+			if (!tmpl || key.empty()) return nullptr;
+			const auto   poolKey = std::format("{}|{}", tmpl->GetFormID(), key);
+			RE::TESForm* dup = nullptr;
+			if (const auto it = clonePool_.find(poolKey); it != clonePool_.end()) {
+				dup = RE::TESForm::LookupByID(it->second);
+			}
+			if (!dup) {
+				dup = tmpl->CreateDuplicateForm(false, nullptr);
+				if (!dup) return nullptr;
+				clonePool_[poolKey] = dup->GetFormID();
+			}
+			const auto editorId = a_op.value("editor_id", "");
+			if (!editorId.empty() && RE::TESForm::LookupByEditorID(editorId) == nullptr) {
+				dup->SetFormEditorID(editorId.c_str());
+			}
+			clones_[key] = dup->GetFormID();
+			cloneKeys_[dup->GetFormID()] = key;
+			return dup;
+		}
+
+		auto* form = BaseOf(ResolveKey(a_op.value("form", "")));
+		if (!form || form->IsDeleted()) return nullptr;
+
+		if (op == "name") {
+			auto* fn = form->As<RE::TESFullName>();
+			if (!fn) return nullptr;
+			if (a_capture) CaptureOriginal(form, "name", fn->GetFullName() ? fn->GetFullName() : "");
+			fn->SetFullName(a_op.value("value", "").c_str());
+		} else if (op == "value") {
+			auto* v = form->As<RE::TESValueForm>();
+			if (!v) return nullptr;
+			if (a_capture) CaptureOriginal(form, "value", v->value);
+			v->value = a_op.value("value", 0);
+		} else if (op == "weight") {
+			auto* w = form->As<RE::TESWeightForm>();
+			if (!w) return nullptr;
+			if (a_capture) CaptureOriginal(form, "weight", w->weight);
+			w->weight = a_op.value("value", 0.0f);
+		} else if (op == "kw_add" || op == "kw_remove") {
+			auto* kwForm = form->As<RE::BGSKeywordForm>();
+			auto* kw = GameApi::ResolveKeywordOnGameThread(a_op.value("keyword", ""));
+			if (!kwForm || !kw) return nullptr;
+			if (a_capture) CaptureOriginal(form, std::format("kw:{:08X}", kw->GetFormID()), kwForm->HasKeyword(kw));
+			if (op == "kw_add") kwForm->AddKeyword(kw);
+			else kwForm->RemoveKeyword(kw);
+		} else if (op == "weapon") {
+			auto* weap = form->As<RE::TESObjectWEAP>();
+			if (!weap) return nullptr;
+			if (a_capture) {
+				CaptureOriginal(form, "weap", nlohmann::json{ { "damage", weap->attackDamage }, { "speed", weap->weaponData.speed },
+					{ "reach", weap->weaponData.reach }, { "stagger", weap->weaponData.staggerValue }, { "crit", weap->criticalData.damage } });
+			}
+			if (auto v = Opt<std::uint16_t>(a_op, "damage")) weap->attackDamage = *v;
+			if (auto v = Opt<float>(a_op, "speed")) weap->weaponData.speed = *v;
+			if (auto v = Opt<float>(a_op, "reach")) weap->weaponData.reach = *v;
+			if (auto v = Opt<float>(a_op, "stagger")) weap->weaponData.staggerValue = *v;
+			if (auto v = Opt<std::uint16_t>(a_op, "crit")) weap->criticalData.damage = *v;
+		} else if (op == "armor") {
+			auto* armor = form->As<RE::TESObjectARMO>();
+			if (!armor) return nullptr;
+			if (a_capture) CaptureOriginal(form, "armor", armor->armorRating);
+			armor->armorRating = a_op.value("rating", 0u);
+		} else if (op == "spell") {
+			auto* spell = form->As<RE::SpellItem>();
+			if (!spell) return nullptr;
+			if (a_capture) {
+				CaptureOriginal(form, "spell", nlohmann::json{ { "cost", spell->data.costOverride },
+					{ "cost_flag", spell->data.flags.all(RE::SpellItem::SpellFlag::kCostOverride) },
+					{ "charge", spell->data.chargeTime }, { "duration", spell->data.castDuration }, { "range", spell->data.range } });
+			}
+			if (auto v = Opt<std::int32_t>(a_op, "cost")) {
+				spell->data.costOverride = *v;
+				spell->data.flags.set(RE::SpellItem::SpellFlag::kCostOverride);
+			}
+			if (auto v = Opt<float>(a_op, "charge")) spell->data.chargeTime = *v;
+			if (auto v = Opt<float>(a_op, "duration")) spell->data.castDuration = *v;
+			if (auto v = Opt<float>(a_op, "range")) spell->data.range = *v;
+		} else {
+			return nullptr;
+		}
+		return form;
+	}
+
+	RE::TESForm* FormJournal::ApplyAndRecord(nlohmann::json a_op)
+	{
+		std::scoped_lock lk(mutex_);
+		if (a_op.value("op", "") == "clone" && a_op.value("key", "").empty()) {
+			a_op["key"] = std::format("clone:{}", nextCloneSeq_++);
+		}
+		auto* form = Apply(a_op, true);
+		if (form) {
+			ops_.push_back(std::move(a_op));
+		}
+		return form;
+	}
+
+	void FormJournal::Revert()
+	{
+		std::scoped_lock lk(mutex_);
+		// Restore originals in reverse order of capture.
+		for (auto it = originals_.rbegin(); it != originals_.rend(); ++it) {
+			auto* form = RE::TESForm::LookupByID(it->first);
+			if (!form) continue;
+			const auto& field = it->second.first;
+			const auto& v = it->second.second;
+			if (field == "name") {
+				if (auto* fn = form->As<RE::TESFullName>()) fn->SetFullName(v.get<std::string>().c_str());
+			} else if (field == "value") {
+				if (auto* f = form->As<RE::TESValueForm>()) f->value = v.get<std::int32_t>();
+			} else if (field == "weight") {
+				if (auto* f = form->As<RE::TESWeightForm>()) f->weight = v.get<float>();
+			} else if (field.starts_with("kw:")) {
+				auto* kwForm = form->As<RE::BGSKeywordForm>();
+				auto* kw = RE::TESForm::LookupByID<RE::BGSKeyword>(static_cast<RE::FormID>(std::stoul(field.substr(3), nullptr, 16)));
+				if (kwForm && kw) {
+					if (v.get<bool>()) kwForm->AddKeyword(kw);
+					else kwForm->RemoveKeyword(kw);
+				}
+			} else if (field == "weap") {
+				if (auto* w = form->As<RE::TESObjectWEAP>()) {
+					w->attackDamage = v["damage"].get<std::uint16_t>();
+					w->weaponData.speed = v["speed"].get<float>();
+					w->weaponData.reach = v["reach"].get<float>();
+					w->weaponData.staggerValue = v["stagger"].get<float>();
+					w->criticalData.damage = v["crit"].get<std::uint16_t>();
+				}
+			} else if (field == "armor") {
+				if (auto* a = form->As<RE::TESObjectARMO>()) a->armorRating = v.get<std::uint32_t>();
+			} else if (field == "spell") {
+				if (auto* s = form->As<RE::SpellItem>()) {
+					s->data.costOverride = v["cost"].get<std::int32_t>();
+					if (v["cost_flag"].get<bool>()) s->data.flags.set(RE::SpellItem::SpellFlag::kCostOverride);
+					else s->data.flags.reset(RE::SpellItem::SpellFlag::kCostOverride);
+					s->data.chargeTime = v["charge"].get<float>();
+					s->data.castDuration = v["duration"].get<float>();
+					s->data.range = v["range"].get<float>();
+				}
+			}
+		}
+		originals_.clear();
+		ops_.clear();
+		pendingReplay_.clear();
+		clones_.clear();
+		cloneKeys_.clear();
+		nextCloneSeq_ = 1;
+	}
+
+	void FormJournal::Save(SKSE::SerializationInterface* a_intfc)
+	{
+		std::string blob;
+		{
+			std::scoped_lock lk(mutex_);
+			blob = nlohmann::json{ { "next_clone_seq", nextCloneSeq_ }, { "ops", ops_ } }.dump();
+		}
+		if (!a_intfc->OpenRecord(kRecordType, kVersion)) {
+			logger::error("[FormJournal] OpenRecord failed.");
+			return;
+		}
+		const auto len = static_cast<std::uint32_t>(blob.size());
+		a_intfc->WriteRecordData(&len, sizeof(len));
+		if (len) a_intfc->WriteRecordData(blob.data(), len);
+	}
+
+	void FormJournal::Load(SKSE::SerializationInterface* a_intfc, std::uint32_t a_version, std::uint32_t)
+	{
+		if (a_version != kVersion) return;
+		std::uint32_t len = 0;
+		if (a_intfc->ReadRecordData(&len, sizeof(len)) != sizeof(len) || len > (64u << 20)) return;
+		std::string blob(len, '\0');
+		if (len && a_intfc->ReadRecordData(blob.data(), len) != len) return;
+		try {
+			const auto j = nlohmann::json::parse(blob);
+			std::scoped_lock lk(mutex_);
+			pendingReplay_ = j.value("ops", std::vector<nlohmann::json>{});
+			nextCloneSeq_ = j.value("next_clone_seq", 1u);
+		} catch (const std::exception& e) {
+			logger::error("[FormJournal] Failed to parse journal: {}", e.what());
+		}
+	}
+
+	void FormJournal::ReplayPending()
+	{
+		nlohmann::json mapping = nlohmann::json::object();
+		std::size_t    applied = 0, failed = 0;
+		{
+			std::scoped_lock lk(mutex_);
+			auto pending = std::move(pendingReplay_);
+			pendingReplay_.clear();
+			for (auto& op : pending) {
+				if (auto* form = Apply(op, true); form) {
+					if (op.value("op", "") == "clone") mapping[op.value("key", "")] = form->GetFormID();
+					ops_.push_back(std::move(op));
+					++applied;
+				} else {
+					++failed;
+				}
+			}
+		}
+		if (applied || failed) {
+			logger::info("[FormJournal] Replayed {} form op(s), {} failed (missing plugin / form).", applied, failed);
+			if (failed) {
+				Core::Diagnostics::GetSingleton()->Record("warn", "FormJournal",
+					std::format("{} journaled form op(s) could not be re-applied (form or plugin missing).", failed));
+			}
+			EventBridge::GetSingleton()->EmitSyntheticEvent("forms_restored", "spf",
+				nlohmann::json{ { "applied", applied }, { "failed", failed }, { "clones", std::move(mapping) } });
+		}
+	}
+
+	std::string FormJournal::JournalJson() const
+	{
+		std::scoped_lock lk(mutex_);
+		nlohmann::json clones = nlohmann::json::object();
+		for (const auto& [k, id] : clones_) clones[k] = id;
+		return nlohmann::json{ { "ops", ops_ }, { "clones", clones }, { "originals", originals_.size() } }.dump();
+	}
+
+	std::size_t FormJournal::Size() const
+	{
+		std::scoped_lock lk(mutex_);
+		return ops_.size();
+	}
+}
