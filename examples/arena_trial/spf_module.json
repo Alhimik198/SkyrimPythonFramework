@@ -1,0 +1,10 @@
+{
+  "id": "arena_trial",
+  "name": "Arena Trial",
+  "version": "0.1.0",
+  "entry": "main.py",
+  "trust_level": "standard",
+  "enabled": true,
+  "reloadable": true,
+  "description": "Shift+F10: kill 3 enemies in 60 s (async/await, HUD countdown, save storage)."
+}

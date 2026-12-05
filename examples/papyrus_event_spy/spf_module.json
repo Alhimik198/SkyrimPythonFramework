@@ -1,0 +1,10 @@
+{
+  "id": "papyrus_event_spy",
+  "name": "Papyrus Event Spy",
+  "version": "0.1.0",
+  "entry": "main.py",
+  "trust_level": "standard",
+  "enabled": true,
+  "reloadable": true,
+  "description": "Shift+F12: HUD with live Papyrus VM events (wildcard listener)."
+}

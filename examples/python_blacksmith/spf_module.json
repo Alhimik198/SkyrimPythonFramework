@@ -1,0 +1,10 @@
+{
+  "id": "python_blacksmith",
+  "name": "Python Blacksmith",
+  "version": "0.1.0",
+  "entry": "main.py",
+  "trust_level": "standard",
+  "enabled": true,
+  "reloadable": true,
+  "description": "Shift+F11: forge an upgraded Iron Sword clone; Ctrl+F11: form journal stats."
+}
