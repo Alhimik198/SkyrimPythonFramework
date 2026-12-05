@@ -5,7 +5,6 @@ from __future__ import annotations
 import contextlib
 import functools
 import inspect
-import traceback
 from collections.abc import Awaitable, Callable, Coroutine, Generator
 from dataclasses import dataclass, field
 from typing import Any, ParamSpec, TypeVar
@@ -192,22 +191,36 @@ class TaskRunner:
         exc: BaseException | None = None,
     ) -> None:
         while not task.done and not task.cancelled:
+            from spf import guard
+
+            backend = get_backend()
+            enter = getattr(backend, "watchdog_enter", None)
+            leave = getattr(backend, "watchdog_exit", None)
+            entered = False
             try:
+                if callable(enter) and guard._native_enter is not None:
+                    enter()
+                    entered = True
                 yielded = task._coro.throw(exc) if exc is not None else task._coro.send(value)
                 exc = None
             except StopIteration as stop:
+                if entered and callable(leave):
+                    leave()
+                    entered = False
                 self._finish(task, result=stop.value)
                 return
-            except Exception as run_exc:  # noqa: BLE001
-                tb = traceback.format_exc()
-                msg = f"AsyncTask '{task.name}' failed: {run_exc}\n{tb}"
-                backend = get_backend()
-                backend.log_error(msg)
-                backend.report_diagnostic(
-                    "error", "PythonError", f"AsyncTask [{task.name}]: {run_exc}"
-                )
-                self._finish(task, error=str(run_exc))
+            except (Exception, guard.ScriptTimeout) as run_exc:  # noqa: BLE001
+                if entered and callable(leave):
+                    leave()
+                    entered = False
+                guard.record_failure(task.owner, f"AsyncTask '{task.name}'", run_exc)
+                with contextlib.suppress(BaseException):
+                    task._coro.close()
+                self._finish(task, error=str(run_exc) or type(run_exc).__name__)
                 return
+            finally:
+                if entered and callable(leave):
+                    leave()
 
             if isinstance(yielded, PapyrusFuture):
                 if yielded.done:

@@ -7,7 +7,7 @@ Status definitions per `consept.txt` Section 20:
 - `PLANNED` — Designed in roadmap, not yet implemented.
 - `BLOCKED` — Blocked by external dependency or engine limitation.
 
-> Note: All C++ Release targets compiled with zero errors/warnings, PE imports/exports were verified with `dumpbin`, native C++ `CTest` passed (`1/1`), `ruff check` passed (`0` errors), `pytest` passed (`48/48`), and MO2 release packaging passed. **Live deployment and Skyrim SE 1.5.97 / AE 1.6.x gameplay verification remain pending.**
+> Note: All C++ Release targets compiled with zero errors/warnings, PE imports/exports were verified with `dumpbin`, native C++ `CTest` passed (`1/1`), `ruff check` passed (`0` errors), `pytest` passed (`53/53`), and MO2 release packaging passed. **Live deployment and Skyrim SE 1.5.97 / AE 1.6.x gameplay verification remain pending.**
 
 ## Latest Build & Automated Verification Snapshot (2026-12-03)
 
@@ -38,5 +38,6 @@ Status definitions per `consept.txt` Section 20:
 | External IDE Type Stubs (`13 *.pyi`), 7 Examples & `tools/package_release.py` | P0-P3 | `IMPLEMENTED` | AST-parsed in `pytest`, `ruff 0`, `package_release` verified (real DLL zip + fake-tree `pytest`) |
 | Universal Papyrus Interop (`spf.papyrus`: VM introspection, signature coercion, `.psc` bindings generator, Papyrus Explorer tab) | P2 | `PARTIALLY IMPLEMENTED` | Python layer verified in `pytest` (`test_papyrus_interop.py`); C++ compiled; live VM run pending |
 | Batched reads (`spf.Batch`) & Papyrus event forwarding (`SendEvent` hook, `papyrus.on_event`) | P2 | `PARTIALLY IMPLEMENTED` | Python layer verified in `pytest`; C++ compiled; live VM/game-thread run pending |
+| Script watchdog, quarantine, per-module stats, `trust_level` import guard | P1 | `PARTIALLY IMPLEMENTED` | Guard/quarantine/sandbox verified in `pytest` (`test_guard_sandbox.py`); native watchdog compiled; live interrupt pending |
 | Per-Actor `BSAnimationGraphEvent` Sinks & `bhkWorld` Raycast / Physics | P2 | `PLANNED` | Deferred past current milestone per `API_CAPABILITY_MATRIX.md` |
 | Visual Mechanic Node Graph Editor Panel | P3 | `PLANNED` | Future tooling |

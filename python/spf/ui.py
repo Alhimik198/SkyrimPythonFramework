@@ -409,6 +409,7 @@ class UiSurface:
             res = safe_call(
                 lambda: cb(value),
                 f"UI action '{self.id}.{widget_id}'",
+                self.owner or None,
             )
             if inspect.iscoroutine(res):
                 task_runner.spawn(

@@ -7,6 +7,7 @@
 #include "Runtime/FileWatcher.h"
 #include "Runtime/NativeBindings.h"
 #include "Runtime/PythonLoader.h"
+#include "Runtime/ScriptWatchdog.h"
 
 #pragma warning(push)
 #pragma warning(disable : 4127 4456 4457 4458 4459 4996)
@@ -282,6 +283,12 @@ sys.stderr = _SpfLogStream(_spf_native.log_error)
 		}
 
 		ready_.store(false, std::memory_order_release);
+		if (Py_IsInitialized() != 0) {
+			// Release the GIL while joining: the watchdog thread may be waiting in PyGILState_Ensure.
+			PyThreadState* ts = PyEval_SaveThread();
+			ScriptWatchdog::GetSingleton()->Stop();
+			PyEval_RestoreThread(ts);
+		}
 		FileWatcher::GetSingleton()->Stop();
 
 		if (Py_IsInitialized() != 0) {

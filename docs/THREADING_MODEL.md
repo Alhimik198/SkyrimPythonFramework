@@ -58,3 +58,7 @@ Every `QueuedTask` and `EventSnapshot` stores `sessionGen = SessionManager::Gene
 ## 5. Batched Reads
 
 `spf.Batch` / `run_read_batch` parse all ops under the GIL, release it, and run every read inside **one** `RunSyncQuery` task. Because `DrainOnGameThread()` records the game thread id, nested `GameApi` sync queries run inline there. Results are converted back under the GIL. One batch = one frame wait regardless of the number of reads.
+
+## 6. Script Watchdog
+
+`ScriptWatchdog` runs its own thread (25 ms tick). `spf.guard` brackets user callbacks with `watchdog_enter/exit`; when one entry exceeds `handler_timeout_ms` the watchdog takes the GIL (`PyGILState_Ensure`), re-checks the entry sequence number (race-free because the worker cannot run while the GIL is held) and calls `PyThreadState_SetAsyncExc(worker, ScriptTimeout)`. Framework code outside the bracket is never interrupted. Code blocked inside a C call that holds the GIL is interrupted only after it returns. On shutdown the worker releases the GIL while joining the watchdog.

@@ -77,6 +77,7 @@ set(CORE_SOURCES
     src/Persistence/StorageEngine.cpp
     src/Runtime/FileWatcher.cpp
     src/Runtime/NativeBindings.cpp
+    src/Runtime/ScriptWatchdog.cpp
     src/Runtime/NativeBindingsAi.cpp
     src/Runtime/PluginRegistry.cpp
     src/Runtime/PythonLoader.cpp

@@ -65,6 +65,13 @@ namespace SPF::Runtime
 					m.enabled = item.value("enabled", true);
 					m.quarantined = item.value("quarantined", false);
 					m.lastError = item.value("last_error", "");
+					m.trustLevel = item.value("trust_level", "standard");
+					m.calls = item.value("calls", std::uint64_t{ 0 });
+					m.errors = item.value("errors", std::uint64_t{ 0 });
+					m.timeouts = item.value("timeouts", std::uint64_t{ 0 });
+					m.avgUs = item.value("avg_us", 0.0);
+					m.maxUs = item.value("max_us", 0.0);
+					m.totalMs = item.value("total_ms", 0.0);
 					mods.push_back(std::move(m));
 				}
 			}

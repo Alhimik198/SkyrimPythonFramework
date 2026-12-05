@@ -22,6 +22,13 @@ namespace SPF::Runtime
 		bool        enabled{ true };
 		bool        quarantined{ false };
 		std::string lastError;
+		std::string trustLevel{ "standard" };
+		std::uint64_t calls{ 0 };
+		std::uint64_t errors{ 0 };
+		std::uint64_t timeouts{ 0 };
+		double      avgUs{ 0.0 };
+		double      maxUs{ 0.0 };
+		double      totalMs{ 0.0 };
 	};
 
 	struct RuntimeMechanicSummary

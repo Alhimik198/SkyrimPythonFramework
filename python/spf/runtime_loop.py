@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from spf import guard, sandbox
 from spf._backend import get_backend
 from spf.api import (
     clear_pending_papyrus_futures,
@@ -125,6 +126,8 @@ def bootstrap(scripts_dir: str) -> None:
     global _manager, _last_state_pub_sec
     path = Path(scripts_dir)
     path.mkdir(parents=True, exist_ok=True)
+    guard.configure()
+    sandbox.install()
     _manager = ModuleManager(path)
     loaded = _manager.load_all()
     bus._sync_subscriptions()
@@ -180,6 +183,11 @@ def tick(
                 if _handle_control_event(ev):
                     continue
                 bus.dispatch(ev, now=now_sec)
+
+    if _manager is not None:
+        for mod_id, reason in guard.pending_quarantine().items():
+            if _manager.quarantine(mod_id, reason):
+                state_dirty = True
 
     if state_dirty or _last_state_pub_sec < 0.0 or (now_sec - _last_state_pub_sec) >= 1.0:
         _publish_state_snapshot()

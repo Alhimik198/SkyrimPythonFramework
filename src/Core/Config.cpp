@@ -105,6 +105,9 @@ namespace SPF::Core
 			} else if (section == "security") {
 				if (key == "default_trust_level" && !val.empty()) loaded.defaultTrustLevel = ToLowerAscii(val);
 				else if (key == "log_level" && !val.empty()) loaded.logLevel = ToLowerAscii(val);
+				else if (key == "handler_timeout_ms") loaded.handlerTimeoutMs = (val == "0") ? 0 : ParseU32Clamped(val, loaded.handlerTimeoutMs, 100, 60000);
+				else if (key == "quarantine_error_streak") loaded.quarantineErrorStreak = ParseU32Clamped(val, loaded.quarantineErrorStreak, 0, 100000);
+				else if (key == "quarantine_timeouts") loaded.quarantineTimeouts = ParseU32Clamped(val, loaded.quarantineTimeouts, 0, 100000);
 			} else if (section == "ui") {
 				if (key == "enabled") loaded.uiEnabled = ParseBool(val, loaded.uiEnabled);
 				else if (key == "toggle_vk") loaded.uiToggleVk = ParseU32Clamped(val, loaded.uiToggleVk, 0x08, 0xFE);

@@ -137,7 +137,7 @@ class TimerScheduler:
                     next_t = clock_now + entry.interval
                 entry.next_fire = next_t
 
-            safe_call(entry.callback, f"Timer #{entry.timer_id}")
+            safe_call(entry.callback, f"Timer #{entry.timer_id}", entry.owner)
             fired += 1
         return fired
 

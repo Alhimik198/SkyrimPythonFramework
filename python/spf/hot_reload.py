@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from types import CodeType, ModuleType
 
+from spf import guard, sandbox
 from spf._backend import get_backend, module_owner_context
 from spf.behaviors import behavior_manager
 from spf.events import bus
@@ -200,11 +201,18 @@ class ModuleManager:
             module_obj.__file__ = str(entry_path)
             sys.modules[py_name] = module_obj
 
-            with module_owner_context(mod_id):
+            module_obj.__dict__[sandbox.MODULE_ID_ATTR] = mod_id
+            sandbox.register_module(mod_id, manifest.trust_level, mod_dir)
+            guard.reset_stats(mod_id)
+
+            def _execute() -> None:
                 exec(code_obj, module_obj.__dict__)  # noqa: S102
                 on_load = getattr(module_obj, "on_load", None)
                 if callable(on_load):
                     on_load()
+
+            with module_owner_context(mod_id):
+                guard.run_strict(_execute)
 
             state.py_module = module_obj
             state.load_count += 1
@@ -215,7 +223,9 @@ class ModuleManager:
                 f"Loaded SPF module '{manifest.id}' v{manifest.version} ({entry_path.name})"
             )
             return True
-        except Exception as exc:  # noqa: BLE001
+        except (Exception, guard.ScriptTimeout) as exc:  # noqa: BLE001
+            if isinstance(exc, guard.ScriptTimeout):
+                exc = TimeoutError("module load exceeded the handler time limit (watchdog)")
             self._cleanup_module_runtime(mod_id, py_name)
             state.last_error = f"{exc}\n{traceback.format_exc()}"
             state.quarantined = True
@@ -379,9 +389,29 @@ class ModuleManager:
                 reloaded_ids.append(mod_id)
         return reloaded_ids
 
+    def quarantine(self, mod_id: str, reason: str) -> bool:
+        """Unload a misbehaving module and mark it quarantined until it is fixed and reloaded."""
+        state = self.modules.get(mod_id)
+        if state is None or state.quarantined:
+            return False
+        self.unload_module(mod_id)
+        state.py_module = None
+        state.quarantined = True
+        state.last_error = f"Quarantined by SPF guard: {reason}"
+        backend = get_backend()
+        backend.log_error(f"Module '{mod_id}' quarantined: {reason}")
+        backend.report_diagnostic("error", "Guard", f"Module '{mod_id}' quarantined: {reason}")
+        return True
+
     def summarize_states(self) -> list[dict[str, object]]:
+        stats = {s["owner"]: s for s in guard.stats_snapshot()}
         return [
             {
+                **{
+                    k: stats.get(st.manifest.id, {}).get(k, 0)
+                    for k in ("calls", "errors", "timeouts", "avg_us", "max_us", "total_ms")
+                },
+                "trust_level": sandbox.effective_trust(st.manifest.trust_level),
                 "id": st.manifest.id,
                 "name": st.manifest.name,
                 "version": st.manifest.version,

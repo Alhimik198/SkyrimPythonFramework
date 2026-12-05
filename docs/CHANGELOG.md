@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.2] - 2026-12-05
+### Added (script safety)
+- **Watchdog** (`Runtime/ScriptWatchdog`, `spf.guard`): every user callback (event handlers/predicates, timers, UI actions, async task steps, module `on_load`) runs inside a watched region; exceeding `[Security] handler_timeout_ms` (default 2000, 0 = off) raises `spf.guard.ScriptTimeout` (a `BaseException`) inside the script via `PyThreadState_SetAsyncExc`. Infinite loops no longer freeze every SPF script.
+- **Quarantine**: a module is unloaded and marked *Quarantined* after `quarantine_error_streak` consecutive failures (default 10) or `quarantine_timeouts` watchdog timeouts (default 3). Saving the fixed script (hot reload) or pressing Reload re-enables it.
+- **Per-module load stats** (calls / errors / timeouts / avg & max ms / total ms) in the Control Center *Modules* table, plus effective trust level.
+- **`trust_level` is now enforced** (`spf.sandbox` import guard): `standard` blocks `ctypes`, `subprocess`, `multiprocessing`, `threading`/`_thread`, `winreg`, `_winapi`, `mmap`, `signal`, `importlib`, ...; `restricted` additionally blocks network and bulk-filesystem modules; `trusted` is unrestricted. `default_trust_level = trusted` disables the guard. This is a guard rail, not a security boundary.
+
+### Fixed
+- `trust_level` in `spf_module.json` was parsed but never applied.
+
 ## [0.1.1] - 2026-12-04
 ### Fixed (code audit)
 - `GameThreadDispatcher::RunSyncQuery`: a query discarded on session change (`ClearSessionTasks` / stale generation) broke its promise and `future.get()` threw `std::future_error` into Python; now returns `None`.

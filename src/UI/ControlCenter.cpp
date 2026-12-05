@@ -1001,11 +1001,14 @@ namespace SPF::UI
 		};
 
 		ImGui::Text("Loaded Python Modules (%zu)", mods.size());
-		if (ImGui::BeginTable("SPFModulesTable", 6, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+		if (ImGui::BeginTable("SPFModulesTable", 9, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
 			ImGui::TableSetupColumn("ID");
 			ImGui::TableSetupColumn("Version");
 			ImGui::TableSetupColumn("Loads");
 			ImGui::TableSetupColumn("Status");
+			ImGui::TableSetupColumn("Trust");
+			ImGui::TableSetupColumn("Calls / Err / TO");
+			ImGui::TableSetupColumn("Avg / Max ms");
 			ImGui::TableSetupColumn("Hotkeys");
 			ImGui::TableSetupColumn("Action");
 			ImGui::TableHeadersRow();
@@ -1020,13 +1023,32 @@ namespace SPF::UI
 				ImGui::Text("%d", mod.loadCount);
 				ImGui::TableNextColumn();
 				if (mod.quarantined) {
-					ImGui::TextColored(ImVec4(0.95f, 0.35f, 0.35f, 1.0f), "Error");
+					ImGui::TextColored(ImVec4(0.95f, 0.35f, 0.35f, 1.0f), "Quarantined");
 					if (!mod.lastError.empty() && ImGui::IsItemHovered()) {
-						ImGui::SetTooltip("%s", mod.lastError.c_str());
+						ImGui::SetTooltip("%s\n\nFix the script and save it (hot reload) or press Reload.", mod.lastError.c_str());
 					}
 				} else {
 					ImGui::TextColored(ImVec4(0.4f, 0.9f, 0.4f, 1.0f), mod.enabled ? "Active" : "Disabled");
 				}
+				ImGui::TableNextColumn();
+				if (mod.trustLevel == "trusted") {
+					ImGui::TextColored(ImVec4(0.95f, 0.75f, 0.3f, 1.0f), "trusted");
+					if (ImGui::IsItemHovered()) ImGui::SetTooltip("Full access: ctypes, subprocess, native code.");
+				} else {
+					ImGui::TextUnformatted(mod.trustLevel.c_str());
+				}
+				ImGui::TableNextColumn();
+				if (mod.errors || mod.timeouts) {
+					ImGui::TextColored(ImVec4(0.95f, 0.8f, 0.3f, 1.0f), "%llu / %llu / %llu", mod.calls, mod.errors, mod.timeouts);
+				} else {
+					ImGui::Text("%llu / 0 / 0", mod.calls);
+				}
+				ImGui::TableNextColumn();
+				const ImVec4 loadCol = mod.maxUs > 16000.0 ? ImVec4(0.95f, 0.35f, 0.35f, 1.0f)
+				                     : mod.maxUs > 4000.0  ? ImVec4(0.95f, 0.8f, 0.3f, 1.0f)
+				                                           : ImVec4(0.85f, 0.85f, 0.85f, 1.0f);
+				ImGui::TextColored(loadCol, "%.2f / %.1f", mod.avgUs / 1000.0, mod.maxUs / 1000.0);
+				if (ImGui::IsItemHovered()) ImGui::SetTooltip("Total Python time: %.1f ms", mod.totalMs);
 				ImGui::TableNextColumn();
 				std::string modKeys;
 				for (const auto& hk : hotkeys) {

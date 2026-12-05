@@ -13,6 +13,7 @@
 #include "Runtime/PluginRegistry.h"
 #include "Runtime/PythonRuntime.h"
 #include "Runtime/RuntimeTelemetry.h"
+#include "Runtime/ScriptWatchdog.h"
 #include "UI/ControlCenter.h"
 #include "UI/CustomUiManager.h"
 
@@ -376,6 +377,9 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 		d["max_task_queue"] = cfg.maxTaskQueue;
 		d["event_batch_size"] = cfg.eventBatchSize;
 		d["default_trust_level"] = cfg.defaultTrustLevel;
+		d["handler_timeout_ms"] = cfg.handlerTimeoutMs;
+		d["quarantine_error_streak"] = cfg.quarantineErrorStreak;
+		d["quarantine_timeouts"] = cfg.quarantineTimeouts;
 		d["log_level"] = cfg.logLevel;
 		d["ui_enabled"] = cfg.uiEnabled;
 		d["ui_toggle_vk"] = cfg.uiToggleVk;
@@ -1053,6 +1057,15 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 		}
 		return out;
 	});
+
+	// Script watchdog (see Runtime/ScriptWatchdog.h)
+	m.def("watchdog_configure", [](py::object a_excType, std::uint32_t a_timeoutMs) {
+		SPF::Runtime::ScriptWatchdog::GetSingleton()->Configure(a_excType.ptr(), a_timeoutMs);
+		SPF::Runtime::ScriptWatchdog::GetSingleton()->Start();
+	}, py::arg("exc_type"), py::arg("timeout_ms"));
+	m.def("watchdog_enter", []() { SPF::Runtime::ScriptWatchdog::GetSingleton()->Enter(); });
+	m.def("watchdog_exit", []() { SPF::Runtime::ScriptWatchdog::GetSingleton()->Exit(); });
+	m.def("watchdog_fired_count", []() { return SPF::Runtime::ScriptWatchdog::GetSingleton()->FiredCount(); });
 
 	m.def("set_subscribed_events", [](const std::vector<std::string>& a_names) {
 		SPF::Engine::EventBridge::GetSingleton()->SetSubscribedEvents(a_names);

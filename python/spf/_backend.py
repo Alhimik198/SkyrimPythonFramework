@@ -1045,15 +1045,8 @@ def reset_backend() -> None:
     _active_backend = None
 
 
-def safe_call(fn: Callable[[], Any], context: str) -> Any:
-    """Invoke a callback and isolate exceptions into diagnostics without crashing the runtime."""
-    try:
-        return fn()
-    except Exception as exc:  # noqa: BLE001
-        import traceback
+def safe_call(fn: Callable[[], Any], context: str, owner: str | None = None) -> Any:
+    """Invoke user code under the watchdog, isolating exceptions (see :mod:`spf.guard`)."""
+    from spf import guard
 
-        tb = traceback.format_exc()
-        backend = get_backend()
-        backend.log_error(f"{context}: {exc}\n{tb}")
-        backend.report_diagnostic("error", "PythonError", f"{context}: {exc}")
-        return None
+    return guard.run(fn, context, owner)

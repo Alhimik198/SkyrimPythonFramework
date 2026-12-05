@@ -177,6 +177,7 @@ class EventBus:
                 matched = safe_call(
                     lambda fn=sub.predicate: bool(fn(event)),
                     f"Event '{event.name}' predicate",
+                    sub.owner,
                 )
                 if not matched:
                     continue
@@ -189,7 +190,9 @@ class EventBus:
                 once_ids.add(sub.sub_id)
 
             t0 = time.perf_counter()
-            res = safe_call(lambda fn=sub.callback: fn(event), f"Event '{event.name}' handler")
+            res = safe_call(
+                lambda fn=sub.callback: fn(event), f"Event '{event.name}' handler", sub.owner
+            )
             if inspect.iscoroutine(res):
                 from spf.tasks import task_runner
 

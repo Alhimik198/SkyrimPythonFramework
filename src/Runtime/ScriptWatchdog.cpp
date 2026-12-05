@@ -1,0 +1,97 @@
+#include "Runtime/ScriptWatchdog.h"
+
+#include "Core/Diagnostics.h"
+
+#pragma warning(push)
+#pragma warning(disable : 4127 4456 4457 4458 4459 4996)
+#include <Python.h>
+#pragma warning(pop)
+
+namespace SPF::Runtime
+{
+	namespace
+	{
+		std::uint64_t NowMs()
+		{
+			return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+				std::chrono::steady_clock::now().time_since_epoch()).count());
+		}
+	}
+
+	ScriptWatchdog* ScriptWatchdog::GetSingleton()
+	{
+		static ScriptWatchdog singleton;
+		return &singleton;
+	}
+
+	void ScriptWatchdog::Configure(void* a_excType, std::uint32_t a_timeoutMs)
+	{
+		if (a_excType) {
+			Py_XINCREF(static_cast<PyObject*>(a_excType));  // kept alive for the process lifetime
+		}
+		excType_.store(a_excType, std::memory_order_release);
+		timeoutMs_.store(a_timeoutMs, std::memory_order_release);
+		workerIdent_.store(PyThread_get_thread_ident(), std::memory_order_release);
+	}
+
+	void ScriptWatchdog::Enter()
+	{
+		if (depth_.fetch_add(1, std::memory_order_acq_rel) == 0) {
+			entrySeq_.fetch_add(1, std::memory_order_acq_rel);
+			entryStartMs_.store(NowMs(), std::memory_order_release);
+		}
+	}
+
+	void ScriptWatchdog::Exit()
+	{
+		if (depth_.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+			entryStartMs_.store(0, std::memory_order_release);
+		}
+	}
+
+	void ScriptWatchdog::Start()
+	{
+		if (!thread_.joinable()) {
+			thread_ = std::jthread([this](std::stop_token st) { Loop(st); });
+		}
+	}
+
+	void ScriptWatchdog::Stop()
+	{
+		if (thread_.joinable()) {
+			thread_.request_stop();
+			thread_.join();
+		}
+	}
+
+	void ScriptWatchdog::Loop(std::stop_token a_st)
+	{
+		while (!a_st.stop_requested()) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(25));
+
+			const auto timeout = timeoutMs_.load(std::memory_order_acquire);
+			const auto start = entryStartMs_.load(std::memory_order_acquire);
+			auto*      exc = excType_.load(std::memory_order_acquire);
+			if (timeout == 0 || start == 0 || !exc || NowMs() - start < timeout) {
+				continue;
+			}
+			const auto seq = entrySeq_.load(std::memory_order_acquire);
+			if (firedSeq_.load(std::memory_order_acquire) == seq || Py_IsInitialized() == 0) {
+				continue;  // already interrupted this entry
+			}
+
+			// Acquire the GIL; the worker cannot run while we hold it, so the re-check below
+			// is race-free and the exception can only land inside the same user-code entry.
+			const PyGILState_STATE gs = PyGILState_Ensure();
+			if (entryStartMs_.load(std::memory_order_acquire) != 0 &&
+				entrySeq_.load(std::memory_order_acquire) == seq) {
+				PyThreadState_SetAsyncExc(workerIdent_.load(std::memory_order_acquire), static_cast<PyObject*>(exc));
+				firedSeq_.store(seq, std::memory_order_release);
+				fired_.fetch_add(1, std::memory_order_relaxed);
+				Core::Diagnostics::GetSingleton()->Record("warn", "Watchdog",
+					std::format("Python user code exceeded {} ms; ScriptTimeout raised.", timeout));
+			}
+			PyGILState_Release(gs);
+		}
+	}
+}
