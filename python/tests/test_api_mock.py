@@ -216,7 +216,11 @@ def test_typings_examples_and_staging_tool(tmp_path) -> None:
     fake_embed = tmp_path / "embed_src"
     fake_embed.mkdir()
     (fake_embed / "python313.dll").write_bytes(b"MZ")
-    (fake_embed / "python313.zip").write_bytes(b"PK")
+    import zipfile
+
+    with zipfile.ZipFile(fake_embed / "python313.zip", "w") as zf:
+        zf.writestr("os.pyc", b"")
+    (fake_embed / "python.exe").write_bytes(b"MZ")
     (fake_embed / "python313._pth").write_text("python313.zip\n", encoding="utf-8")
 
     out_spf = tmp_path / "Data" / "SKSE" / "Plugins" / "SkyrimPythonFramework"
@@ -224,5 +228,8 @@ def test_typings_examples_and_staging_tool(tmp_path) -> None:
     assert res["has_python313_dll"] is True
     assert res["has_blocking_pth"] is False
     assert res["lib_spf_staged"] is True
+    staged_py = out_spf / "python"
+    assert (staged_py / "Lib" / "os.pyc").is_file()
+    assert not list(staged_py.glob("*.zip")) and not (staged_py / "python.exe").exists()
     assert (out_spf / "scripts" / "hello_player" / "main.py").is_file()
     assert (out_spf / "scripts" / "last_stand_mechanic" / "main.py").is_file()

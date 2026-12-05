@@ -10,6 +10,7 @@
 - Sandbox: a manifest can no longer grant itself `trusted` (new `[Security] trusted_modules` allow-list); `os.system`/`popen`/`startfile`/`spawn*`/`exec*`/`kill` are blocked below `trusted`; `__import__(name, {})` no longer bypasses the guard.
 - Control Center: the title shows the configured hotkey; Papyrus Explorer describes scripts off the render hook; console input keeps focus after Run.
 - Release packaging ships `Scripts/SPF_Bridge.pex`; versions aligned to 0.1.3; `.pyi` stubs regenerated (`tools/gen_stubs.py`).
+- Bundled Python: `package_release --download-python` ships the pinned CPython 3.13.5 embeddable runtime unpacked (stdlib extracted to `python/Lib`, no nested archive, no `python.exe`); no system Python install required.
 
 ### Added
 - **Papyrus -> Python calls with a return value.** Latent natives on `SPF_Bridge`: `CallPython(fn, args)` (JSON result), `CallPythonString/Int/Float/Bool/Form`. The Papyrus caller waits like `Utility.Wait` while the export runs on the Python worker. Export functions with `@spf.papyrus_callable()` (name `<module>.<function>` or explicit). Coroutines are allowed. Unanswered calls return a default after 30 s.

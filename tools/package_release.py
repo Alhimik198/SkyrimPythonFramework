@@ -12,7 +12,7 @@ import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
 
-from tools.prepare_embedded_python import stage_spf_layout
+from tools.prepare_embedded_python import download_embed, stage_spf_layout
 
 VERSION = "0.1.3"
 
@@ -258,6 +258,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional path to Windows embeddable Python 3.13 zip or directory",
     )
     parser.add_argument(
+        "--download-python",
+        action="store_true",
+        help="Download the pinned embeddable CPython (SHA-256 checked) and bundle it unpacked",
+    )
+    parser.add_argument(
         "--no-examples",
         action="store_true",
         help="Exclude example script modules from scripts/",
@@ -291,6 +296,8 @@ def main(argv: list[str] | None = None) -> int:
         help="Keep combat example mechanics enabled during MO2 deploy",
     )
     args = parser.parse_args(argv)
+    if args.download_python and args.embed_python is None:
+        args.embed_python = download_embed(_repo_root() / "build" / "python_embed")
 
     summary = build_release_package(
         output_root=args.output,

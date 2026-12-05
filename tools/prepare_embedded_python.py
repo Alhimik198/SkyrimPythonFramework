@@ -7,14 +7,38 @@ validate and inspect an existing staged `SkyrimPythonFramework/python` runtime f
 from __future__ import annotations
 
 import argparse
+import hashlib
 import shutil
 import sys
+import urllib.request
 import zipfile
 from pathlib import Path
+
+EMBED_VERSION = "3.13.5"
+EMBED_URL = (
+    f"https://www.python.org/ftp/python/{EMBED_VERSION}/python-{EMBED_VERSION}-embed-amd64.zip"
+)
+EMBED_SHA256 = "7d2650fd9d1b9d002d4a315d5f354247fd6a44f30517c7ef577b08f57a0fb6d9"
 
 
 def _repo_root() -> Path:
     return Path(__file__).resolve().parent.parent
+
+
+def download_embed(cache_dir: Path) -> Path:
+    """Download the pinned embeddable CPython zip (cached) and verify its SHA-256."""
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    dst = cache_dir / f"python-{EMBED_VERSION}-embed-amd64.zip"
+    if not dst.is_file():
+        tmp = dst.with_suffix(".part")
+        with urllib.request.urlopen(EMBED_URL, timeout=120) as resp, tmp.open("wb") as out:  # noqa: S310
+            shutil.copyfileobj(resp, out)
+        tmp.replace(dst)
+    digest = hashlib.sha256(dst.read_bytes()).hexdigest()
+    if digest != EMBED_SHA256:
+        dst.unlink()
+        raise RuntimeError(f"SHA-256 mismatch for {dst.name}: {digest}")
+    return dst
 
 
 def _extract_embed_archive(source: Path, dest_python_dir: Path) -> None:
@@ -35,6 +59,19 @@ def _extract_embed_archive(source: Path, dest_python_dir: Path) -> None:
     # CRITICAL: python313._pth overrides PEP 587 PyConfig search paths in isolated mode.
     for pth_file in dest_python_dir.glob("python*._pth"):
         pth_file.unlink()
+
+    # Unpack the stdlib archive into Lib/ (no archive-inside-archive in the mod package:
+    # Nexus quarantines those). Sourceless .pyc files import fine from a plain folder.
+    lib_dir = dest_python_dir / "Lib"
+    for stdlib_zip in dest_python_dir.glob("python3*.zip"):
+        lib_dir.mkdir(exist_ok=True)
+        with zipfile.ZipFile(stdlib_zip, "r") as zf:
+            zf.extractall(lib_dir)
+        stdlib_zip.unlink()
+
+    # The game embeds python313.dll; the console launchers are not needed.
+    for exe in ("python.exe", "pythonw.exe"):
+        (dest_python_dir / exe).unlink(missing_ok=True)
 
 
 def _copy_tree_clean(src: Path, dst: Path) -> None:
@@ -108,7 +145,14 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Also copy example modules into scripts/",
     )
+    parser.add_argument(
+        "--download-python",
+        action="store_true",
+        help=f"Download the pinned CPython {EMBED_VERSION} embeddable zip (to build/) and stage it",
+    )
     args = parser.parse_args(argv)
+    if args.download_python and args.embed_python is None:
+        args.embed_python = download_embed(_repo_root() / "build" / "python_embed")
 
     result = stage_spf_layout(
         args.target,
