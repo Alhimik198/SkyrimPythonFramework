@@ -24,6 +24,91 @@
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
+namespace
+{
+	// "Dark Orange" theme: charcoal panels, beveled gray controls, orange accents.
+	void ApplyDarkOrangeTheme(ImGuiStyle& a_style)
+	{
+		a_style.WindowRounding = 6.0f;
+		a_style.ChildRounding = 5.0f;
+		a_style.FrameRounding = 5.0f;
+		a_style.PopupRounding = 5.0f;
+		a_style.GrabRounding = 10.0f;  // round slider knobs
+		a_style.ScrollbarRounding = 8.0f;
+		a_style.TabRounding = 5.0f;
+		a_style.WindowBorderSize = 1.0f;
+		a_style.FrameBorderSize = 1.0f;
+		a_style.PopupBorderSize = 1.0f;
+		a_style.TabBorderSize = 1.0f;
+		a_style.TabBarBorderSize = 2.0f;
+		a_style.GrabMinSize = 14.0f;
+		a_style.WindowPadding = ImVec2(10.0f, 10.0f);
+		a_style.FramePadding = ImVec2(8.0f, 5.0f);
+		a_style.ItemSpacing = ImVec2(8.0f, 6.0f);
+		a_style.WindowTitleAlign = ImVec2(0.02f, 0.5f);
+
+		const ImVec4 orange{ 0.96f, 0.52f, 0.13f, 1.00f };
+		const ImVec4 orangeHi{ 1.00f, 0.62f, 0.25f, 1.00f };
+		const ImVec4 orangeDim{ 0.80f, 0.42f, 0.10f, 1.00f };
+		auto         gray = [](float v, float a = 1.0f) { return ImVec4{ v, v, v, a }; };
+
+		ImVec4* c = a_style.Colors;
+		c[ImGuiCol_Text] = gray(0.86f);
+		c[ImGuiCol_TextDisabled] = gray(0.48f);
+		c[ImGuiCol_WindowBg] = ImVec4{ 0.12f, 0.12f, 0.12f, 0.97f };
+		c[ImGuiCol_ChildBg] = ImVec4{ 0.10f, 0.10f, 0.10f, 0.60f };
+		c[ImGuiCol_PopupBg] = ImVec4{ 0.11f, 0.11f, 0.11f, 0.98f };
+		c[ImGuiCol_Border] = gray(0.30f, 0.70f);
+		c[ImGuiCol_BorderShadow] = gray(0.0f, 0.40f);
+		c[ImGuiCol_FrameBg] = gray(0.07f);  // recessed tracks (sliders, inputs, bars)
+		c[ImGuiCol_FrameBgHovered] = gray(0.15f);
+		c[ImGuiCol_FrameBgActive] = gray(0.19f);
+		c[ImGuiCol_TitleBg] = gray(0.09f);
+		c[ImGuiCol_TitleBgActive] = gray(0.14f);
+		c[ImGuiCol_TitleBgCollapsed] = gray(0.09f, 0.80f);
+		c[ImGuiCol_MenuBarBg] = gray(0.15f);
+		c[ImGuiCol_ScrollbarBg] = gray(0.08f, 0.60f);
+		c[ImGuiCol_ScrollbarGrab] = gray(0.30f);
+		c[ImGuiCol_ScrollbarGrabHovered] = gray(0.38f);
+		c[ImGuiCol_ScrollbarGrabActive] = orangeDim;
+		c[ImGuiCol_CheckMark] = orange;
+		c[ImGuiCol_SliderGrab] = gray(0.30f);
+		c[ImGuiCol_SliderGrabActive] = orange;
+		c[ImGuiCol_Button] = gray(0.24f);
+		c[ImGuiCol_ButtonHovered] = gray(0.31f);
+		c[ImGuiCol_ButtonActive] = orangeDim;
+		c[ImGuiCol_Header] = gray(0.22f);
+		c[ImGuiCol_HeaderHovered] = ImVec4{ 0.96f, 0.52f, 0.13f, 0.35f };
+		c[ImGuiCol_HeaderActive] = ImVec4{ 0.96f, 0.52f, 0.13f, 0.55f };
+		c[ImGuiCol_Separator] = gray(0.28f);
+		c[ImGuiCol_SeparatorHovered] = orangeDim;
+		c[ImGuiCol_SeparatorActive] = orange;
+		c[ImGuiCol_ResizeGrip] = gray(0.30f, 0.40f);
+		c[ImGuiCol_ResizeGripHovered] = orangeDim;
+		c[ImGuiCol_ResizeGripActive] = orange;
+		c[ImGuiCol_Tab] = gray(0.17f);
+		c[ImGuiCol_TabHovered] = gray(0.30f);
+		c[ImGuiCol_TabSelected] = gray(0.27f);
+		c[ImGuiCol_TabSelectedOverline] = orange;
+		c[ImGuiCol_TabDimmed] = gray(0.14f);
+		c[ImGuiCol_TabDimmedSelected] = gray(0.22f);
+		c[ImGuiCol_TabDimmedSelectedOverline] = orangeDim;
+		c[ImGuiCol_PlotLines] = orange;
+		c[ImGuiCol_PlotLinesHovered] = orangeHi;
+		c[ImGuiCol_PlotHistogram] = orange;  // progress bars
+		c[ImGuiCol_PlotHistogramHovered] = orangeHi;
+		c[ImGuiCol_TableHeaderBg] = gray(0.18f);
+		c[ImGuiCol_TableBorderStrong] = gray(0.30f);
+		c[ImGuiCol_TableBorderLight] = gray(0.22f);
+		c[ImGuiCol_TableRowBg] = gray(0.0f, 0.0f);
+		c[ImGuiCol_TableRowBgAlt] = gray(1.0f, 0.03f);
+		c[ImGuiCol_TextSelectedBg] = ImVec4{ 0.96f, 0.52f, 0.13f, 0.35f };
+		c[ImGuiCol_DragDropTarget] = orange;
+		c[ImGuiCol_NavCursor] = orange;
+		c[ImGuiCol_ModalWindowDimBg] = gray(0.0f, 0.55f);
+	}
+}
+
 namespace SPF::UI
 {
 	namespace
@@ -764,8 +849,7 @@ namespace SPF::UI
 
 		ImGui::StyleColorsDark();
 		ImGuiStyle& style = ImGui::GetStyle();
-		style.WindowRounding = 6.0f;
-		style.FrameRounding = 4.0f;
+		ApplyDarkOrangeTheme(style);
 		if (std::abs(scale - 1.0f) > 0.01f) {
 			style.ScaleAllSizes(scale);
 		}

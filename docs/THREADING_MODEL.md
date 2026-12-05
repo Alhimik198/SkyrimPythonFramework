@@ -62,3 +62,8 @@ Every `QueuedTask` and `EventSnapshot` stores `sessionGen = SessionManager::Gene
 ## 6. Script Watchdog
 
 `ScriptWatchdog` runs its own thread (25 ms tick). `spf.guard` brackets user callbacks with `watchdog_enter/exit`; when one entry exceeds `handler_timeout_ms` the watchdog takes the GIL (`PyGILState_Ensure`), re-checks the entry sequence number (race-free because the worker cannot run while the GIL is held) and calls `PyThreadState_SetAsyncExc(worker, ScriptTimeout)`. Framework code outside the bracket is never interrupted. Code blocked inside a C call that holds the GIL is interrupted only after it returns. On shutdown the worker releases the GIL while joining the watchdog.
+
+
+## 7. Worker wake-up
+
+Each slice the worker pops up to `event_batch_size` events and passes them to `spf.runtime_loop.tick` as Python dicts (no JSON text). `tick` returns the seconds until the nearest timer that can fire; the next `PopBatch` waits that long, clamped to 1 ms to 250 ms. A new event wakes the worker at once. Hot-reload changes are picked up within 250 ms. The same loop answers stale `CallPython` requests once per second.

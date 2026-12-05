@@ -137,19 +137,26 @@ def bootstrap(scripts_dir: str) -> None:
     bus._sync_subscriptions()
     _last_state_pub_sec = -1.0
     _publish_state_snapshot()
-    get_backend().log_info(
-        f"SPF Python bootstrap completed: {loaded} module(s) loaded from {path}"
-    )
+    get_backend().log_info(f"SPF Python bootstrap completed: {loaded} module(s) loaded from {path}")
+
+
+IDLE_WAIT_SEC = 0.25
+"""Longest worker sleep when nothing is scheduled (also bounds state publish latency)."""
 
 
 def tick(
-    events_json: str,
+    events_json: str | list[dict[str, Any]],
     changed_files: list[str],
     now_sec: float,
     force_reload: bool = False,
     game_paused: bool = False,
-) -> None:
-    """Process hot reloads, timer callbacks, and native event batches on each worker slice."""
+) -> float:
+    """Process hot reloads, timer callbacks, and native event batches on each worker slice.
+
+    ``events_json`` is a list of event dicts (native path, no JSON) or a JSON string (legacy).
+    Returns the number of seconds until the next timer is due, capped at ``IDLE_WAIT_SEC``;
+    the native worker uses it as its wait timeout instead of polling.
+    """
     global _last_state_pub_sec
     state_dirty = False
 
@@ -166,27 +173,29 @@ def tick(
     scheduler.tick(now_sec, paused=bool(game_paused))
     expire_papyrus_futures()
 
-    if events_json:
+    raw_events: Any = []
+    if isinstance(events_json, list):
+        raw_events = events_json
+    elif events_json:
         try:
             raw_events = json.loads(events_json)
         except json.JSONDecodeError as exc:
             get_backend().log_error(f"Invalid events JSON batch: {exc}")
             raw_events = []
-
-        if isinstance(raw_events, list):
-            for item in raw_events:
-                if not isinstance(item, dict):
-                    continue
-                ev = EventContext.from_dict(item)
-                if ev.name == "game_pre_load":
-                    clear_pending_papyrus_futures("Game load cancelled pending Papyrus call")
-                    task_runner.clear_session_tasks()
-                    behavior_manager.clear_instance_cache()
-                if ev.name == "papyrus_call_result":
-                    resolve_papyrus_future(ev.payload)
-                if _handle_control_event(ev):
-                    continue
-                bus.dispatch(ev, now=now_sec)
+    if raw_events and isinstance(raw_events, list):
+        for item in raw_events:
+            if not isinstance(item, dict):
+                continue
+            ev = EventContext.from_dict(item)
+            if ev.name == "game_pre_load":
+                clear_pending_papyrus_futures("Game load cancelled pending Papyrus call")
+                task_runner.clear_session_tasks()
+                behavior_manager.clear_instance_cache()
+            if ev.name == "papyrus_call_result":
+                resolve_papyrus_future(ev.payload)
+            if _handle_control_event(ev):
+                continue
+            bus.dispatch(ev, now=now_sec)
 
     if _manager is not None:
         for mod_id, reason in guard.pending_quarantine().items():
@@ -196,6 +205,11 @@ def tick(
     if state_dirty or _last_state_pub_sec < 0.0 or (now_sec - _last_state_pub_sec) >= 1.0:
         _publish_state_snapshot()
         _last_state_pub_sec = now_sec
+
+    wait = scheduler.seconds_until_next(now_sec, paused=bool(game_paused))
+    if wait is None or wait > IDLE_WAIT_SEC:
+        wait = IDLE_WAIT_SEC
+    return max(0.0, wait)
 
 
 def shutdown() -> None:

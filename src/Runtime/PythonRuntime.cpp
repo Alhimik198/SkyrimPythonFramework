@@ -7,6 +7,7 @@
 #include "Runtime/FileWatcher.h"
 #include "Runtime/NativeBindings.h"
 #include "Runtime/PythonLoader.h"
+#include "Papyrus/PythonCall.h"
 #include "Runtime/ScriptWatchdog.h"
 
 #pragma warning(push)
@@ -17,6 +18,47 @@
 #pragma warning(pop)
 
 namespace py = pybind11;
+
+namespace
+{
+	// Converts an event payload straight into Python objects (no JSON text round trip).
+	py::object JsonToPy(const nlohmann::json& a_j)
+	{
+		switch (a_j.type()) {
+		case nlohmann::json::value_t::null:
+			return py::none();
+		case nlohmann::json::value_t::boolean:
+			return py::bool_(a_j.get<bool>());
+		case nlohmann::json::value_t::number_integer:
+			return py::int_(a_j.get<std::int64_t>());
+		case nlohmann::json::value_t::number_unsigned:
+			return py::int_(a_j.get<std::uint64_t>());
+		case nlohmann::json::value_t::number_float:
+			return py::float_(a_j.get<double>());
+		case nlohmann::json::value_t::string:
+			return py::str(a_j.get_ref<const std::string&>());
+		case nlohmann::json::value_t::array:
+			{
+				py::list out(a_j.size());
+				std::size_t i = 0;
+				for (const auto& v : a_j) {
+					out[i++] = JsonToPy(v);
+				}
+				return out;
+			}
+		case nlohmann::json::value_t::object:
+			{
+				py::dict out;
+				for (const auto& [k, v] : a_j.items()) {
+					out[py::str(k)] = JsonToPy(v);
+				}
+				return out;
+			}
+		default:
+			return py::none();
+		}
+	}
+}
 
 namespace SPF::Runtime
 {
@@ -226,14 +268,17 @@ sys.stderr = _SpfLogStream(_spf_native.log_error)
 			Core::Diagnostics::GetSingleton()->Record("info", "PythonRuntime", "Python interpreter bootstrapped");
 
 			const std::size_t batchSize = std::clamp<std::size_t>(cfg.eventBatchSize, 1, 512);
-			constexpr auto kWaitSlice = std::chrono::milliseconds(50);
+			constexpr auto kMinWait = std::chrono::milliseconds(1);
+			constexpr auto kMaxWait = std::chrono::milliseconds(250);
+			auto           waitSlice = std::chrono::milliseconds(50);
+			auto           lastSweep = std::chrono::steady_clock::now();
 
 			while (!stopRequested_.load(std::memory_order_acquire)) {
 				std::vector<Engine::EventSnapshot> events;
 				std::vector<std::string> changedFiles;
 				{
 					py::gil_scoped_release release;
-					events = Engine::EventBridge::GetSingleton()->PopBatch(batchSize, kWaitSlice);
+					events = Engine::EventBridge::GetSingleton()->PopBatch(batchSize, waitSlice);
 					changedFiles = FileWatcher::GetSingleton()->PopChangedFiles();
 				}
 
@@ -243,27 +288,41 @@ sys.stderr = _SpfLogStream(_spf_native.log_error)
 
 				const bool forceReload = reloadRequested_.exchange(false, std::memory_order_acq_rel);
 
-				nlohmann::json eventsArray = nlohmann::json::array();
-				for (const auto& ev : events) {
-					eventsArray.push_back({
-						{ "name", ev.name },
-						{ "source", ev.source },
-						{ "timestamp_ms", ev.timestampMs },
-						{ "session_gen", ev.sessionGen },
-						{ "payload", ev.payload }
-					});
+				py::list eventsList(events.size());
+				for (std::size_t i = 0; i < events.size(); ++i) {
+					const auto& ev = events[i];
+					py::dict    d;
+					d["name"] = ev.name;
+					d["source"] = ev.source;
+					d["timestamp_ms"] = ev.timestampMs;
+					d["session_gen"] = ev.sessionGen;
+					d["payload"] = JsonToPy(ev.payload);
+					eventsList[i] = std::move(d);
 				}
 
 				const double nowSec = pyMonotonic().cast<double>();
 				const bool   gamePaused = Engine::EventBridge::GetSingleton()->IsGamePaused();
 
 				try {
-					runtimeLoop.attr("tick")(eventsArray.dump(), changedFiles, nowSec, forceReload, gamePaused);
+					py::object next = runtimeLoop.attr("tick")(eventsList, changedFiles, nowSec, forceReload, gamePaused);
+					double     nextSec = 0.05;
+					if (!next.is_none()) {
+						nextSec = next.cast<double>();
+					}
+					auto ms = std::chrono::milliseconds(static_cast<std::int64_t>(nextSec * 1000.0));
+					waitSlice = std::clamp(ms, kMinWait, kMaxWait);
 				} catch (const py::error_already_set& pyErr) {
 					logger::error("Python tick exception: {}", pyErr.what());
 					auto* diag = Core::Diagnostics::GetSingleton();
 					diag->AddPythonError();
 					diag->Record("error", "PythonRuntime", pyErr.what());
+					waitSlice = std::chrono::milliseconds(50);
+				}
+
+				const auto steadyNow = std::chrono::steady_clock::now();
+				if (steadyNow - lastSweep >= std::chrono::seconds(1)) {
+					lastSweep = steadyNow;
+					Papyrus::PythonCall::SweepTimeouts(std::chrono::seconds(30));
 				}
 			}
 

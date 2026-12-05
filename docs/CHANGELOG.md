@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.3] - 2026-12-05
+### Added
+- **Papyrus -> Python calls with a return value.** Latent natives on `SPF_Bridge`: `CallPython(fn, args)` (JSON result), `CallPythonString/Int/Float/Bool/Form`. The Papyrus caller waits like `Utility.Wait` while the export runs on the Python worker. Export functions with `@spf.papyrus_callable()` (name `<module>.<function>` or explicit). Coroutines are allowed. Unanswered calls return a default after 30 s.
+- **FormJournal cosave persistence** (record `SPFJ`): `clone_form` and form edits (name, value, weight, keywords, weapon/armor/spell stats) are journaled and replayed after load; originals are restored on revert so edits no longer leak between saves. A `forms_restored` event reports `{applied, failed, clones}` (clones get new FormIDs after load).
+
+### Changed
+- **Events reach Python without JSON.** The worker builds a list of dicts straight from the C++ event snapshots via pybind (`runtime_loop.tick` still accepts a JSON string for tests/tools).
+- **Timer-driven wakeups.** `tick()` returns the time until the nearest timer; the worker sleeps exactly that long (1 ms to 250 ms) instead of a fixed 50 ms poll. New events still wake it immediately.
+- **Control Center "Dark Orange" theme**: charcoal panels, beveled gray controls, orange checkmarks/progress/slider knobs/tab overline, rounded corners.
+
 ## [0.1.2] - 2026-12-05
 ### Added (script safety)
 - **Watchdog** (`Runtime/ScriptWatchdog`, `spf.guard`): every user callback (event handlers/predicates, timers, UI actions, async task steps, module `on_load`) runs inside a watched region; exceeding `[Security] handler_timeout_ms` (default 2000, 0 = off) raises `spf.guard.ScriptTimeout` (a `BaseException`) inside the script via `PyThreadState_SetAsyncExc`. Infinite loops no longer freeze every SPF script.

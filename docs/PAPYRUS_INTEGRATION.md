@@ -71,3 +71,25 @@ Payload: `event`, `form_id` (receiver, 0 for aliases/effects/broadcasts), `vm_ha
 ## 4. Optional Third-Party Plugin Compatibility
 
 `PapyrusExtenderSSE`, `PapyrusUtil` and others remain **optional**; nothing is linked against them. Detection is runtime-only (`spf.papyrus.available_extensions()`, `spf.probe_optional_skyrim_plugins()`).
+
+
+## Calling Python from Papyrus (with a return value)
+
+```python
+import spf
+
+@spf.papyrus_callable()          # exported as "<module_id>.add_gold"
+def add_gold(amount: int) -> int:
+    return amount * 2
+```
+
+```papyrus
+Int doubled = SPF_Bridge.CallPythonInt("my_mod.add_gold", "[50]")
+String raw  = SPF_Bridge.CallPython("my_mod.add_gold", "[50]")   ; JSON text
+```
+
+The natives are latent: the calling Papyrus stack waits while the Python worker runs the export (guarded by the watchdog). `args` is a JSON array (or object for keyword args). An error, a missing export, or no answer within 30 s returns the type default (`""`, `0`, `0.0`, `false`, `None`). Pending calls are not stored in saves.
+
+## Persisted form edits (FormJournal)
+
+Clones and form edits made from Python are written to the SKSE cosave (record `SPFJ`) and replayed after the game loads. Subscribe to `forms_restored` to remap clone keys to their new FormIDs. Container items that point at clones are not restored.

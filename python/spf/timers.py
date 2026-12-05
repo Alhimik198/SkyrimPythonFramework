@@ -106,6 +106,25 @@ class TimerScheduler:
     def count(self) -> int:
         return len(self._timers)
 
+    def seconds_until_next(self, now: float | None = None, *, paused: bool = False) -> float | None:
+        """Seconds until the earliest timer that can fire, or None when nothing is armed."""
+        if not self._timers:
+            return None
+        current_real = float(self._clock() if now is None else now)
+        offset = self._paused_offset
+        if self._last_real_now is not None and paused:
+            offset += max(0.0, current_real - self._last_real_now)
+        current_game = current_real - offset
+        best: float | None = None
+        for entry in self._timers.values():
+            if paused and entry.pause_in_menus:
+                continue
+            base = current_game if entry.pause_in_menus else current_real
+            delta = max(0.0, entry.next_fire - base)
+            if best is None or delta < best:
+                best = delta
+        return best
+
     def tick(self, now: float | None = None, *, paused: bool = False) -> int:
         current_real = float(self._clock() if now is None else now)
         if self._last_real_now is not None:
@@ -153,9 +172,7 @@ def after(
     pause_in_menus: bool = True,
 ) -> int:
     """Schedule a one-shot callback after `delay_seconds`."""
-    return scheduler.after(
-        delay_seconds, callback, owner=owner, pause_in_menus=pause_in_menus
-    )
+    return scheduler.after(delay_seconds, callback, owner=owner, pause_in_menus=pause_in_menus)
 
 
 def every(
@@ -166,9 +183,7 @@ def every(
     pause_in_menus: bool = True,
 ) -> int:
     """Schedule a repeating callback every `interval_seconds`."""
-    return scheduler.every(
-        interval_seconds, callback, owner=owner, pause_in_menus=pause_in_menus
-    )
+    return scheduler.every(interval_seconds, callback, owner=owner, pause_in_menus=pause_in_menus)
 
 
 def cancel_timer(timer_id: int) -> bool:
