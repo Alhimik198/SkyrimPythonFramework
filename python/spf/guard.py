@@ -25,6 +25,7 @@ __all__ = [
     "ScriptTimeout",
     "configure",
     "pending_quarantine",
+    "record_call",
     "record_failure",
     "reset_stats",
     "run",
@@ -103,6 +104,16 @@ def record_failure(owner: str | None, context: str, exc: BaseException) -> None:
         _pending.setdefault(owner, f"{st.timeouts} watchdog timeout(s)")
     elif _limits["error_streak"] and st.error_streak >= _limits["error_streak"]:
         _pending.setdefault(owner, f"{st.error_streak} consecutive failures")
+
+
+def record_call(owner: str | None, elapsed_us: float, ok: bool) -> None:
+    """Account one user-code slice run outside :func:`run` (async task steps)."""
+    st = _owner_stats(owner)
+    st.calls += 1
+    st.total_us += elapsed_us
+    st.max_us = max(st.max_us, elapsed_us)
+    if ok:
+        st.error_streak = 0
 
 
 def run(fn: Callable[[], Any], context: str, owner: str | None = None) -> Any:

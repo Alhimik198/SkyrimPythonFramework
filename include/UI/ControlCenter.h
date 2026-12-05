@@ -182,6 +182,11 @@ namespace SPF::UI
 		char                     papyrusArgsBuf_[512]{ "[]" };
 		char                     papyrusTargetBuf_[32]{ "0x14" };
 		std::string              papyrusDescribeJson_;
+		std::mutex               describeMutex_;
+		std::optional<std::string> describeResult_;   // filled on the game thread
+		bool                     describeInFlight_{ false };
+		bool                     refocusEval_{ false };
+		void                     RequestDescribe(std::string a_script);
 		std::string              papyrusSelectedFn_;
 		bool                     papyrusSelectedIsGlobal_{ true };
 		std::vector<std::string> papyrusLoadedScripts_;

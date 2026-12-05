@@ -761,9 +761,11 @@ class ModuleManifest:
         if not mod_id:
             raise ValueError("Module manifest missing required 'id' field")
         raw_deps = data.get("dependencies", ())
-        deps = tuple(str(d).strip() for d in raw_deps if str(d).strip()) if isinstance(
-            raw_deps, (list, tuple)
-        ) else ()
+        deps = (
+            tuple(str(d).strip() for d in raw_deps if str(d).strip())
+            if isinstance(raw_deps, (list, tuple))
+            else ()
+        )
         return cls(
             id=mod_id,
             name=str(data.get("name") or mod_id),

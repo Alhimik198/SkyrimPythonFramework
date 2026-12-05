@@ -81,6 +81,7 @@ namespace SPF::Engine
 			const auto editorId = a_op.value("editor_id", "");
 			if (!editorId.empty() && RE::TESForm::LookupByEditorID(editorId) == nullptr) {
 				dup->SetFormEditorID(editorId.c_str());
+				cloneEditorIds_[dup->GetFormID()] = editorId;
 			}
 			clones_[key] = dup->GetFormID();
 			cloneKeys_[dup->GetFormID()] = key;
@@ -107,7 +108,12 @@ namespace SPF::Engine
 			w->weight = a_op.value("value", 0.0f);
 		} else if (op == "kw_add" || op == "kw_remove") {
 			auto* kwForm = form->As<RE::BGSKeywordForm>();
-			auto* kw = GameApi::ResolveKeywordOnGameThread(a_op.value("keyword", ""));
+			RE::BGSKeyword* kw = nullptr;
+			if (const auto kwKey = a_op.value("keyword_key", ""); !kwKey.empty()) {
+				// Load-order independent key ("Plugin.esp|0x000800") recorded at edit time.
+				if (auto* f = ObjectHandle::ResolveStableFormKeyOnGameThread(kwKey)) kw = f->As<RE::BGSKeyword>();
+			}
+			if (!kw) kw = GameApi::ResolveKeywordOnGameThread(a_op.value("keyword", ""));
 			if (!kwForm || !kw) return nullptr;
 			if (a_capture) CaptureOriginal(form, std::format("kw:{:08X}", kw->GetFormID()), kwForm->HasKeyword(kw));
 			if (op == "kw_add") kwForm->AddKeyword(kw);
@@ -158,9 +164,46 @@ namespace SPF::Engine
 		}
 		auto* form = Apply(a_op, true);
 		if (form) {
+			const auto op = a_op.value("op", "");
+			if ((op == "kw_add" || op == "kw_remove") && !a_op.contains("keyword_key")) {
+				if (auto* kw = GameApi::ResolveKeywordOnGameThread(a_op.value("keyword", ""))) {
+					a_op["keyword_key"] = ObjectHandle::MakeStableFormKey(kw);
+				}
+			}
+			Compact(a_op);
 			ops_.push_back(std::move(a_op));
 		}
 		return form;
+	}
+
+	void FormJournal::Compact(nlohmann::json& a_op)
+	{
+		const auto op = a_op.value("op", "");
+		if (op == "clone") return;
+		const auto form = a_op.value("form", "");
+		const bool kwOp = op == "kw_add" || op == "kw_remove";
+		const auto kwKey = a_op.value("keyword_key", a_op.value("keyword", ""));
+		const bool merge = op == "weapon" || op == "spell";  // partial updates: fold older fields in
+		nlohmann::json folded = nlohmann::json::object();
+		for (auto it = ops_.begin(); it != ops_.end();) {
+			const auto itOp = it->value("op", "");
+			const bool sameForm = it->value("form", "") == form;
+			bool       superseded = false;
+			if (sameForm && kwOp && (itOp == "kw_add" || itOp == "kw_remove")) {
+				superseded = it->value("keyword_key", it->value("keyword", "")) == kwKey;
+			} else if (sameForm && itOp == op && !kwOp) {
+				superseded = true;
+				if (merge) {
+					for (const auto& [k, v] : it->items()) folded[k] = v;
+				}
+			}
+			it = superseded ? ops_.erase(it) : it + 1;
+		}
+		if (merge && !folded.empty()) {
+			// Re-insert the folded older fields so the new op (pushed after) overrides them.
+			for (const auto& [k, v] : a_op.items()) folded[k] = v;
+			a_op = std::move(folded);
+		}
 	}
 
 	void FormJournal::Revert()
@@ -205,6 +248,21 @@ namespace SPF::Engine
 					s->data.range = v["range"].get<float>();
 				}
 			}
+		}
+		// Editor ids given to pooled clones belong to that save; unregister them so a later save
+		// cannot find a clone it never created via LookupByEditorID.
+		if (!cloneEditorIds_.empty()) {
+			const auto& [map, lock] = RE::TESForm::GetAllFormsByEditorID();
+			if (map) {
+				const RE::BSWriteLockGuard guard{ lock };
+				for (const auto& [fid, edid] : cloneEditorIds_) {
+					const auto it = map->find(RE::BSFixedString(edid));
+					if (it != map->end() && it->second && it->second->GetFormID() == fid) {
+						map->erase(it);
+					}
+				}
+			}
+			cloneEditorIds_.clear();
 		}
 		originals_.clear();
 		ops_.clear();
@@ -274,6 +332,12 @@ namespace SPF::Engine
 			EventBridge::GetSingleton()->EmitSyntheticEvent("forms_restored", "spf",
 				nlohmann::json{ { "applied", applied }, { "failed", failed }, { "clones", std::move(mapping) } });
 		}
+	}
+
+	void FormJournal::DiscardPending()
+	{
+		std::scoped_lock lk(mutex_);
+		pendingReplay_.clear();
 	}
 
 	std::string FormJournal::JournalJson() const

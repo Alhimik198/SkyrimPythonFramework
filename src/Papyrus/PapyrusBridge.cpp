@@ -585,7 +585,10 @@ namespace SPF::Papyrus
 				return a_arg.dump();
 			}
 			if (a_type.IsObject()) {
-				// Plain integers for object params are FormIDs.
+				// Plain integers for object params are FormIDs; 0 means None (optional Form/Actor).
+				if (a_arg.is_number_integer() && a_arg.get<std::int64_t>() == 0) {
+					return nullptr;
+				}
 				if (a_arg.is_number_unsigned() || (a_arg.is_number_integer() && a_arg.get<std::int64_t>() > 0)) {
 					return nlohmann::json{ { "form_id", a_arg.get<std::int64_t>() } };
 				}

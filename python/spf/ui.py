@@ -61,9 +61,7 @@ class UiSurface:
         self.width = float(width) if width > 0.0 else (420.0 if self.kind == "window" else 0.0)
         self.height = float(height)
         self.bg_alpha = (
-            float(bg_alpha)
-            if bg_alpha is not None
-            else (0.55 if self.kind == "hud" else 0.92)
+            float(bg_alpha) if bg_alpha is not None else (0.55 if self.kind == "hud" else 0.92)
         )
         self.order = int(order)
         self.owner = owner if owner is not None else (get_current_owner() or "")
@@ -164,14 +162,10 @@ class UiSurface:
         )
 
     def separator(self, *, widget_id: str | None = None) -> UiSurface:
-        return self._add_widget(
-            {"id": widget_id or self._next_auto_id("sep"), "kind": "separator"}
-        )
+        return self._add_widget({"id": widget_id or self._next_auto_id("sep"), "kind": "separator"})
 
     def spacing(self, *, widget_id: str | None = None) -> UiSurface:
-        return self._add_widget(
-            {"id": widget_id or self._next_auto_id("spc"), "kind": "spacing"}
-        )
+        return self._add_widget({"id": widget_id or self._next_auto_id("spc"), "kind": "spacing"})
 
     def same_line(self, *, widget_id: str | None = None) -> UiSurface:
         return self._add_widget(
@@ -589,9 +583,7 @@ def on_ui_action(
     def _matches(ev: EventContext) -> bool:
         if surface_id is not None and str(ev.payload.get("surface_id", "")) != surface_id:
             return False
-        return not (
-            widget_id is not None and str(ev.payload.get("widget_id", "")) != widget_id
-        )
+        return not (widget_id is not None and str(ev.payload.get("widget_id", "")) != widget_id)
 
     def _decorator(fn: EventHandler) -> EventHandler:
         bus.subscribe(

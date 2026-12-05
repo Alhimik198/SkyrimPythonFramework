@@ -46,6 +46,7 @@ from spf.actor_ai import (
     play_sound,
     player_pay_crime_gold,
     put_created_package,
+    remove_perk,
     reset_inventory,
     resurrect_actor,
     say_topic,
@@ -115,6 +116,7 @@ from spf.api import (
     get_dialogue_speaker,
     get_faction_rank,
     get_form_details,
+    get_form_journal,
     get_global_value,
     get_graph_var_bool,
     get_graph_var_float,
@@ -293,7 +295,7 @@ from spf.types import (
 )
 from spf.ui import HudPanel, McmPage, UiManager, UiSurface, UiWindow, on_ui_action, ui_manager
 
-__version__ = "0.1.0"
+__version__ = "0.1.3"
 
 __all__ = [
     "Batch",
@@ -431,6 +433,7 @@ __all__ = [
     "get_actor_extended",
     "get_actor_value",
     "get_config",
+    "get_form_journal",
     "get_crime_gold",
     "get_crosshair_ref",
     "get_detection_level",

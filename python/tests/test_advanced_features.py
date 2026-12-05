@@ -42,9 +42,7 @@ def test_async_await_sleep_events_and_papyrus(isolated_spf_runtime) -> None:
     assert log == [("papyrus", 9), "slept"]
 
     bus.dispatch(
-        EventContext.from_dict(
-            {"name": "custom_signal", "source": "python", "payload": {"k": 42}}
-        )
+        EventContext.from_dict({"name": "custom_signal", "source": "python", "payload": {"k": 42}})
     )
     assert task.done and task.result == "done"
     assert log[-1] == ("event", {"k": 42})

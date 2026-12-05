@@ -104,6 +104,7 @@ namespace SPF::Core
 				else if (key == "event_batch_size") loaded.eventBatchSize = ParseU32Clamped(val, static_cast<std::uint32_t>(loaded.eventBatchSize), 1, 512);
 			} else if (section == "security") {
 				if (key == "default_trust_level" && !val.empty()) loaded.defaultTrustLevel = ToLowerAscii(val);
+				else if (key == "trusted_modules") loaded.trustedModules = val;
 				else if (key == "log_level" && !val.empty()) loaded.logLevel = ToLowerAscii(val);
 				else if (key == "handler_timeout_ms") loaded.handlerTimeoutMs = (val == "0") ? 0 : ParseU32Clamped(val, loaded.handlerTimeoutMs, 100, 60000);
 				else if (key == "quarantine_error_streak") loaded.quarantineErrorStreak = ParseU32Clamped(val, loaded.quarantineErrorStreak, 0, 100000);

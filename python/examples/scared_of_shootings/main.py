@@ -95,9 +95,7 @@ def _can_npc_move(npc: spf.ActorSnapshot) -> bool:
     return not (ext is not None and ext.occupied_furniture_base_id in RESTRAIN_FURNITURE_BASE_IDS)
 
 
-def _is_valid_aim_target(
-    npc: spf.ActorSnapshot, *, max_relationship_rank: int
-) -> bool:
+def _is_valid_aim_target(npc: spf.ActorSnapshot, *, max_relationship_rank: int) -> bool:
     """Validate NPC eligibility identically to scaredOfShootingsShootMgefScript."""
     if npc.is_dead or npc.is_in_combat or npc.is_player_teammate:
         return False

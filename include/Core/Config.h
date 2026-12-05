@@ -19,6 +19,7 @@ namespace SPF::Core
 		std::size_t   eventBatchSize{ 64 };
 
 		std::string defaultTrustLevel{ "standard" };
+		std::string trustedModules;  // comma-separated module ids allowed to run as "trusted"
 		std::uint32_t handlerTimeoutMs{ 2000 };      // 0 = watchdog disabled
 		std::uint32_t quarantineErrorStreak{ 10 };   // consecutive failures before a module is quarantined (0 = never)
 		std::uint32_t quarantineTimeouts{ 3 };       // watchdog timeouts before quarantine (0 = never)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import functools
 import inspect
+import time
 from collections.abc import Awaitable, Callable, Coroutine, Generator
 from dataclasses import dataclass, field
 from typing import Any, ParamSpec, TypeVar
@@ -197,6 +198,8 @@ class TaskRunner:
             enter = getattr(backend, "watchdog_enter", None)
             leave = getattr(backend, "watchdog_exit", None)
             entered = False
+            step_ok = True
+            t0 = time.perf_counter()
             try:
                 if callable(enter) and guard._native_enter is not None:
                     enter()
@@ -213,6 +216,7 @@ class TaskRunner:
                 if entered and callable(leave):
                     leave()
                     entered = False
+                step_ok = False
                 guard.record_failure(task.owner, f"AsyncTask '{task.name}'", run_exc)
                 with contextlib.suppress(BaseException):
                     task._coro.close()
@@ -221,6 +225,7 @@ class TaskRunner:
             finally:
                 if entered and callable(leave):
                     leave()
+                guard.record_call(task.owner, (time.perf_counter() - t0) * 1_000_000.0, step_ok)
 
             if isinstance(yielded, PapyrusFuture):
                 if yielded.done:
@@ -240,8 +245,7 @@ class TaskRunner:
                         self._step(_task, value=None)
                     else:
                         err = RuntimeError(
-                            fut.error
-                            or f"Papyrus call '{fut.script_name}.{fut.func_name}' failed"
+                            fut.error or f"Papyrus call '{fut.script_name}.{fut.func_name}' failed"
                         )
                         self._step(_task, exc=err)
 
@@ -249,6 +253,7 @@ class TaskRunner:
                 return
 
             if isinstance(yielded, _SleepRequest):
+
                 def _on_sleep_done(_task: AsyncTask = task) -> None:
                     _task._timer_id = None
                     if not _task.done and not _task.cancelled:
@@ -263,6 +268,7 @@ class TaskRunner:
                 return
 
             if isinstance(yielded, _EventRequest):
+
                 def _on_event(ev: EventContext, _task: AsyncTask = task) -> None:
                     _task._sub_id = None
                     if _task._timer_id is not None:
@@ -279,6 +285,7 @@ class TaskRunner:
                     predicate=yielded.predicate,
                 )
                 if yielded.timeout is not None:
+
                     def _on_timeout(_task: AsyncTask = task) -> None:
                         _task._timer_id = None
                         if _task._sub_id is not None:

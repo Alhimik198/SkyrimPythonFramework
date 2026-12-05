@@ -71,11 +71,13 @@ def test_event_owner_cleanup_and_exception_isolation(isolated_spf_runtime) -> No
     calls: list[str] = []
 
     with module_owner_context("mod_a"):
+
         @spf.on("actor_death")
         def broken(_e: EventContext) -> None:
             raise RuntimeError("boom in mod_a")
 
     with module_owner_context("mod_b"):
+
         @spf.on("actor_death")
         def healthy(_e: EventContext) -> None:
             calls.append("healthy_ok")
@@ -150,6 +152,7 @@ def test_on_mod_event_decorator_and_subscription_sync(isolated_spf_runtime) -> N
 
 def test_list_registered_hotkeys_with_owner(isolated_spf_runtime) -> None:
     with module_owner_context("test_mod"):
+
         @spf.on_hotkey("F9", shift=True)
         def _hk(_ev: EventContext) -> None:
             pass

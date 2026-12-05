@@ -3,6 +3,7 @@
 #include "Core/Diagnostics.h"
 #include "Core/StringUtils.h"
 #include "Engine/EventBridge.h"
+#include "Engine/GameThreadDispatcher.h"
 #include "Papyrus/PapyrusBridge.h"
 
 namespace SPF::Papyrus
@@ -54,7 +55,7 @@ namespace SPF::Papyrus
 
 	void PapyrusEventHook::SetFilter(std::vector<std::string> a_names)
 	{
-		std::unordered_set<std::string> next;
+		std::unordered_set<std::string, StringHash, std::equal_to<>> next;
 		bool                            wildcard = false;
 		for (auto& n : a_names) {
 			auto lowered = Core::ToLowerAscii(n);
@@ -67,16 +68,16 @@ namespace SPF::Papyrus
 		{
 			std::unique_lock lk(filterMutex_);
 			filter_ = std::move(next);
+			wildcard_.store(wildcard, std::memory_order_release);
 			anySubscribed_.store(wildcard || !filter_.empty(), std::memory_order_release);
 		}
-		wildcard_.store(wildcard, std::memory_order_release);
 	}
 
 	bool PapyrusEventHook::Matches(std::string_view a_lowerName) const
 	{
 		if (wildcard_.load(std::memory_order_acquire)) return true;
 		std::shared_lock lk(filterMutex_);
-		return filter_.contains(std::string(a_lowerName));
+		return filter_.contains(a_lowerName);
 	}
 
 	void PapyrusEventHook::OnEvent(
@@ -85,7 +86,17 @@ namespace SPF::Papyrus
 		if (!anySubscribed_.load(std::memory_order_acquire) || g_hookDepth > 0 || a_name.empty()) {
 			return;
 		}
-		const auto lowered = Core::ToLowerAscii(a_name.c_str());
+		// Lower-case into a stack buffer: the filter check allocates nothing.
+		const std::string_view rawName{ a_name.c_str(), a_name.size() };
+		if (rawName.size() >= 128) {
+			return;
+		}
+		char lowerBuf[128];
+		for (std::size_t i = 0; i < rawName.size(); ++i) {
+			const char ch = rawName[i];
+			lowerBuf[i] = (ch >= 'A' && ch <= 'Z') ? static_cast<char>(ch - 'A' + 'a') : ch;
+		}
+		const std::string_view lowered{ lowerBuf, rawName.size() };
 		if (!Matches(lowered)) {
 			return;
 		}
@@ -108,7 +119,11 @@ namespace SPF::Papyrus
 				}
 			}
 			nlohmann::json args = nlohmann::json::array();
-			if (a_args) {
+			// Packing arguments uses the engine's per-thread scrap heap; only do it on the game
+			// thread. Events sent from other threads (other plugins' workers) arrive without args.
+			const bool onGameThread = Engine::GameThreadDispatcher::GetSingleton()->IsOnGameThread();
+			payload["args_available"] = onGameThread && a_args != nullptr;
+			if (a_args && onGameThread) {
 				RE::BSScrapArray<RE::BSScript::Variable> vars;
 				if ((*a_args)(vars)) {
 					for (std::uint32_t i = 0; i < vars.size(); ++i) {
@@ -117,7 +132,7 @@ namespace SPF::Papyrus
 				}
 			}
 			payload["args"] = std::move(args);
-			Engine::EventBridge::GetSingleton()->EmitSyntheticEvent("papyrus:" + lowered, "papyrus_vm", std::move(payload));
+			Engine::EventBridge::GetSingleton()->EmitSyntheticEvent("papyrus:" + std::string(lowered), "papyrus_vm", std::move(payload));
 			forwarded_.fetch_add(1, std::memory_order_relaxed);
 		} catch (const std::exception& e) {
 			Core::Diagnostics::GetSingleton()->Record("warn", "PapyrusEventHook", e.what());

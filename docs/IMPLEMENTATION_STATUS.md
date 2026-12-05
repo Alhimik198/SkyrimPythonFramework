@@ -9,6 +9,12 @@ Status definitions per `consept.txt` Section 20:
 
 > Note: All C++ Release targets compiled with zero errors/warnings, PE imports/exports were verified with `dumpbin`, native C++ `CTest` passed (`1/1`), `ruff check` passed (`0` errors), `pytest` passed (`53/53`), and MO2 release packaging passed. **Live deployment and Skyrim SE 1.5.97 / AE 1.6.x gameplay verification remain pending.**
 
+## Snapshot 0.1.3 (2026-12-05)
+
+- Release build: 0 errors / 0 warnings; `ctest` 1/1; `ruff check python tools` clean; `pytest` 63 passed.
+- New since 0.1.2: `CallPython*` latent natives (`SPF_Bridge.pex` compiled and shipped in `data/Scripts`), `FormJournal` cosave persistence, zero-JSON event transport with timer-driven worker wake-ups, Dark Orange Control Center theme, audit fixes (watchdog race/re-raise, Papyrus wildcard events, CallPython delivery guarantees, sandbox self-elevation, FormJournal compaction).
+- In-game verification of these features is still pending.
+
 ## Latest Build & Automated Verification Snapshot (2026-12-03)
 
 - **`build\Release\SkyrimPythonFramework.dll`** (`611,840` bytes; `.pdb` `22,925,312` bytes)

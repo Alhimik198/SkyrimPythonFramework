@@ -38,6 +38,7 @@ def resolve_key_vk(key: str | int) -> int:
         return KEY_VK_MAP[norm]
     raise ValueError(f"Unsupported key name: {key!r}")
 
+
 EventHandler = Callable[[EventContext], Any]
 EventPredicate = Callable[[EventContext], bool]
 
@@ -145,7 +146,7 @@ class EventBus:
 
     def recent_events(self, limit: int = 64) -> list[EventContext]:
         items = list(self._history)
-        return items[-max(0, limit):] if limit > 0 else []
+        return items[-max(0, limit) :] if limit > 0 else []
 
     def handler_stats(self) -> list[dict[str, Any]]:
         stats: list[dict[str, Any]] = []
@@ -165,6 +166,11 @@ class EventBus:
     def dispatch(self, event: EventContext, *, now: float | None = None) -> int:
         self._history.append(event)
         subs = list(self._listeners.get(event.name, ()))
+        if event.name.startswith("papyrus:") and event.name != "papyrus:*":
+            wildcard = self._listeners.get("papyrus:*")
+            if wildcard:
+                subs.extend(wildcard)
+                subs.sort(key=lambda s: s.sort_key)
         if not subs:
             return 0
 
@@ -206,12 +212,15 @@ class EventBus:
             executed += 1
 
         if once_ids:
-            current_subs = self._listeners.get(event.name, [])
-            remaining = [s for s in current_subs if s.sub_id not in once_ids]
-            if remaining:
-                self._listeners[event.name] = remaining
-            else:
-                self._listeners.pop(event.name, None)
+            for key in (event.name, "papyrus:*"):
+                current_subs = self._listeners.get(key)
+                if not current_subs:
+                    continue
+                remaining = [s for s in current_subs if s.sub_id not in once_ids]
+                if remaining:
+                    self._listeners[key] = remaining
+                else:
+                    self._listeners.pop(key, None)
             self._sync_subscriptions()
         return executed
 

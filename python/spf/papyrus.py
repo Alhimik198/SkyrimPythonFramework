@@ -182,11 +182,47 @@ _RE_PROPERTY = re.compile(r"^[ \t]*(\w+(?:\[\])?)[ \t]+property[ \t]+(\w+)", re.
 
 
 def _strip_comments(text: str) -> str:
-    text = re.sub(r"\{.*?\}", "", text, flags=re.S)  # block comments / doc comments
-    text = re.sub(r";/.*?/;", "", text, flags=re.S)  # ;/ multi-line /;
-    text = re.sub(r";[^\n]*", "", text)  # line comments
+    """Remove ``{...}``, ``;/ ... /;`` and ``;`` comments, leaving string literals intact."""
+    out: list[str] = []
+    i, n = 0, len(text)
+    while i < n:
+        ch = text[i]
+        if ch == '"':
+            j = i + 1
+            while j < n and text[j] not in '"\n':
+                j += 2 if text[j] == "\\" else 1
+            out.append(text[i : j + 1])
+            i = j + 1
+        elif ch == "{":
+            end = text.find("}", i + 1)
+            i = n if end < 0 else end + 1
+        elif text.startswith(";/", i):
+            end = text.find("/;", i + 2)
+            i = n if end < 0 else end + 2
+        elif ch == ";":
+            end = text.find("\n", i)
+            i = n if end < 0 else end
+        else:
+            out.append(ch)
+            i += 1
     # Join "\" line continuations.
-    return re.sub(r"\\[ \t]*\r?\n", " ", text)
+    return re.sub(r"\\[ \t]*\r?\n", " ", "".join(out))
+
+
+_PSC_ESCAPES = {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}
+
+
+def _unescape_psc(body: str) -> str:
+    out: list[str] = []
+    i = 0
+    while i < len(body):
+        if body[i] == "\\" and i + 1 < len(body):
+            out.append(_PSC_ESCAPES.get(body[i + 1], body[i + 1]))
+            i += 2
+        else:
+            out.append(body[i])
+            i += 1
+    return "".join(out)
 
 
 def _parse_literal(raw: str, type_name: str) -> Any:
@@ -197,7 +233,7 @@ def _parse_literal(raw: str, type_name: str) -> Any:
     if low in ("true", "false"):
         return low == "true"
     if raw.startswith('"') and raw.endswith('"'):
-        return bytes(raw[1:-1], "utf-8").decode("unicode_escape")
+        return _unescape_psc(raw[1:-1])
     try:
         if low.startswith(("0x", "-0x")):
             return int(raw, 16)

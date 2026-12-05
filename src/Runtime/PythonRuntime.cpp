@@ -12,6 +12,7 @@
 
 #pragma warning(push)
 #pragma warning(disable : 4127 4456 4457 4458 4459 4996)
+#include <cmath>
 #include <pybind11/embed.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
@@ -180,6 +181,10 @@ sys.stderr = _SpfLogStream(_spf_native.log_error)
 		// Avoid blocking or calling Py_FinalizeEx if tearing down inside DLL_PROCESS_DETACH.
 		stopRequested_.store(true, std::memory_order_release);
 		Engine::EventBridge::GetSingleton()->RequestStop();
+		// Never join under the loader lock (static destruction runs in DLL_PROCESS_DETACH).
+		if (worker_.joinable()) {
+			worker_.detach();
+		}
 	}
 
 	void PythonRuntime::Start()
@@ -309,6 +314,10 @@ sys.stderr = _SpfLogStream(_spf_native.log_error)
 					if (!next.is_none()) {
 						nextSec = next.cast<double>();
 					}
+					if (!std::isfinite(nextSec) || nextSec < 0.0) {
+						nextSec = 0.05;
+					}
+					nextSec = std::min(nextSec, 1.0);
 					auto ms = std::chrono::milliseconds(static_cast<std::int64_t>(nextSec * 1000.0));
 					waitSlice = std::clamp(ms, kMinWait, kMaxWait);
 				} catch (const py::error_already_set& pyErr) {

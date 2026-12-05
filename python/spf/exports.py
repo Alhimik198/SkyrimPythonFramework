@@ -30,6 +30,7 @@ from typing import Any
 
 from spf import guard
 from spf._backend import get_backend, get_current_owner
+from spf._backend import json_default as _to_json_default
 
 __all__ = ["clear_owner", "handle_call", "list_exports", "papyrus_callable"]
 
@@ -52,6 +53,10 @@ def list_exports() -> list[str]:
     return sorted(_exports)
 
 
+def clear_all() -> None:
+    _exports.clear()
+
+
 def clear_owner(owner: str) -> int:
     keys = [k for k, (_, o) in _exports.items() if o == owner]
     for k in keys:
@@ -61,7 +66,7 @@ def clear_owner(owner: str) -> int:
 
 def _respond(call_id: str, ok: bool, value: Any) -> None:
     try:
-        payload = json.dumps(value, default=str)
+        payload = json.dumps(value, default=_to_json_default)
     except (TypeError, ValueError):
         payload = json.dumps(str(value))
     fn = getattr(get_backend(), "return_python_call", None)

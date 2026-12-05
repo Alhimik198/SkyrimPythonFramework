@@ -90,4 +90,3 @@ def test_state_machine_and_stack_counter(isolated_spf_runtime) -> None:
     assert stacks.consume(2, now=102.0) is True
     assert stacks.count(now=103.0) == 1
     assert stacks.count(now=107.0) == 0  # decayed
-

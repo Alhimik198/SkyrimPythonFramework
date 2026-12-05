@@ -150,10 +150,7 @@ def test_form_authoring_world_and_papyrus_v3_apis(isolated_spf_runtime) -> None:
     assert spf.edit_weapon(cloned.form_id, damage=42, speed=1.35, reach=1.2, crit_damage=15) is True
     assert spf.edit_armor(cloned.form_id, 88.5) is True
     assert (
-        spf.edit_spell(
-            cloned.form_id, cost_override=12, charge_time=0.25, range_val=64.0
-        )
-        is True
+        spf.edit_spell(cloned.form_id, cost_override=12, charge_time=0.25, range_val=64.0) is True
     )
 
     details = spf.get_form_details(cloned.form_id)
@@ -204,7 +201,7 @@ def test_form_authoring_world_and_papyrus_v3_apis(isolated_spf_runtime) -> None:
 def test_typings_examples_and_staging_tool(tmp_path) -> None:
     root = _repo_root()
     stub_files = list((root / "python" / "typings" / "spf").glob("*.pyi"))
-    assert len(stub_files) == 13
+    assert len(stub_files) == 19
     for stub in stub_files:
         ast.parse(stub.read_text(encoding="utf-8"), filename=str(stub))
 

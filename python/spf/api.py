@@ -9,7 +9,7 @@ import uuid
 from collections.abc import Sequence
 from typing import Any
 
-from spf._backend import get_backend, get_current_owner
+from spf._backend import get_backend, get_current_owner, json_default
 from spf.types import (
     PLAYER_FORM_ID,
     ActorExtendedSnapshot,
@@ -110,6 +110,18 @@ def get_paths() -> dict[str, str]:
 
 def get_config() -> dict[str, Any]:
     return dict(get_backend().get_config())
+
+
+def get_form_journal() -> dict[str, Any]:
+    """Persisted form edits/clones of the current save: ``{"ops", "clones", "originals"}``."""
+    fn = getattr(get_backend(), "get_form_journal", None)
+    if not callable(fn):
+        return {"ops": [], "clones": {}, "originals": 0}
+    try:
+        data = json.loads(fn() or "{}")
+    except (TypeError, ValueError):
+        return {"ops": [], "clones": {}, "originals": 0}
+    return data if isinstance(data, dict) else {"ops": [], "clones": {}, "originals": 0}
 
 
 def get_session_info() -> dict[str, Any]:
@@ -424,9 +436,7 @@ def delete_reference(ref_id: int) -> bool:
     return bool(get_backend().delete_reference(int(ref_id)))
 
 
-def evaluate_package(
-    actor_id: int, *, immediate: bool = False, reset_ai: bool = False
-) -> bool:
+def evaluate_package(actor_id: int, *, immediate: bool = False, reset_ai: bool = False) -> bool:
     return bool(get_backend().evaluate_package(int(actor_id), bool(immediate), bool(reset_ai)))
 
 
@@ -480,9 +490,7 @@ def force_ref_into_alias(quest_id: int, alias: int | str, ref_id: int) -> bool:
     alias_id = int(alias) if isinstance(alias, int) else 0
     alias_name = "" if isinstance(alias, int) else str(alias)
     return bool(
-        get_backend().force_ref_into_alias(
-            int(quest_id), alias_id, int(ref_id), alias_name
-        )
+        get_backend().force_ref_into_alias(int(quest_id), alias_id, int(ref_id), alias_name)
     )
 
 
@@ -512,9 +520,7 @@ def set_quest_objective_completed(
     )
 
 
-def set_quest_objective_failed(
-    quest_id: int, objective: int, failed: bool = True
-) -> PapyrusFuture:
+def set_quest_objective_failed(quest_id: int, objective: int, failed: bool = True) -> PapyrusFuture:
     return call_papyrus_method(
         int(quest_id), "Quest", "SetObjectiveFailed", int(objective), bool(failed)
     )
@@ -697,14 +703,12 @@ def dispatch_papyrus_static(script_name: str, func_name: str) -> bool:
     return bool(get_backend().dispatch_papyrus_static(str(script_name), str(func_name)))
 
 
-def call_papyrus_static(
-    script_name: str, func_name: str, *args: Any
-) -> PapyrusFuture:
+def call_papyrus_static(script_name: str, func_name: str, *args: Any) -> PapyrusFuture:
     """Invoke a static Papyrus function with typed args and return an async PapyrusFuture."""
     call_id = uuid.uuid4().hex
     fut = PapyrusFuture(call_id=call_id, script_name=script_name, func_name=func_name)
     _track_papyrus_future(fut)
-    args_json = json.dumps(list(args), ensure_ascii=False)
+    args_json = json.dumps(list(args), ensure_ascii=False, default=json_default)
     ok = bool(
         get_backend().dispatch_papyrus_static_ex(
             str(script_name), str(func_name), args_json, call_id
@@ -725,7 +729,7 @@ def call_papyrus_method(
     call_id = uuid.uuid4().hex
     fut = PapyrusFuture(call_id=call_id, script_name=script_name, func_name=func_name)
     _track_papyrus_future(fut)
-    args_json = json.dumps(list(args), ensure_ascii=False)
+    args_json = json.dumps(list(args), ensure_ascii=False, default=json_default)
     ok = bool(
         get_backend().dispatch_papyrus_method(
             int(form_id), str(script_name), str(func_name), args_json, call_id
@@ -756,7 +760,7 @@ def call_papyrus_handle_method(
     call_id = uuid.uuid4().hex
     fut = PapyrusFuture(call_id=call_id, script_name=script_name, func_name=func_name)
     _track_papyrus_future(fut)
-    args_json = json.dumps(list(args), ensure_ascii=False)
+    args_json = json.dumps(list(args), ensure_ascii=False, default=json_default)
     ok = bool(
         get_backend().dispatch_papyrus_method_handle(
             int(vm_handle), str(script_name), str(func_name), args_json, call_id
@@ -807,11 +811,13 @@ def set_papyrus_property(
     )
 
 
-def papyrus_split_chunks(
-    items: Sequence[Any], *, chunk_size: int = 128
-) -> list[list[Any]]:
-    """Split an arbitrarily long sequence into slices respecting Papyrus's 128-element cap."""
-    size = max(1, min(128, int(chunk_size)))
+PAPYRUS_MAX_ARRAY = 32767
+
+
+def papyrus_split_chunks(items: Sequence[Any], *, chunk_size: int = 128) -> list[list[Any]]:
+    """Split a sequence into slices. The default 128 matches arrays a Papyrus script can create
+    itself (``new Int[128]``); natives accept up to ``PAPYRUS_MAX_ARRAY`` (32767) elements."""
+    size = max(1, min(PAPYRUS_MAX_ARRAY, int(chunk_size)))
     data = list(items)
     return [data[i : i + size] for i in range(0, len(data), size)]
 
@@ -881,9 +887,7 @@ def generate_papyrus_bridge_script(
     """Generate a ready-to-compile CK `.psc` bridge script forwarding events to `SPF_Bridge`."""
     clean_name = re.sub(r"[^A-Za-z0-9_]", "_", script_name.strip()) or "SPF_AutoBridge"
     selected = (
-        tuple(events)
-        if events is not None
-        else _DEFAULT_PSC_EVENTS.get(extends, ("OnInit",))
+        tuple(events) if events is not None else _DEFAULT_PSC_EVENTS.get(extends, ("OnInit",))
     )
     lines = [
         f"Scriptname {clean_name} extends {extends}",
@@ -936,8 +940,7 @@ _PSC_EVENT_TEMPLATES: dict[str, tuple[str, ...]] = {
         "    If akAggressor != None",
         "        aggId = akAggressor.GetFormID()",
         "    EndIf",
-        '    SPF_Bridge.EmitEventWithForm("{prefix}_hit", Self, '
-        '"{\\"cause_id\\":" + aggId + "}")',
+        '    SPF_Bridge.EmitEventWithForm("{prefix}_hit", Self, "{\\"cause_id\\":" + aggId + "}")',
         "EndEvent",
     ),
     "OnLoad": (

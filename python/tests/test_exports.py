@@ -43,3 +43,12 @@ def test_failing_and_async_exports(isolated_spf_runtime):
 
     scheduler.tick(1e9)
     assert ("pc:4", True, {"form_id": 20}) in isolated_spf_runtime.python_call_results
+
+
+def test_form_like_results_serialize_to_form_id():
+    from spf.exports import _to_json_default
+
+    class Snap:
+        form_id = 0x14
+
+    assert _to_json_default(Snap()) == {"form_id": 0x14}

@@ -37,9 +37,7 @@ def _find_npc_by_aim_ray(player: spf.ActorSnapshot) -> spf.ActorSnapshot | None:
     eye_y = player.pos.y
     eye_z = player.pos.z + 115.0
 
-    refs = spf.get_references_in_range(
-        spf.PLAYER_FORM_ID, MAX_AIM_RANGE, 64, actors_only=True
-    )
+    refs = spf.get_references_in_range(spf.PLAYER_FORM_ID, MAX_AIM_RANGE, 64, actors_only=True)
     if not refs:
         return None
 
@@ -103,9 +101,7 @@ def _release_all(reason: str) -> None:
         _release_follow_package(npc_id, reason, notify=False)
 
 
-def _summon_npc(
-    npc: spf.ActorSnapshot, player: spf.ActorSnapshot, source: str
-) -> None:
+def _summon_npc(npc: spf.ActorSnapshot, player: spf.ActorSnapshot, source: str) -> None:
     if npc.is_dead or npc.form_id == spf.PLAYER_FORM_ID:
         return
     npc_id = npc.form_id

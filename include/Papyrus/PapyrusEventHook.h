@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include <shared_mutex>
 #include <unordered_set>
@@ -28,8 +28,14 @@ namespace SPF::Papyrus
 		PapyrusEventHook() = default;
 		bool Matches(std::string_view a_lowerName) const;
 
-		mutable std::shared_mutex       filterMutex_;
-		std::unordered_set<std::string> filter_;
+		struct StringHash
+		{
+			using is_transparent = void;
+			std::size_t operator()(std::string_view a_sv) const noexcept { return std::hash<std::string_view>{}(a_sv); }
+		};
+
+		mutable std::shared_mutex                                         filterMutex_;
+		std::unordered_set<std::string, StringHash, std::equal_to<>> filter_;
 		std::atomic<bool>               anySubscribed_{ false };
 		std::atomic<bool>               wildcard_{ false };
 		std::atomic<bool>               installed_{ false };

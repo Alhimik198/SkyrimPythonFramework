@@ -163,7 +163,43 @@ def test_on_event_syncs_native_filter_and_dispatches(backend):
         got.append(ev.payload["args"])
 
     assert "papyrus:onactorkilled" in synced[-1]
-    payload = {"event": "OnActorKilled", "form_id": 0x14, "args": [{"form_id": 1}, {"form_id": 0x14}]}
-    bus.dispatch(EventContext.from_dict({"name": "papyrus:onactorkilled", "source": "papyrus_vm", "payload": payload}))
-    bus.dispatch(EventContext.from_dict({"name": "papyrus:onactorkilled", "source": "papyrus_vm", "payload": {**payload, "form_id": 7}}))
+    payload = {
+        "event": "OnActorKilled",
+        "form_id": 0x14,
+        "args": [{"form_id": 1}, {"form_id": 0x14}],
+    }
+    bus.dispatch(
+        EventContext.from_dict(
+            {"name": "papyrus:onactorkilled", "source": "papyrus_vm", "payload": payload}
+        )
+    )
+    bus.dispatch(
+        EventContext.from_dict(
+            {
+                "name": "papyrus:onactorkilled",
+                "source": "papyrus_vm",
+                "payload": {**payload, "form_id": 7},
+            }
+        )
+    )
     assert got == [[{"form_id": 1}, {"form_id": 0x14}]]
+
+
+def test_papyrus_wildcard_listener_receives_events():
+    from spf.events import EventBus
+    from spf.types import EventContext
+
+    bus = EventBus()
+    seen = []
+    bus.subscribe("papyrus:*", lambda ev: seen.append(ev.name))
+    bus.dispatch(EventContext("papyrus:onhit", "papyrus_vm", 0, 0, {}))
+    assert seen == ["papyrus:onhit"]
+
+
+def test_parse_psc_keeps_strings_with_semicolons_and_cyrillic():
+    from spf import papyrus
+
+    src = 'Scriptname X Hidden\nFunction F(String a = "a;b{c}", String b = "Привет") Global Native ; c\n'
+    sigs = papyrus.parse_psc(src)
+    text = repr(sigs)
+    assert "a;b{c}" in text and "Привет" in text

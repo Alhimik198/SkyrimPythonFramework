@@ -6,7 +6,7 @@ import importlib
 import importlib.util
 import sys
 import traceback
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from types import CodeType, ModuleType
 
@@ -31,7 +31,6 @@ class LoadedModuleState:
     load_count: int = 0
     last_error: str | None = None
     quarantined: bool = False
-    registered_submodules: list[str] = field(default_factory=list)
 
 
 class ModuleManager:
@@ -163,7 +162,9 @@ class ModuleManager:
             existing = self.modules.get(mod_id)
             if existing is not None:
                 existing.last_error = syntax_err
-                existing.quarantined = True
+                # The previous version keeps running (rollback); only mark it broken if nothing
+                # is loaded, otherwise the guard could no longer quarantine a live module.
+                existing.quarantined = existing.py_module is None
             else:
                 self.modules[mod_id] = LoadedModuleState(
                     manifest=manifest,
@@ -245,12 +246,29 @@ class ModuleManager:
         if state.py_module is not None:
             on_unload = getattr(state.py_module, "on_unload", None)
             if callable(on_unload):
-                try:
-                    with module_owner_context(mod_id):
-                        on_unload()
-                except Exception as exc:  # noqa: BLE001
-                    get_backend().log_warn(f"on_unload error in '{mod_id}': {exc}")
+                with module_owner_context(mod_id):
+                    guard.run(on_unload, f"on_unload [{mod_id}]", mod_id)
         self._cleanup_module_runtime(mod_id, state.py_module_name)
+        self._purge_local_modules(state.module_dir)
+
+    @staticmethod
+    def _purge_local_modules(module_dir: Path) -> None:
+        """Drop helper modules imported from the module folder (``import helper``) so a reload
+        picks up their new code too."""
+        try:
+            root = str(module_dir.resolve()).lower().rstrip("/\\")
+        except OSError:
+            return
+        for key, mod in list(sys.modules.items()):
+            file = getattr(mod, "__file__", None)
+            if not file:
+                continue
+            try:
+                path = str(Path(file).resolve()).lower()
+            except (OSError, ValueError):
+                continue
+            if path.startswith(root + "\\") or path.startswith(root + "/"):
+                sys.modules.pop(key, None)
 
     def _cleanup_module_runtime(self, mod_id: str, py_name: str) -> None:
         registry.deactivate_owner(mod_id)
@@ -285,8 +303,10 @@ class ModuleManager:
         for target_id in targets:
             prev = self.modules.get(target_id)
             prev_count = prev.load_count if prev else 0
-            manifest_path = (prev.module_dir / "spf_module.json") if prev else (
-                self.scripts_dir / target_id / "spf_module.json"
+            manifest_path = (
+                (prev.module_dir / "spf_module.json")
+                if prev
+                else (self.scripts_dir / target_id / "spf_module.json")
             )
             if not manifest_path.is_file():
                 self.unload_module(target_id)
@@ -412,7 +432,7 @@ class ModuleManager:
                     k: stats.get(st.manifest.id, {}).get(k, 0)
                     for k in ("calls", "errors", "timeouts", "avg_us", "max_us", "total_ms")
                 },
-                "trust_level": sandbox.effective_trust(st.manifest.trust_level),
+                "trust_level": sandbox.effective_trust(st.manifest.trust_level, st.manifest.id),
                 "id": st.manifest.id,
                 "name": st.manifest.name,
                 "version": st.manifest.version,

@@ -246,8 +246,10 @@ class BehaviorManager:
             )
             reg.sub_ids.append(sub_id)
 
-        if reg.tick_interval is not None and reg.tick_interval > 0.0 and _is_overridden(
-            behavior_cls, "on_tick"
+        if (
+            reg.tick_interval is not None
+            and reg.tick_interval > 0.0
+            and _is_overridden(behavior_cls, "on_tick")
         ):
             reg.timer_id = scheduler.every(
                 reg.tick_interval,
@@ -319,9 +321,7 @@ class BehaviorManager:
         if reg.predicate is not None and not reg.predicate(form_id, ev):
             return False
 
-        return bool(
-            reg.has_static_filter or reg.keywords_lower or reg.form_types or reg.predicate
-        )
+        return bool(reg.has_static_filter or reg.keywords_lower or reg.form_types or reg.predicate)
 
     def _get_or_attach(self, reg: _BehaviorRegistration, form_id: int) -> FormBehavior:
         existing = reg.instances.get(form_id)

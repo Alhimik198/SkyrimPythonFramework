@@ -85,8 +85,7 @@ def stage_spf_layout(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
-            "Prepare Data/SKSE/Plugins/SkyrimPythonFramework "
-            "with CPython 3.13 and SPF SDK."
+            "Prepare Data/SKSE/Plugins/SkyrimPythonFramework with CPython 3.13 and SPF SDK."
         )
     )
     parser.add_argument(

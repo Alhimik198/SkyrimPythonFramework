@@ -149,9 +149,7 @@ class InMemoryAiMixin:
     def stop_alarm_on_actor(self, actor_id: int) -> bool:
         return self._record_ai("stop_alarm_on_actor", actor_id)
 
-    def set_headtrack_target(
-        self, actor_id: int, target_ref_id: int, track_type: int = 2
-    ) -> bool:
+    def set_headtrack_target(self, actor_id: int, target_ref_id: int, track_type: int = 2) -> bool:
         return self._record_ai("set_headtrack_target", actor_id, target_ref_id, track_type)
 
     def set_headtrack_position(self, actor_id: int, x: float, y: float, z: float) -> bool:
@@ -388,9 +386,7 @@ class InMemoryAiMixin:
     ) -> bool:
         return self._record_ai("trespass_alarm", actor_id, trespasser_id, ownership_id, crime)
 
-    def clear_quest_alias(
-        self, quest_id: int, alias_id: int = 0, alias_name: str = ""
-    ) -> bool:
+    def clear_quest_alias(self, quest_id: int, alias_id: int = 0, alias_name: str = "") -> bool:
         key: int | str = alias_name.lower() if alias_name else alias_id
         self.quest_alias_refs.pop((quest_id, key), None)
         return self._record_ai("clear_quest_alias", quest_id, alias_id, alias_name)
@@ -429,9 +425,7 @@ class InMemoryAiMixin:
     def play_ref_animation(self, ref_id: int, from_seq: str, to_seq: str) -> bool:
         return self._record_ai("play_ref_animation", ref_id, from_seq, to_seq)
 
-    def apply_effect_shader(
-        self, ref_id: int, shader_id: int, duration: float = -1.0
-    ) -> bool:
+    def apply_effect_shader(self, ref_id: int, shader_id: int, duration: float = -1.0) -> bool:
         return self._record_ai("apply_effect_shader", ref_id, shader_id, duration)
 
     def apply_art_object(self, ref_id: int, art_id: int, duration: float = -1.0) -> bool:

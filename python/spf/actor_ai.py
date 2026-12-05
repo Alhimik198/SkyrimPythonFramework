@@ -157,9 +157,7 @@ def set_headtrack_target(
 
 def set_headtrack_position(actor_id: int, x: float, y: float, z: float) -> bool:
     """Make `actor_id`'s head look at world coordinates `(x, y, z)`."""
-    return bool(
-        get_backend().set_headtrack_position(int(actor_id), float(x), float(y), float(z))
-    )
+    return bool(get_backend().set_headtrack_position(int(actor_id), float(x), float(y), float(z)))
 
 
 def clear_headtrack_target(
@@ -251,14 +249,10 @@ def interrupt_cast(actor_id: int, *, restore_magicka: bool = False) -> bool:
     return bool(get_backend().interrupt_cast(int(actor_id), bool(restore_magicka)))
 
 
-def knock_explosion(
-    actor_id: int, x: float, y: float, z: float, magnitude: float = 1.0
-) -> bool:
+def knock_explosion(actor_id: int, x: float, y: float, z: float, magnitude: float = 1.0) -> bool:
     """Apply an explosion impulse/ragdoll knockback from `(x, y, z)` to `actor_id`."""
     return bool(
-        get_backend().knock_explosion(
-            int(actor_id), float(x), float(y), float(z), float(magnitude)
-        )
+        get_backend().knock_explosion(int(actor_id), float(x), float(y), float(z), float(magnitude))
     )
 
 
@@ -453,9 +447,7 @@ def clear_quest_alias(
 ) -> bool:
     """Clear a `ReferenceAlias` on an ESP/ESM quest via native VM dispatch."""
     resolved_id = int(alias) if isinstance(alias, int) and alias != 0 else int(alias_id)
-    resolved_name = (
-        str(alias) if isinstance(alias, str) and alias else str(alias_name)
-    )
+    resolved_name = str(alias) if isinstance(alias, str) and alias else str(alias_name)
     return bool(get_backend().clear_quest_alias(int(quest_id), resolved_id, resolved_name))
 
 

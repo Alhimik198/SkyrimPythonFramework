@@ -34,6 +34,7 @@ namespace SPF::Engine
 		void Load(SKSE::SerializationInterface* a_intfc, std::uint32_t a_version, std::uint32_t a_length);
 		void Revert();          // game thread: restore originals, clear journal
 		void ReplayPending();   // game thread, after kPostLoadGame
+		void DiscardPending();  // load failed: drop the journal read from the cosave
 
 		std::string   JournalJson() const;
 		std::size_t   Size() const;
@@ -51,6 +52,8 @@ namespace SPF::Engine
 		std::unordered_map<std::string, RE::FormID>    clones_;      // clone key -> live form id
 		std::unordered_map<RE::FormID, std::string>    cloneKeys_;   // live form id -> clone key
 		std::unordered_map<std::string, RE::FormID>    clonePool_;   // "template|key" -> reusable clone
+		std::unordered_map<RE::FormID, std::string>    cloneEditorIds_;  // editor ids we assigned to clones
+		void Compact(nlohmann::json& a_op);  // drop earlier ops a new op supersedes
 		std::vector<std::pair<RE::FormID, std::pair<std::string, nlohmann::json>>> originals_;
 		std::uint32_t                                  nextCloneSeq_{ 1 };
 	};

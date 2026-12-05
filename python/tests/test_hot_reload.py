@@ -50,7 +50,9 @@ def test_hot_reload_rollback_and_dependency_cascade(tmp_path, isolated_spf_runti
     runtime_loop.tick("[]", ["base_mod/main.py"], 10.0)
 
     mgr = runtime_loop.get_module_manager()
-    assert mgr is not None and mgr.modules["base_mod"].quarantined is True
+    state = mgr.modules["base_mod"] if mgr is not None else None
+    assert state is not None and state.quarantined is False and state.py_module is not None
+    assert "SyntaxError" in (state.last_error or "")
     assert bus.subscriber_count("ping") == 1
 
     # Valid edit to base_mod reloads BOTH base_mod and dependent child_mod cleanly

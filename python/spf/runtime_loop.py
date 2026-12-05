@@ -97,11 +97,12 @@ def _run_repl(code: str) -> None:
             try:
                 compiled = compile(code, "<console>", "eval")
             except SyntaxError:
-                exec(compile(code, "<console>", "exec"), _repl_ns)  # noqa: S102
+                exec_code = compile(code, "<console>", "exec")
+                guard.run_strict(lambda: exec(exec_code, _repl_ns))  # noqa: S102
                 val, is_expr = None, False
             else:
-                val, is_expr = eval(compiled, _repl_ns), True  # noqa: S307
-    except Exception as exc:  # noqa: BLE001
+                val, is_expr = guard.run_strict(lambda: eval(compiled, _repl_ns)), True  # noqa: S307
+    except (Exception, guard.ScriptTimeout) as exc:  # noqa: BLE001
         report("error", f">>> {code}  !! {type(exc).__name__}: {exc}")
         return
     printed = out.getvalue().rstrip()
@@ -219,6 +220,8 @@ def shutdown() -> None:
     if _manager is not None:
         _manager.shutdown()
         _manager = None
+    exports.clear_all()
+    sandbox.uninstall()
     registry.deactivate_all()
     behavior_manager.clear_all()
     task_runner.clear_all()

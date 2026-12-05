@@ -81,11 +81,15 @@ def test_sandbox_blocks_by_trust_level(isolated_spf_runtime, tmp_path):
         "import spf\n@spf.on('go')\ndef h(ev):\n    import subprocess  # noqa\n",
     )
     _write_module(scripts, "net", "import socket\n", trust="restricted")
+    _write_module(scripts, "sneaky", "import ctypes\n", trust="trusted")
+    isolated_spf_runtime.config["trusted_modules"] = "power"
     runtime_loop.bootstrap(str(scripts))
     states = {s["id"]: s for s in runtime_loop._manager.summarize_states()}
     assert states["plain"]["quarantined"] and "SPF sandbox" in states["plain"]["last_error"]
     assert not states["power"]["quarantined"] and states["power"]["trust_level"] == "trusted"
     assert states["net"]["quarantined"]
+    # claiming "trusted" without being listed in trusted_modules does not grant it
+    assert states["sneaky"]["quarantined"] and states["sneaky"]["trust_level"] == "standard"
     assert not states["lazy"]["quarantined"]
     _tick([{"name": "go", "source": "t", "payload": {}}])
     assert any(
@@ -100,3 +104,13 @@ def test_default_trust_trusted_disables_guard(isolated_spf_runtime):
     assert sandbox.effective_trust("standard") == "trusted"
     isolated_spf_runtime.config["default_trust_level"] = "standard"
     assert sandbox.effective_trust("bogus") == "standard"
+
+
+def test_sandbox_blocks_os_system_and_import_globals_bypass(isolated_spf_runtime, tmp_path):
+    scripts = tmp_path / "s3"
+    _write_module(scripts, "osys", "import os\nos.system('echo hi')\n")
+    _write_module(scripts, "bypass", "__import__('subprocess', {})\n")
+    runtime_loop.bootstrap(str(scripts))
+    states = {s["id"]: s for s in runtime_loop._manager.summarize_states()}
+    assert states["osys"]["quarantined"] and "os.system" in states["osys"]["last_error"]
+    assert states["bypass"]["quarantined"] and "SPF sandbox" in states["bypass"]["last_error"]

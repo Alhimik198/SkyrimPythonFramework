@@ -956,7 +956,10 @@ namespace SPF::UI
 			if (a_controlOpen) {
 				ImGui::SetNextWindowSize(ImVec2(880.0f, 580.0f), ImGuiCond_FirstUseEver);
 				bool openFlag = IsOpen();
-				if (ImGui::Begin("Skyrim Python Framework - Control Center (Shift+F5)", &openFlag)) {
+				const auto& uiCfg = Core::ConfigManager::GetSingleton()->Get();
+				const auto  title = std::format("Skyrim Python Framework - Control Center ({})###SPFControlCenter",
+					 FormatCombo(uiCfg.uiToggleVk, uiCfg.uiToggleShift, uiCfg.uiToggleCtrl, uiCfg.uiToggleAlt));
+				if (ImGui::Begin(title.c_str(), &openFlag)) {
 					if (ImGui::BeginTabBar("SPFTabs")) {
 						if (ImGui::BeginTabItem("Overview")) {
 							DrawOverviewTab();
@@ -1267,7 +1270,11 @@ namespace SPF::UI
 		if (ImGui::Checkbox("Pause", &eventsPaused_) && eventsPaused_) {
 			eventsFrozen_ = Runtime::RuntimeTelemetry::GetSingleton()->RecentEvents(256);
 		}
-		const auto events = eventsPaused_ ? eventsFrozen_ : Runtime::RuntimeTelemetry::GetSingleton()->RecentEvents(256);
+		decltype(eventsFrozen_) liveEvents;
+		if (!eventsPaused_) {
+			liveEvents = Runtime::RuntimeTelemetry::GetSingleton()->RecentEvents(256);
+		}
+		const auto& events = eventsPaused_ ? eventsFrozen_ : liveEvents;
 		const std::string_view filter(eventsFilterBuf_);
 		std::size_t shown = 0;
 		if (ImGui::BeginChild("SPFEventsScroll", ImVec2(0, 0), true)) {
@@ -1288,9 +1295,34 @@ namespace SPF::UI
 		ImGui::EndChild();
 	}
 
+	void ControlCenter::RequestDescribe(std::string a_script)
+	{
+		// Describing may load a .pex from disk/BSA; never do that inside the render hook.
+		{
+			std::scoped_lock lk(describeMutex_);
+			describeInFlight_ = true;
+		}
+		const bool posted = Engine::GameThreadDispatcher::GetSingleton()->PostMutation(
+			"UiDescribeScript",
+			[this, name = std::move(a_script)]() {
+				auto json = Papyrus::PapyrusBridge::DescribeScriptOnGameThread(name);
+				std::scoped_lock lk(describeMutex_);
+				describeResult_ = std::move(json);
+			},
+			false);
+		if (!posted) {
+			std::scoped_lock lk(describeMutex_);
+			describeInFlight_ = false;
+		}
+	}
+
 	void ControlCenter::DrawDiagnosticsTab()
 	{
 		ImGui::SetNextItemWidth(-90.0f);
+		if (refocusEval_) {
+			ImGui::SetKeyboardFocusHere();  // focus the input drawn next (after Run / Enter)
+			refocusEval_ = false;
+		}
 		const bool submitted = ImGui::InputTextWithHint("##pyeval", "Python (persistent namespace; e.g. spf.get_player())",
 			evalInputBuf_, sizeof(evalInputBuf_), ImGuiInputTextFlags_EnterReturnsTrue);
 		ImGui::SameLine();
@@ -1300,7 +1332,7 @@ namespace SPF::UI
 				"ui",
 				nlohmann::json{ { "code", std::string(evalInputBuf_) } });
 			evalInputBuf_[0] = '\0';
-			ImGui::SetKeyboardFocusHere(-1);
+			refocusEval_ = true;
 		}
 		ImGui::Checkbox("info", &diagShowInfo_);
 		ImGui::SameLine();
@@ -1404,12 +1436,25 @@ namespace SPF::UI
 		ImGui::TextWrapped(
 			"Inspect any Papyrus script loaded by the VM - vanilla, SKSE, or natives added by other plugins "
 			"(PapyrusExtender, PapyrusUtil, JContainers...) - and call its functions. Python: spf.papyrus.script(name).Func(...)");
+		{
+			std::scoped_lock lk(describeMutex_);
+			if (describeResult_) {
+				papyrusDescribeJson_ = std::move(*describeResult_);
+				describeResult_.reset();
+				describeInFlight_ = false;
+			}
+		}
 		ImGui::SetNextItemWidth(260.0f);
 		const bool enter = ImGui::InputText("Script", papyrusScriptBuf_, sizeof(papyrusScriptBuf_), ImGuiInputTextFlags_EnterReturnsTrue);
 		ImGui::SameLine();
 		if (ImGui::Button("Describe") || enter) {
-			papyrusDescribeJson_ = Papyrus::PapyrusBridge::DescribeScriptOnGameThread(papyrusScriptBuf_);
+			RequestDescribe(papyrusScriptBuf_);
 			papyrusSelectedFn_.clear();
+		}
+		ImGui::SameLine();
+		if (describeInFlight_) {
+			ImGui::SameLine();
+			ImGui::TextDisabled("loading...");
 		}
 		ImGui::SameLine();
 		if (ImGui::Button("List loaded scripts")) {
@@ -1432,7 +1477,7 @@ namespace SPF::UI
 			for (const auto& [label, scriptName] : kKnown) {
 				if (ImGui::SmallButton(std::format("{} ({})", label, scriptName).c_str())) {
 					std::snprintf(papyrusScriptBuf_, sizeof(papyrusScriptBuf_), "%s", scriptName);
-					papyrusDescribeJson_ = Papyrus::PapyrusBridge::DescribeScriptOnGameThread(scriptName);
+					RequestDescribe(scriptName);
 					papyrusSelectedFn_.clear();
 				}
 			}
@@ -1446,7 +1491,7 @@ namespace SPF::UI
 					if (!ContainsCaseInsensitive(name, papyrusFilterBuf_)) continue;
 					if (ImGui::Selectable(name.c_str())) {
 						std::snprintf(papyrusScriptBuf_, sizeof(papyrusScriptBuf_), "%s", name.c_str());
-						papyrusDescribeJson_ = Papyrus::PapyrusBridge::DescribeScriptOnGameThread(name);
+						RequestDescribe(name);
 						papyrusSelectedFn_.clear();
 					}
 				}
@@ -1490,7 +1535,10 @@ namespace SPF::UI
 				for (const auto& fn : fns) {
 					const auto name = fn.value("name", std::string{});
 					const bool sel = papyrusSelectedFn_ == name && papyrusSelectedIsGlobal_ == isGlobal;
-					if (ImGui::Selectable(fmtFn(fn).c_str(), sel)) {
+					ImGui::PushID(isGlobal ? 1 : 0);
+					const bool clicked = ImGui::Selectable(fmtFn(fn).c_str(), sel);
+					ImGui::PopID();
+					if (clicked) {
 						papyrusSelectedFn_ = name;
 						papyrusSelectedIsGlobal_ = isGlobal;
 						nlohmann::json tmpl = nlohmann::json::array();

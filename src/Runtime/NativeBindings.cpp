@@ -30,6 +30,29 @@ namespace py = pybind11;
 
 namespace
 {
+	// Releases the GIL for a game-thread round trip and pauses the script watchdog clock, so a
+	// slow frame (cell load) is not billed to the calling script as handler time.
+	class WorkerRelease
+	{
+	public:
+		WorkerRelease() :
+			suspended_(SPF::Runtime::ScriptWatchdog::GetSingleton()->Suspend())
+		{}
+		~WorkerRelease()
+		{
+			release_.reset();  // re-acquire the GIL first: Resume runs on the worker with the GIL
+			if (suspended_) {
+				SPF::Runtime::ScriptWatchdog::GetSingleton()->Resume();
+			}
+		}
+		WorkerRelease(const WorkerRelease&) = delete;
+		WorkerRelease& operator=(const WorkerRelease&) = delete;
+
+	private:
+		bool                                   suspended_;
+		std::optional<py::gil_scoped_release> release_{ std::in_place };
+	};
+
 	py::dict Vec3ToDict(const SPF::Engine::Vec3& a_v)
 	{
 		py::dict d;
@@ -379,6 +402,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 		d["max_task_queue"] = cfg.maxTaskQueue;
 		d["event_batch_size"] = cfg.eventBatchSize;
 		d["default_trust_level"] = cfg.defaultTrustLevel;
+		d["trusted_modules"] = cfg.trustedModules;
 		d["handler_timeout_ms"] = cfg.handlerTimeoutMs;
 		d["quarantine_error_streak"] = cfg.quarantineErrorStreak;
 		d["quarantine_timeouts"] = cfg.quarantineTimeouts;
@@ -441,7 +465,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("get_player", []() -> py::object {
 		std::optional<SPF::Engine::ActorSnapshot> snap;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			snap = SPF::Engine::GameApi::GetPlayerSnapshot();
 		}
 		return (snap && snap->formId != 0) ? py::object(ActorSnapshotToDict(*snap)) : py::none();
@@ -450,7 +474,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("get_actor", [](std::uint32_t a_formId) -> py::object {
 		std::optional<SPF::Engine::ActorSnapshot> snap;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			snap = SPF::Engine::GameApi::GetActorSnapshot(a_formId);
 		}
 		return (snap && snap->formId != 0) ? py::object(ActorSnapshotToDict(*snap)) : py::none();
@@ -459,7 +483,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("get_actor_extended", [](std::uint32_t a_formId) -> py::object {
 		std::optional<SPF::Engine::ActorExtendedSnapshot> snap;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			snap = SPF::Engine::GameApi::GetActorExtendedSnapshot(a_formId);
 		}
 		return (snap && snap->valid) ? py::object(ActorExtendedToDict(*snap)) : py::none();
@@ -468,7 +492,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("has_perk", [](std::uint32_t a_actorId, std::uint32_t a_perkId) -> py::object {
 		std::optional<bool> res;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			res = SPF::Engine::GameApi::HasPerk(a_actorId, a_perkId);
 		}
 		return res ? py::object(py::bool_(*res)) : py::none();
@@ -477,7 +501,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("has_spell", [](std::uint32_t a_actorId, std::uint32_t a_spellId) -> py::object {
 		std::optional<bool> res;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			res = SPF::Engine::GameApi::HasSpell(a_actorId, a_spellId);
 		}
 		return res ? py::object(py::bool_(*res)) : py::none();
@@ -486,7 +510,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("has_keyword", [](std::uint32_t a_actorId, const std::string& a_kwEditorId) -> py::object {
 		std::optional<bool> res;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			res = SPF::Engine::GameApi::HasKeyword(a_actorId, a_kwEditorId);
 		}
 		return res ? py::object(py::bool_(*res)) : py::none();
@@ -495,7 +519,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("get_detection_level", [](std::uint32_t a_observerId, std::uint32_t a_targetId) -> py::object {
 		std::optional<std::int32_t> res;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			res = SPF::Engine::GameApi::GetDetectionLevel(a_observerId, a_targetId);
 		}
 		return res ? py::object(py::int_(*res)) : py::none();
@@ -504,7 +528,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("get_references_in_range", [](std::uint32_t a_originId, float a_radius, std::size_t a_maxResults, bool a_actorsOnly) -> py::object {
 		std::optional<std::vector<SPF::Engine::NearbyRefSnapshot>> refs;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			refs = SPF::Engine::GameApi::GetReferencesInRange(a_originId, a_radius, a_maxResults, a_actorsOnly);
 		}
 		return refs ? py::object(NearbyRefsToList(*refs)) : py::none();
@@ -513,7 +537,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("get_crosshair_ref", []() -> py::object {
 		std::optional<SPF::Engine::NearbyRefSnapshot> snap;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			snap = SPF::Engine::GameApi::GetCrosshairRef();
 		}
 		return (snap && snap->formId != 0) ? py::object(NearbyRefToDict(*snap)) : py::none();
@@ -522,7 +546,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("get_graph_var_float", [](std::uint32_t a_actorId, const std::string& a_varName) -> py::object {
 		std::optional<float> res;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			res = SPF::Engine::GameApi::GetGraphVariableFloat(a_actorId, a_varName);
 		}
 		return res ? py::object(py::float_(*res)) : py::none();
@@ -531,7 +555,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("get_graph_var_int", [](std::uint32_t a_actorId, const std::string& a_varName) -> py::object {
 		std::optional<std::int32_t> res;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			res = SPF::Engine::GameApi::GetGraphVariableInt(a_actorId, a_varName);
 		}
 		return res ? py::object(py::int_(*res)) : py::none();
@@ -540,7 +564,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("get_graph_var_bool", [](std::uint32_t a_actorId, const std::string& a_varName) -> py::object {
 		std::optional<bool> res;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			res = SPF::Engine::GameApi::GetGraphVariableBool(a_actorId, a_varName);
 		}
 		return res ? py::object(py::bool_(*res)) : py::none();
@@ -549,7 +573,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("get_actor_value", [](std::uint32_t a_formId, const std::string& a_avName) -> py::object {
 		std::optional<SPF::Engine::ActorValueSnapshot> snap;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			snap = SPF::Engine::GameApi::GetActorValue(a_formId, a_avName);
 		}
 		return (snap && snap->valid) ? py::object(ActorValueToDict(*snap)) : py::none();
@@ -558,7 +582,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("lookup_form", [](std::uint32_t a_formId) -> py::object {
 		std::optional<SPF::Engine::FormSnapshot> snap;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			snap = SPF::Engine::GameApi::LookupForm(a_formId);
 		}
 		return (snap && snap->valid) ? py::object(FormSnapshotToDict(*snap)) : py::none();
@@ -567,7 +591,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("lookup_form_by_editor_id", [](const std::string& a_editorId) -> py::object {
 		std::optional<SPF::Engine::FormSnapshot> snap;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			snap = SPF::Engine::GameApi::LookupFormByEditorId(a_editorId);
 		}
 		return (snap && snap->valid) ? py::object(FormSnapshotToDict(*snap)) : py::none();
@@ -576,7 +600,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("lookup_form_by_mod_and_id", [](const std::string& a_plugin, std::uint32_t a_localId) -> py::object {
 		std::optional<SPF::Engine::FormSnapshot> snap;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			snap = SPF::Engine::GameApi::LookupFormByModAndId(a_plugin, a_localId);
 		}
 		return (snap && snap->valid) ? py::object(FormSnapshotToDict(*snap)) : py::none();
@@ -585,7 +609,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("lookup_form_by_stable_key", [](const std::string& a_stableKey) -> py::object {
 		std::optional<SPF::Engine::FormSnapshot> snap;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			snap = SPF::Engine::GameApi::LookupFormByStableKey(a_stableKey);
 		}
 		return (snap && snap->valid) ? py::object(FormSnapshotToDict(*snap)) : py::none();
@@ -594,7 +618,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("get_world", []() -> py::object {
 		std::optional<SPF::Engine::WorldSnapshot> snap;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			snap = SPF::Engine::GameApi::GetWorldSnapshot();
 		}
 		return (snap && snap->valid) ? py::object(WorldSnapshotToDict(*snap)) : py::none();
@@ -603,7 +627,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("get_inventory", [](std::uint32_t a_formId, std::size_t a_limit) -> py::object {
 		std::optional<std::vector<SPF::Engine::InventoryItemSnapshot>> items;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			items = SPF::Engine::GameApi::GetInventory(a_formId, a_limit);
 		}
 		return items ? py::object(InventoryToList(*items)) : py::none();
@@ -612,7 +636,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("place_at_me", [](std::uint32_t a_anchorId, std::uint32_t a_baseFormId, bool a_forcePersist, bool a_initiallyDisabled) -> py::object {
 		std::optional<SPF::Engine::NearbyRefSnapshot> snap;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			snap = SPF::Engine::GameApi::PlaceAtMe(a_anchorId, a_baseFormId, a_forcePersist, a_initiallyDisabled);
 		}
 		return (snap && snap->formId != 0) ? py::object(NearbyRefToDict(*snap)) : py::none();
@@ -621,7 +645,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("is_in_dialogue_with_player", [](std::uint32_t a_actorId) -> py::object {
 		std::optional<bool> res;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			res = SPF::Engine::GameApi::IsInDialogueWithPlayer(a_actorId);
 		}
 		return res ? py::object(py::bool_(*res)) : py::none();
@@ -630,7 +654,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("get_dialogue_speaker", []() -> py::object {
 		std::optional<SPF::Engine::NearbyRefSnapshot> snap;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			snap = SPF::Engine::GameApi::GetDialogueSpeaker();
 		}
 		return (snap && snap->formId != 0) ? py::object(NearbyRefToDict(*snap)) : py::none();
@@ -639,7 +663,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("get_quest", [](std::uint32_t a_questId) -> py::object {
 		std::optional<SPF::Engine::QuestSnapshot> snap;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			snap = SPF::Engine::GameApi::GetQuestSnapshot(a_questId);
 		}
 		return (snap && snap->valid) ? py::object(QuestSnapshotToDict(*snap)) : py::none();
@@ -648,7 +672,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("is_quest_stage_done", [](std::uint32_t a_questId, std::uint16_t a_stage) -> py::object {
 		std::optional<bool> res;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			res = SPF::Engine::GameApi::IsQuestStageDone(a_questId, a_stage);
 		}
 		return res ? py::object(py::bool_(*res)) : py::none();
@@ -657,7 +681,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("get_quest_alias_ref", [](std::uint32_t a_questId, std::uint32_t a_aliasId, const std::string& a_aliasName) -> py::object {
 		std::optional<SPF::Engine::NearbyRefSnapshot> snap;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			snap = SPF::Engine::GameApi::GetQuestAliasRef(a_questId, a_aliasId, a_aliasName);
 		}
 		return (snap && snap->formId != 0) ? py::object(NearbyRefToDict(*snap)) : py::none();
@@ -666,7 +690,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("get_global_value", [](std::uint32_t a_globalId) -> py::object {
 		std::optional<float> res;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			res = SPF::Engine::GameApi::GetGlobalValue(a_globalId);
 		}
 		return res ? py::object(py::float_(*res)) : py::none();
@@ -675,7 +699,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("get_faction_rank", [](std::uint32_t a_actorId, std::uint32_t a_factionId) -> py::object {
 		std::optional<std::int32_t> res;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			res = SPF::Engine::GameApi::GetFactionRank(a_actorId, a_factionId);
 		}
 		return res ? py::object(py::int_(*res)) : py::none();
@@ -684,7 +708,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("get_form_details", [](std::uint32_t a_formId) -> py::object {
 		std::optional<SPF::Engine::FormDetailsSnapshot> snap;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			snap = SPF::Engine::GameApi::GetFormDetails(a_formId);
 		}
 		return (snap && snap->valid) ? py::object(FormDetailsToDict(*snap)) : py::none();
@@ -693,7 +717,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("clone_form", [](std::uint32_t a_templateFormId, const std::string& a_editorId) -> py::object {
 		std::optional<SPF::Engine::FormSnapshot> snap;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			snap = SPF::Engine::GameApi::CloneForm(a_templateFormId, a_editorId);
 		}
 		return (snap && snap->valid) ? py::object(FormSnapshotToDict(*snap)) : py::none();
@@ -904,7 +928,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 		const std::string& a_propName) -> py::object {
 		std::optional<std::string> res;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			res = SPF::Papyrus::PapyrusBridge::GetPropertyJson(
 				a_formId, static_cast<RE::VMHandle>(a_vmHandle), a_scriptName, a_propName);
 		}
@@ -930,7 +954,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("describe_papyrus_script", [](const std::string& a_className) -> py::object {
 		std::optional<std::string> res;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			res = SPF::Papyrus::PapyrusBridge::DescribeScriptJson(a_className);
 		}
 		return (res && *res != "null") ? py::object(py::str(*res)) : py::none();
@@ -938,7 +962,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("list_papyrus_scripts", []() {
 		std::vector<std::string> res;
 		{
-			py::gil_scoped_release release;
+			WorkerRelease release;
 			res = SPF::Papyrus::PapyrusBridge::ListLoadedScripts();
 		}
 		return res;
@@ -1269,32 +1293,39 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 				for (std::size_t i = 1; i < tup.size(); ++i) args[i - 1] = tup[i];
 				ops.push_back(it->second(args));
 			}
-			// 2) Execute all ops in ONE game-thread task.
-			std::optional<std::vector<Converter>> results;
-			{
-				py::gil_scoped_release release;
-				results = SPF::Engine::GameThreadDispatcher::GetSingleton()->RunSyncQuery<std::vector<Converter>>(
-					"ReadBatch",
-					[ops = std::move(ops)]() {
-						std::vector<Converter> out;
-						out.reserve(ops.size());
-						for (const auto& op : ops) {
-							try {
-								out.push_back(op());
-							} catch (...) {
-								out.push_back(Converter([] { return py::none(); }));
+			// 2) Execute in game-thread tasks of at most kChunk ops, so a huge batch cannot blow
+			//    the frame budget in one go (each chunk is one round trip).
+			constexpr std::size_t kChunk = 256;
+			py::list              out;
+			for (std::size_t base = 0; base < ops.size(); base += kChunk) {
+				const std::size_t      count = std::min(kChunk, ops.size() - base);
+				std::vector<GtOp>      chunk(std::make_move_iterator(ops.begin() + base),
+						 std::make_move_iterator(ops.begin() + base + count));
+				std::optional<std::vector<Converter>> results;
+				{
+					WorkerRelease release;
+					results = SPF::Engine::GameThreadDispatcher::GetSingleton()->RunSyncQuery<std::vector<Converter>>(
+						"ReadBatch",
+						[chunk = std::move(chunk)]() {
+							std::vector<Converter> res;
+							res.reserve(chunk.size());
+							for (const auto& op : chunk) {
+								try {
+									res.push_back(op());
+								} catch (...) {
+									res.push_back(Converter([] { return py::none(); }));
+								}
 							}
-						}
-						return out;
-					});
+							return res;
+						});
+				}
+				// 3) Convert under the GIL.
+				if (!results) {
+					for (std::size_t i = 0; i < count; ++i) out.append(py::none());
+					continue;
+				}
+				for (auto& conv : *results) out.append(conv ? conv() : py::none());
 			}
-			// 3) Convert under the GIL.
-			py::list out;
-			if (!results) {
-				for (std::size_t i = 0; i < a_ops.size(); ++i) out.append(py::none());
-				return out;
-			}
-			for (auto& conv : *results) out.append(conv ? conv() : py::none());
 			return out;
 		}, py::arg("ops"));
 	}

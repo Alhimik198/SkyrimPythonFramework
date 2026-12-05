@@ -1,6 +1,16 @@
 # Changelog
 
 ## [0.1.3] - 2026-12-05
+### Fixed (audit)
+- Watchdog: no false interrupt when a new handler starts between checks; `ScriptTimeout` is re-raised if a script swallows it; a pending timeout never leaks past the guarded region; time spent waiting on the game thread (sync queries) no longer counts toward the handler limit; exception type refcount leak.
+- `@papyrus.on_event("*")` now actually receives events. Papyrus event args are only read on the game thread; the filter check no longer allocates.
+- `CallPython*`: the answer is retried until it is posted (never orphaned when the task queue is full); malformed results (bad form id, NaN, overflow) return defaults instead of hanging; max 1024 pending calls; forms/snapshots returned from Python become `{"form_id"}` so `CallPythonForm` works.
+- FormJournal: clone editor ids are unregistered on revert; repeated edits are compacted per form/field; keyword edits store a load-order independent key; replay runs on the first frame and only after a successful load.
+- `spf.remove_perk` export; new `spf.get_form_journal()`; a syntax error on reload no longer marks the still-running old version as quarantined; `on_unload` runs under the watchdog; helper modules from the script folder are reloaded too; console (REPL) input runs under the watchdog; `0` for an Object parameter is passed as `None`; `.psc` parser keeps `;`/`{}` and non-ASCII inside string defaults; snapshots/proxies can be passed as Papyrus arguments; async task steps count toward module stats; read batches are split into 256-op game-thread chunks; the worker never joins threads under the loader lock.
+- Sandbox: a manifest can no longer grant itself `trusted` (new `[Security] trusted_modules` allow-list); `os.system`/`popen`/`startfile`/`spawn*`/`exec*`/`kill` are blocked below `trusted`; `__import__(name, {})` no longer bypasses the guard.
+- Control Center: the title shows the configured hotkey; Papyrus Explorer describes scripts off the render hook; console input keeps focus after Run.
+- Release packaging ships `Scripts/SPF_Bridge.pex`; versions aligned to 0.1.3; `.pyi` stubs regenerated (`tools/gen_stubs.py`).
+
 ### Added
 - **Papyrus -> Python calls with a return value.** Latent natives on `SPF_Bridge`: `CallPython(fn, args)` (JSON result), `CallPythonString/Int/Float/Bool/Form`. The Papyrus caller waits like `Utility.Wait` while the export runs on the Python worker. Export functions with `@spf.papyrus_callable()` (name `<module>.<function>` or explicit). Coroutines are allowed. Unanswered calls return a default after 30 s.
 - **FormJournal cosave persistence** (record `SPFJ`): `clone_form` and form edits (name, value, weight, keywords, weapon/armor/spell stats) are journaled and replayed after load; originals are restored on revert so edits no longer leak between saves. A `forms_restored` event reports `{applied, failed, clones}` (clones get new FormIDs after load).

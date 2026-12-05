@@ -11,12 +11,7 @@ import spf
 
 
 def _load_sos_module(monkeypatch: pytest.MonkeyPatch, fake_clock: list[float]) -> Any:
-    mod_path = (
-        Path(__file__).resolve().parents[1]
-        / "examples"
-        / "scared_of_shootings"
-        / "main.py"
-    )
+    mod_path = Path(__file__).resolve().parents[1] / "examples" / "scared_of_shootings" / "main.py"
     spec = importlib.util.spec_from_file_location("spf_test_scared_of_shootings", mod_path)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)

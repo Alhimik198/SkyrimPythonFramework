@@ -26,10 +26,9 @@ namespace SPF::Runtime
 
 	void ScriptWatchdog::Configure(void* a_excType, std::uint32_t a_timeoutMs)
 	{
-		if (a_excType) {
-			Py_XINCREF(static_cast<PyObject*>(a_excType));  // kept alive for the process lifetime
-		}
-		excType_.store(a_excType, std::memory_order_release);
+		Py_XINCREF(static_cast<PyObject*>(a_excType));  // GIL is held by the caller
+		auto* previous = excType_.exchange(a_excType, std::memory_order_acq_rel);
+		Py_XDECREF(static_cast<PyObject*>(previous));
 		timeoutMs_.store(a_timeoutMs, std::memory_order_release);
 		workerIdent_.store(PyThread_get_thread_ident(), std::memory_order_release);
 	}
@@ -46,6 +45,35 @@ namespace SPF::Runtime
 	{
 		if (depth_.fetch_sub(1, std::memory_order_acq_rel) == 1) {
 			entryStartMs_.store(0, std::memory_order_release);
+			// A timeout raised for this entry that has not been delivered yet must not leak
+			// into framework code after the region ends. Caller holds the GIL.
+			if (firedSeq_.load(std::memory_order_acquire) == entrySeq_.load(std::memory_order_acquire) &&
+				Py_IsInitialized() != 0) {
+				PyThreadState_SetAsyncExc(workerIdent_.load(std::memory_order_acquire), nullptr);
+			}
+		}
+	}
+
+	bool ScriptWatchdog::Suspend()
+	{
+		if (PyThread_get_thread_ident() != workerIdent_.load(std::memory_order_acquire)) {
+			return false;
+		}
+		if (suspendDepth_++ == 0) {
+			suspendedStart_ = entryStartMs_.exchange(0, std::memory_order_acq_rel);
+			suspendBeganMs_ = NowMs();
+		}
+		return true;
+	}
+
+	void ScriptWatchdog::Resume()
+	{
+		if (suspendDepth_ > 0 && --suspendDepth_ == 0 && suspendedStart_ != 0) {
+			const auto paused = NowMs() - suspendBeganMs_;
+			if (depth_.load(std::memory_order_acquire) > 0) {
+				entryStartMs_.store(suspendedStart_ + paused, std::memory_order_release);
+			}
+			suspendedStart_ = 0;
 		}
 	}
 
@@ -76,17 +104,21 @@ namespace SPF::Runtime
 				continue;
 			}
 			const auto seq = entrySeq_.load(std::memory_order_acquire);
-			if (firedSeq_.load(std::memory_order_acquire) == seq || Py_IsInitialized() == 0) {
-				continue;  // already interrupted this entry
+			// Re-raise every `timeout` ms if the script swallows ScriptTimeout (except BaseException).
+			if ((firedSeq_.load(std::memory_order_acquire) == seq &&
+					NowMs() - lastFireMs_.load(std::memory_order_acquire) < timeout) ||
+				Py_IsInitialized() == 0) {
+				continue;
 			}
 
 			// Acquire the GIL; the worker cannot run while we hold it, so the re-check below
-			// is race-free and the exception can only land inside the same user-code entry.
+			// is race-free. Re-read the start time: the entry may have changed since the read above.
 			const PyGILState_STATE gs = PyGILState_Ensure();
-			if (entryStartMs_.load(std::memory_order_acquire) != 0 &&
-				entrySeq_.load(std::memory_order_acquire) == seq) {
+			const auto curStart = entryStartMs_.load(std::memory_order_acquire);
+			if (curStart != 0 && entrySeq_.load(std::memory_order_acquire) == seq && NowMs() - curStart >= timeout) {
 				PyThreadState_SetAsyncExc(workerIdent_.load(std::memory_order_acquire), static_cast<PyObject*>(exc));
 				firedSeq_.store(seq, std::memory_order_release);
+				lastFireMs_.store(NowMs(), std::memory_order_release);
 				fired_.fetch_add(1, std::memory_order_relaxed);
 				Core::Diagnostics::GetSingleton()->Record("warn", "Watchdog",
 					std::format("Python user code exceeded {} ms; ScriptTimeout raised.", timeout));

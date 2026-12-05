@@ -14,7 +14,7 @@ from pathlib import Path
 
 from tools.prepare_embedded_python import stage_spf_layout
 
-VERSION = "0.1.0"
+VERSION = "0.1.3"
 
 
 def _repo_root() -> Path:
@@ -158,6 +158,7 @@ def build_release_package(
     core_dll = build_release / "SkyrimPythonFramework" / "SkyrimPythonFrameworkCore.dll"
     ini_file = root / "config" / "SkyrimPythonFramework.ini"
     psc_file = root / "data" / "Source" / "Scripts" / "SPF_Bridge.psc"
+    pex_file = root / "data" / "Scripts" / "SPF_Bridge.pex"
 
     if not proxy_dll.is_file():
         raise FileNotFoundError(f"Missing Release proxy DLL: {proxy_dll}")
@@ -184,6 +185,13 @@ def build_release_package(
     shutil.copy2(core_dll, spf_dir / core_dll.name)
     if psc_file.is_file():
         shutil.copy2(psc_file, source_scripts / psc_file.name)
+    if pex_file.is_file():
+        (stage_dir / "Scripts").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(pex_file, stage_dir / "Scripts" / pex_file.name)
+    else:
+        print(
+            f"WARNING: {pex_file} missing - CallPython from Papyrus needs a compiled SPF_Bridge.pex"
+        )
 
     files_manifest: list[dict[str, object]] = []
     total_bytes = 0

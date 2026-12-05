@@ -25,6 +25,7 @@ trust level, while imports made internally by the standard library are not affec
 from __future__ import annotations
 
 import builtins
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -77,22 +78,39 @@ def _default_trust() -> str:
     return value if value in TRUST_LEVELS else "standard"
 
 
-def effective_trust(manifest_level: str | None) -> str:
+def _trusted_ids() -> set[str]:
+    try:
+        raw = str(get_backend().get_config().get("trusted_modules", ""))
+    except Exception:  # noqa: BLE001
+        raw = ""
+    return {part.strip().lower() for part in raw.split(",") if part.strip()}
+
+
+def effective_trust(manifest_level: str | None, mod_id: str | None = None) -> str:
+    """Trust a module actually gets. A manifest may *lower* its level freely, but may only
+    claim ``trusted`` when its id is listed in ``[Security] trusted_modules`` (or the global
+    default is ``trusted``): a script cannot grant itself native access."""
     default = _default_trust()
     if default == "trusted":
         return "trusted"
     level = (manifest_level or "").strip().lower()
-    return level if level in TRUST_LEVELS else default
+    if level not in TRUST_LEVELS:
+        return default
+    if level == "trusted" and (mod_id or "").lower() not in _trusted_ids():
+        return default
+    return level
 
 
 def register_module(
     mod_id: str, manifest_level: str | None, module_dir: str | Path | None = None
 ) -> str:
-    level = effective_trust(manifest_level)
+    level = effective_trust(manifest_level, mod_id)
     _module_trust[mod_id] = level
     if module_dir is not None:
-        key = str(Path(module_dir).resolve()).lower().rstrip("/\\") + "\\"
-        _module_dirs[key] = mod_id
+        # Register both the given and the resolved path (MO2/USVFS may differ).
+        for raw in (str(module_dir), str(Path(module_dir).resolve())):
+            key = raw.lower().replace("/", "\\").rstrip("\\") + "\\"
+            _module_dirs[key] = mod_id
     return level
 
 
@@ -124,8 +142,10 @@ def _guarded_import(
     name: str, globals: Any = None, locals: Any = None, fromlist: Any = (), level: int = 0
 ):  # noqa: A002
     if level == 0 and name:
-        caller = globals if isinstance(globals, dict) else sys._getframe(1).f_globals
-        mod_id = _module_for_globals(caller)
+        mod_id = _module_for_globals(globals) if isinstance(globals, dict) else None
+        if mod_id is None:
+            # __import__("x", {}) must not hide the real caller: attribute by the calling frame.
+            mod_id = _module_for_globals(sys._getframe(1).f_globals)
         if mod_id and not is_allowed(mod_id, name):
             trust = _module_trust.get(mod_id, "standard")
             raise ImportError(
@@ -135,11 +155,40 @@ def _guarded_import(
     return _original_import(name, globals, locals, fromlist, level)
 
 
+_OS_PROCESS_FUNCS = (
+    "system", "popen", "startfile", "spawnl", "spawnle", "spawnv", "spawnve",
+    "execl", "execle", "execlp", "execv", "execve", "execvp", "execvpe", "posix_spawn",
+    "kill",
+)  # fmt: skip
+_os_originals: dict[str, Any] = {}
+
+
+def _wrap_os(name: str, fn: Any) -> Any:
+    def guarded(*args: Any, **kwargs: Any) -> Any:
+        mod_id = _module_for_globals(sys._getframe(1).f_globals)
+        if mod_id and _module_trust.get(mod_id, "standard") != "trusted":
+            raise PermissionError(
+                f"SPF sandbox: module '{mod_id}' may not call os.{name} "
+                f"(trust_level={_module_trust.get(mod_id, 'standard')})."
+            )
+        return fn(*args, **kwargs)
+
+    guarded.__name__ = name
+    guarded.__wrapped__ = fn  # type: ignore[attr-defined]
+    return guarded
+
+
 def install() -> None:
     global _original_import
     if _original_import is None:
         _original_import = builtins.__import__
         builtins.__import__ = _guarded_import
+    if not _os_originals:
+        for name in _OS_PROCESS_FUNCS:
+            fn = getattr(os, name, None)
+            if callable(fn):
+                _os_originals[name] = fn
+                setattr(os, name, _wrap_os(name, fn))
 
 
 def uninstall() -> None:
@@ -147,3 +196,6 @@ def uninstall() -> None:
     if _original_import is not None:
         builtins.__import__ = _original_import
         _original_import = None
+    for name, fn in _os_originals.items():
+        setattr(os, name, fn)
+    _os_originals.clear()

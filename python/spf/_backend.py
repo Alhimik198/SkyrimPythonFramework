@@ -956,8 +956,10 @@ class InMemoryBackend(InMemoryAiMixin):
     def list_registered_hotkeys(self) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
         for vk, shift, ctrl, alt, owner in self.registered_hotkey_owners:
-            key_name = f"F{vk - 0x6F}" if 0x70 <= vk <= 0x7B else (
-                chr(vk) if 0x41 <= vk <= 0x5A or 0x30 <= vk <= 0x39 else f"0x{vk:X}"
+            key_name = (
+                f"F{vk - 0x6F}"
+                if 0x70 <= vk <= 0x7B
+                else (chr(vk) if 0x41 <= vk <= 0x5A or 0x30 <= vk <= 0x39 else f"0x{vk:X}")
             )
             prefix = f"{'Ctrl+' if ctrl else ''}{'Shift+' if shift else ''}{'Alt+' if alt else ''}"
             out.append(
@@ -1058,3 +1060,16 @@ def safe_call(fn: Callable[[], Any], context: str, owner: str | None = None) -> 
     from spf import guard
 
     return guard.run(fn, context, owner)
+
+
+def json_default(value: Any) -> Any:
+    """Forms (snapshots, proxies, papyrus forms) become ``{"form_id": n}``; others ``str()``."""
+    for attr in ("form_id", "_form_id"):
+        fid = getattr(value, attr, None)
+        if isinstance(fid, int) and not isinstance(fid, bool):
+            return {"form_id": fid}
+    if isinstance(value, dict | list | tuple):
+        return value
+    if isinstance(getattr(value, "__dataclass_fields__", None), dict):
+        return {k: getattr(value, k) for k in value.__dataclass_fields__}
+    return str(value)

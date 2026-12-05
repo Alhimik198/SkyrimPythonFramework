@@ -181,12 +181,18 @@ namespace
 				logger::info("[Lifecycle] kPostLoadGame (success={}, rawData=0x{:X}, dataLen={})", success, rawData, a_msg->dataLen);
 				SPF::Core::SessionManager::GetSingleton()->OnPostLoadGame();
 				SPF::Engine::GameThreadDispatcher::GetSingleton()->RecordGameThreadId();
-				SPF::Engine::FormJournal::GetSingleton()->ReplayPending();  // re-create clones + re-apply edits
 				// Defer Python notification to the first live SKSE TaskInterface frame so sync queries (e.g. get_player)
 				// never time out while Skyrim finishes loading the world.
 				SPF::Engine::GameThreadDispatcher::GetSingleton()->PostMutation(
 					"EmitGameLoaded",
 					[success]() {
+						// Re-create clones / re-apply edits on the first live frame, before game_loaded,
+						// so forms_restored handlers can safely use sync queries.
+						if (success) {
+							SPF::Engine::FormJournal::GetSingleton()->ReplayPending();
+						} else {
+							SPF::Engine::FormJournal::GetSingleton()->DiscardPending();
+						}
 						SPF::Engine::EventBridge::GetSingleton()->RefreshGamePausedState();
 						SPF::Engine::EventBridge::GetSingleton()->EmitLifecycleEvent(
 							"game_loaded",
