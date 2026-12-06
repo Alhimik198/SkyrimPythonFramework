@@ -67,7 +67,20 @@ namespace SPF::Engine
 				return std::nullopt;
 			}
 
-			if (future.wait_for(a_timeout) != std::future_status::ready) {
+			// Wait in slices: if the game thread stalls (loading screen) or the session changes
+			// mid-wait, give up quietly instead of burning the whole timeout and warning.
+			const auto startGen = Core::SessionManager::GetSingleton()->Generation();
+			const auto deadline = std::chrono::steady_clock::now() + a_timeout;
+			bool       ready = false;
+			while (!(ready = future.wait_for(std::chrono::milliseconds{ 25 }) == std::future_status::ready)) {
+				if (IsGameThreadStalled()) {
+					NoteStall(tagCopy);
+					return std::nullopt;
+				}
+				if (Core::SessionManager::GetSingleton()->Generation() != startGen) return std::nullopt;
+				if (std::chrono::steady_clock::now() >= deadline) break;
+			}
+			if (!ready) {
 				Core::Diagnostics::GetSingleton()->AddSyncQueryTimeout();
 				const auto msg = std::format("Sync query '{}' timed out ({} ms).", tagCopy, a_timeout.count());
 				Core::Diagnostics::GetSingleton()->Record("warn", "Dispatcher", msg);
