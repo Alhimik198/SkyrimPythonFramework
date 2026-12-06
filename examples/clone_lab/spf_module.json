@@ -1,0 +1,10 @@
+{
+  "id": "clone_lab",
+  "name": "Clone Lab",
+  "version": "0.1.0",
+  "entry": "main.py",
+  "trust_level": "standard",
+  "enabled": true,
+  "reloadable": true,
+  "description": "Shift+F7: clone one item of every type and give it to the player; Ctrl+F7: equip the cloned gear."
+}
