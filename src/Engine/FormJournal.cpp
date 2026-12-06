@@ -61,6 +61,39 @@ namespace SPF::Engine
 		originals_.push_back({ id, { a_field, std::move(a_value) } });
 	}
 
+	namespace
+	{
+		// CreateDuplicateForm/Copy leave a weapon's DNAM/model/1st-person data unset (it equips as fists,
+		// invisible in hand). Copy the visual/behavioural fields from the template explicitly.
+		void FixupWeaponClone(RE::TESForm* a_dup, RE::TESForm* a_tmpl)
+		{
+			auto* d = a_dup ? a_dup->As<RE::TESObjectWEAP>() : nullptr;
+			auto* t = a_tmpl ? a_tmpl->As<RE::TESObjectWEAP>() : nullptr;
+			if (!d || !t || d == t) return;
+			auto* ownRanged = d->weaponData.rangedData;  // keep per-form allocation; never share pointers
+			d->weaponData = t->weaponData;
+			d->weaponData.rangedData = ownRanged;
+			if (ownRanged && t->weaponData.rangedData) *ownRanged = *t->weaponData.rangedData;
+			else if (!ownRanged) d->weaponData.rangedData = t->weaponData.rangedData;  // template data is never freed
+			d->criticalData = t->criticalData;
+			d->SetModel(t->GetModel());
+			d->SetEquipSlot(t->GetEquipSlot());
+			d->firstPersonModelObject = t->firstPersonModelObject;
+			d->impactDataSet = t->impactDataSet;
+			d->attackSound = t->attackSound;
+			d->attackSound2D = t->attackSound2D;
+			d->attackLoopSound = t->attackLoopSound;
+			d->attackFailSound = t->attackFailSound;
+			d->idleSound = t->idleSound;
+			d->equipSound = t->equipSound;
+			d->unequipSound = t->unequipSound;
+			d->pickupSound = t->pickupSound;
+			d->putdownSound = t->putdownSound;
+			d->embeddedNode = t->embeddedNode;
+			d->soundLevel = t->soundLevel;
+		}
+	}
+
 	RE::TESForm* FormJournal::Apply(const nlohmann::json& a_op, bool a_capture)
 	{
 		const auto op = a_op.value("op", "");
@@ -84,6 +117,7 @@ namespace SPF::Engine
 				if (!dup) return nullptr;
 				clonePool_[poolKey] = dup->GetFormID();
 			}
+			FixupWeaponClone(dup, tmpl);
 			const auto editorId = a_op.value("editor_id", "");
 			if (!editorId.empty() && RE::TESForm::LookupByEditorID(editorId) == nullptr) {
 				dup->SetFormEditorID(editorId.c_str());
