@@ -19,6 +19,45 @@ namespace SPF::Engine
 		return gt != 0 && gt == ::GetCurrentThreadId();
 	}
 
+	std::int64_t GameThreadDispatcher::NowMs() noexcept
+	{
+		return std::chrono::duration_cast<std::chrono::milliseconds>(
+			std::chrono::steady_clock::now().time_since_epoch())
+		    .count();
+	}
+
+	void GameThreadDispatcher::Heartbeat() noexcept
+	{
+		const auto now = NowMs();
+		lastBeatMs_.store(now, std::memory_order_release);
+		if (const auto since = stallSinceMs_.exchange(0, std::memory_order_acq_rel); since != 0) {
+			const auto skipped = stallSkipped_.exchange(0, std::memory_order_acq_rel);
+			logger::info("[Dispatcher] Game thread resumed after {:.1f} s; {} sync query(ies) skipped while stalled.",
+				static_cast<double>(now - since) / 1000.0, skipped);
+		}
+	}
+
+	bool GameThreadDispatcher::IsGameThreadStalled() const noexcept
+	{
+		const auto beat = lastBeatMs_.load(std::memory_order_acquire);
+		return beat != 0 && NowMs() - beat > kStallThresholdMs;
+	}
+
+	void GameThreadDispatcher::NoteStall(const std::string& a_tag) noexcept
+	{
+		stallSkipped_.fetch_add(1, std::memory_order_relaxed);
+		std::int64_t expected = 0;
+		if (stallSinceMs_.compare_exchange_strong(expected, lastBeatMs_.load(std::memory_order_acquire),
+				std::memory_order_acq_rel)) {
+			try {
+				logger::info("[Dispatcher] Game thread not responding (window inactive / loading?); "
+							 "sync queries return no data until it resumes (first: '{}').",
+					a_tag);
+			} catch (...) {
+			}
+		}
+	}
+
 	bool GameThreadDispatcher::PostMutation(std::string a_tag, std::function<void()> a_fn, bool a_sessionBound)
 	{
 		const auto gen = a_sessionBound ? Core::SessionManager::GetSingleton()->Generation() : 0;
@@ -61,6 +100,7 @@ namespace SPF::Engine
 	void GameThreadDispatcher::DrainOnGameThread()
 	{
 		RecordGameThreadId();
+		Heartbeat();
 		drainScheduled_.store(false, std::memory_order_release);
 
 		const auto cfg = Core::ConfigManager::GetSingleton()->Get();

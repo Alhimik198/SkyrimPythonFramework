@@ -14,6 +14,13 @@ namespace SPF::Engine
 		void RecordGameThreadId() noexcept;
 		bool IsOnGameThread() const noexcept;
 
+		// Per-frame liveness mark from game-thread hooks. While no mark arrives for
+		// kStallThresholdMs (alt-tab / minimized: Skyrim stops pumping frames and SKSE tasks),
+		// sync queries fail fast instead of waiting out their timeout.
+		static constexpr std::int64_t kStallThresholdMs = 500;
+		void Heartbeat() noexcept;
+		bool IsGameThreadStalled() const noexcept;
+
 		bool PostMutation(std::string a_tag, std::function<void()> a_fn, bool a_sessionBound = true);
 
 		template <typename T>
@@ -24,6 +31,11 @@ namespace SPF::Engine
 		{
 			if (IsOnGameThread()) {
 				return a_fn();
+			}
+
+			if (IsGameThreadStalled()) {
+				NoteStall(a_tag);
+				return std::nullopt;
 			}
 
 			Core::Diagnostics::GetSingleton()->AddSyncQuery();
@@ -89,10 +101,15 @@ namespace SPF::Engine
 
 		bool EnqueueTask(std::uint64_t a_gen, bool a_sessionBound, std::string a_tag, std::function<void()> a_fn);
 		void ScheduleDrainIfNeeded();
+		void NoteStall(const std::string& a_tag) noexcept;
+		static std::int64_t NowMs() noexcept;
 
 		mutable std::mutex     mutex_;
 		std::deque<QueuedTask> queue_;
 		std::atomic<bool>      drainScheduled_{ false };
 		std::atomic<DWORD>     gameThreadId_{ 0 };
+		std::atomic<std::int64_t> lastBeatMs_{ 0 };
+		std::atomic<std::int64_t> stallSinceMs_{ 0 };
+		std::atomic<std::uint64_t> stallSkipped_{ 0 };
 	};
 }

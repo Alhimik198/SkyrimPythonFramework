@@ -1,9 +1,10 @@
-#include "Runtime/PythonRuntime.h"
+﻿#include "Runtime/PythonRuntime.h"
 
 #include "Core/Config.h"
 #include "Core/Diagnostics.h"
 #include "Core/Paths.h"
 #include "Engine/EventBridge.h"
+#include "Engine/GameThreadDispatcher.h"
 #include "Runtime/FileWatcher.h"
 #include "Runtime/NativeBindings.h"
 #include "Runtime/PythonLoader.h"
@@ -306,7 +307,10 @@ sys.stderr = _SpfLogStream(_spf_native.log_error)
 				}
 
 				const double nowSec = pyMonotonic().cast<double>();
-				const bool   gamePaused = Engine::EventBridge::GetSingleton()->IsGamePaused();
+				// A stalled game thread (alt-tab / minimized) counts as paused: pause_in_menus timers
+				// stop instead of polling a game that cannot answer.
+				const bool   gamePaused = Engine::EventBridge::GetSingleton()->IsGamePaused() ||
+				                        Engine::GameThreadDispatcher::GetSingleton()->IsGameThreadStalled();
 
 				try {
 					py::object next = runtimeLoop.attr("tick")(eventsList, changedFiles, nowSec, forceReload, gamePaused);

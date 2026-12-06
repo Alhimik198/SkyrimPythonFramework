@@ -1831,6 +1831,7 @@ namespace SPF::UI
 
 	void ControlCenter::EndFrameHook::thunk(std::uint32_t a_windowID)
 	{
+		Engine::GameThreadDispatcher::GetSingleton()->Heartbeat();
 		Engine::EventBridge::GetSingleton()->RefreshGamePausedState();
 		auto*      self = GetSingleton();
 		auto*      ui = RE::UI::GetSingleton();
