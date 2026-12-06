@@ -323,7 +323,9 @@ class ModuleManager:
                 backend.report_diagnostic("error", "ModuleLoader", msg)
                 if prev is not None:
                     prev.last_error = msg
-                    prev.quarantined = True
+                    # Keep a still-running module quarantinable; only mark it when nothing is live.
+                    if prev.py_module is None:
+                        prev.quarantined = True
                     any_state_changed = True
                 continue
 
@@ -357,7 +359,8 @@ class ModuleManager:
 
     def reload_all(self) -> int:
         importlib.invalidate_caches()
-        get_backend().clear_registered_hotkeys()
+        # Hotkeys are dropped per owner by unload_module(); a global clear here would kill the
+        # hotkeys of a module whose reload fails and rolls back to the old version.
         reloaded = 0
         ordered = self.topological_order(self.discover_manifests())
         discovered = {manifest.id: (mod_dir, manifest) for mod_dir, manifest in ordered}

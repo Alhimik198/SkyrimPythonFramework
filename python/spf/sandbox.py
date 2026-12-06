@@ -150,7 +150,8 @@ def _guarded_import(
             trust = _module_trust.get(mod_id, "standard")
             raise ImportError(
                 f"SPF sandbox: module '{mod_id}' (trust_level={trust}) may not import '{name}'. "
-                f'Set "trust_level": "trusted" in its spf_module.json if this is intended.'
+                f'If intended, set "trust_level": "trusted" in its spf_module.json AND add '
+                f"'{mod_id}' to [Security] trusted_modules in SkyrimPythonFramework.ini."
             )
     return _original_import(name, globals, locals, fromlist, level)
 

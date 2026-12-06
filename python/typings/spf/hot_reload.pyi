@@ -9,7 +9,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import CodeType, ModuleType
 from spf import exports, guard, sandbox
-from spf._backend import get_backend, module_owner_context
 from spf.behaviors import behavior_manager
 from spf.events import bus
 from spf.mechanics import registry

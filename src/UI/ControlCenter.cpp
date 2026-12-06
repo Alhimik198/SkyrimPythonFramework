@@ -1305,7 +1305,12 @@ namespace SPF::UI
 		const bool posted = Engine::GameThreadDispatcher::GetSingleton()->PostMutation(
 			"UiDescribeScript",
 			[this, name = std::move(a_script)]() {
-				auto json = Papyrus::PapyrusBridge::DescribeScriptOnGameThread(name);
+				std::string json = "null";
+				try {
+					json = Papyrus::PapyrusBridge::DescribeScriptOnGameThread(name);
+				} catch (const std::exception& e) {
+					logger::warn("[UI] Describe '{}' failed: {}", name, e.what());
+				}
 				std::scoped_lock lk(describeMutex_);
 				describeResult_ = std::move(json);
 			},
@@ -1453,7 +1458,6 @@ namespace SPF::UI
 		}
 		ImGui::SameLine();
 		if (describeInFlight_) {
-			ImGui::SameLine();
 			ImGui::TextDisabled("loading...");
 		}
 		ImGui::SameLine();
@@ -1551,7 +1555,7 @@ namespace SPF::UI
 							else if (t.ends_with("[]")) tmpl.push_back(nlohmann::json::array());
 							else tmpl.push_back(20);  // FormID (0x14 = player)
 						}
-						std::snprintf(papyrusArgsBuf_, sizeof(papyrusArgsBuf_), "%s", tmpl.dump().c_str());
+						std::snprintf(papyrusArgsBuf_, sizeof(papyrusArgsBuf_), "%s", tmpl.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace).c_str());
 					}
 				}
 			}

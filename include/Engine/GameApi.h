@@ -562,5 +562,8 @@ namespace SPF::Engine
 			std::string_view    a_aliasName);
 
 		static std::optional<RE::ActorValue> ParseActorValueName(std::string_view a_name);
+		// Game thread, once at kDataLoaded: snapshot engine actor-value names so parsing never
+		// calls into the engine from the Python worker thread.
+		static void BuildActorValueNameCache();
 	};
 }

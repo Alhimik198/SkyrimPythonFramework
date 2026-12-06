@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 from typing import Any
 from spf import exports, guard, sandbox
-from spf._backend import get_backend
 from spf.api import clear_pending_papyrus_futures, expire_papyrus_futures, resolve_papyrus_future
 from spf.behaviors import behavior_manager
 from spf.events import bus

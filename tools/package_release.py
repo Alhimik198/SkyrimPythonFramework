@@ -128,6 +128,11 @@ def deploy_to_mo2_mod(
     if src_psc.is_file():
         shutil.copy2(src_psc, dst_src_scripts / src_psc.name)
 
+    src_pex = stage_dir / "Scripts" / "SPF_Bridge.pex"
+    if src_pex.is_file():
+        (mod_dir / "Scripts").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src_pex, mod_dir / "Scripts" / src_pex.name)
+
     src_manifest = stage_dir / "manifest.json"
     if src_manifest.is_file():
         shutil.copy2(src_manifest, mod_dir / "manifest.json")
@@ -183,6 +188,15 @@ def build_release_package(
     shutil.copy2(ini_file, skse_plugins / ini_file.name)
     stage_spf_layout(spf_dir, embed_python, with_examples=with_examples)
     shutil.copy2(core_dll, spf_dir / core_dll.name)
+    # Examples ship disabled (except the harmless greeting): installing SPF as a dependency
+    # must not change gameplay. Users enable them in the Control Center or the manifest.
+    for manifest_file in (spf_dir / "scripts").glob("*/spf_module.json"):
+        data = json.loads(manifest_file.read_text(encoding="utf-8"))
+        if data.get("id") != "hello_player" and data.get("enabled", True):
+            data["enabled"] = False
+            manifest_file.write_text(
+                json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+            )
     if psc_file.is_file():
         shutil.copy2(psc_file, source_scripts / psc_file.name)
     if pex_file.is_file():

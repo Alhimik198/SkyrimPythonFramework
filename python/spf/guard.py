@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from spf._backend import get_backend, get_current_owner
+from spf._backend import module_owner_context as owner_context
 
 __all__ = [
     "OwnerStats",
@@ -29,6 +30,7 @@ __all__ = [
     "record_failure",
     "reset_stats",
     "run",
+    "call_guarded",
     "run_strict",
     "stats_snapshot",
 ]
@@ -54,11 +56,12 @@ _pending: dict[str, str] = {}
 _limits = {"error_streak": 10, "timeouts": 3}
 _native_enter: Callable[[], Any] | None = None
 _native_exit: Callable[[], Any] | None = None
+_native_call: Callable[[Callable[[], Any]], Any] | None = None
 
 
 def configure() -> None:
     """Read limits from the runtime config and arm the native watchdog (if available)."""
-    global _native_enter, _native_exit
+    global _native_enter, _native_exit, _native_call
     backend = get_backend()
     try:
         cfg = dict(backend.get_config())
@@ -71,6 +74,8 @@ def configure() -> None:
         configure_fn(ScriptTimeout, int(cfg.get("handler_timeout_ms", 2000)))
         _native_enter = getattr(backend, "watchdog_enter", None)
         _native_exit = getattr(backend, "watchdog_exit", None)
+        call_fn = getattr(backend, "watchdog_call", None)
+        _native_call = call_fn if callable(call_fn) else None
 
 
 def _owner_stats(owner: str | None) -> OwnerStats:
@@ -116,36 +121,10 @@ def record_call(owner: str | None, elapsed_us: float, ok: bool) -> None:
         st.error_streak = 0
 
 
-def run(fn: Callable[[], Any], context: str, owner: str | None = None) -> Any:
-    """Run user code under the watchdog; isolate errors; return ``None`` on failure."""
-    owner = owner if owner is not None else get_current_owner()
-    st = _owner_stats(owner)
-    t0 = time.perf_counter()
-    entered = False
-    try:
-        if _native_enter is not None:
-            _native_enter()
-            entered = True
-        result = fn()
-    except (Exception, ScriptTimeout) as exc:  # noqa: BLE001
-        if entered and _native_exit is not None:
-            _native_exit()
-            entered = False
-        record_failure(owner, context, exc)
-        return None
-    finally:
-        if entered and _native_exit is not None:
-            _native_exit()
-        elapsed = (time.perf_counter() - t0) * 1_000_000.0
-        st.calls += 1
-        st.total_us += elapsed
-        st.max_us = max(st.max_us, elapsed)
-    st.error_streak = 0
-    return result
-
-
-def run_strict(fn: Callable[[], Any]) -> Any:
-    """Run under the watchdog but let exceptions (incl. ScriptTimeout) propagate to the caller."""
+def call_guarded(fn: Callable[[], Any]) -> Any:
+    """Call ``fn`` inside a watchdog region; exceptions (incl. ScriptTimeout) propagate."""
+    if _native_call is not None:
+        return _native_call(fn)
     entered = False
     try:
         if _native_enter is not None:
@@ -155,6 +134,35 @@ def run_strict(fn: Callable[[], Any]) -> Any:
     finally:
         if entered and _native_exit is not None:
             _native_exit()
+
+
+def run(fn: Callable[[], Any], context: str, owner: str | None = None) -> Any:
+    """Run user code under the watchdog; isolate errors; return ``None`` on failure."""
+    owner = owner if owner is not None else get_current_owner()
+    st = _owner_stats(owner)
+    errors_before = st.errors
+    t0 = time.perf_counter()
+    try:
+        with owner_context(owner):
+            result = call_guarded(fn)
+    except (Exception, ScriptTimeout) as exc:  # noqa: BLE001
+        record_failure(owner, context, exc)
+        return None
+    finally:
+        elapsed = (time.perf_counter() - t0) * 1_000_000.0
+        st.calls += 1
+        st.total_us += elapsed
+        st.max_us = max(st.max_us, elapsed)
+    # Only a clean call resets the streak; failures recorded by nested code (async task steps
+    # woken by this callback) must keep counting toward quarantine.
+    if st.errors == errors_before:
+        st.error_streak = 0
+    return result
+
+
+def run_strict(fn: Callable[[], Any]) -> Any:
+    """Run under the watchdog but let exceptions (incl. ScriptTimeout) propagate to the caller."""
+    return call_guarded(fn)
 
 
 def pending_quarantine() -> dict[str, str]:

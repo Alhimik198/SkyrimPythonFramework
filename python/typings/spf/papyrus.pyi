@@ -8,7 +8,6 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from spf._backend import get_backend
 from spf.api import call_papyrus_method, call_papyrus_static, papyrus_form
 from spf.types import PapyrusFuture
 

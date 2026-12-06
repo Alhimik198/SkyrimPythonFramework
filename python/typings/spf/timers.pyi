@@ -4,7 +4,6 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from spf._backend import get_current_owner, safe_call
 
 TimerCallback = Callable[[], None]
 
@@ -55,7 +54,7 @@ class TimerScheduler:
     ) -> float | None: ...
     def tick(self, now: float | None = None, *, paused: bool = False) -> int: ...
 
-scheduler = TimerScheduler()
+scheduler: TimerScheduler
 
 def after(
     delay_seconds: float,

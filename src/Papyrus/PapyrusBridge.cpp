@@ -322,7 +322,7 @@ namespace SPF::Papyrus
 			}
 
 			if (!valuesPtr || kind == ElementKind::kNone) {
-				logger::warn("[Papyrus] Could not infer Papyrus array type for JSON argument: {}", a_item.dump());
+				logger::warn("[Papyrus] Could not infer Papyrus array type for JSON argument: {}", a_item.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
 				return false;
 			}
 
@@ -391,7 +391,7 @@ namespace SPF::Papyrus
 					slot.SetFloat(elem.is_number() ? static_cast<float>(elem.get<double>()) : 0.0f);
 					break;
 				case ElementKind::kString:
-					slot.SetString(elem.is_string() ? elem.get<std::string>() : (elem.is_null() ? "" : elem.dump()));
+					slot.SetString(elem.is_string() ? elem.get<std::string>() : (elem.is_null() ? "" : elem.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace)));
 					break;
 				case ElementKind::kObject:
 				{
@@ -582,7 +582,7 @@ namespace SPF::Papyrus
 			}
 			if (a_type.IsString()) {
 				if (a_arg.is_string()) return a_arg;
-				return a_arg.dump();
+				return a_arg.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 			}
 			if (a_type.IsObject()) {
 				// Plain integers for object params are FormIDs; 0 means None (optional Form/Actor).
@@ -679,7 +679,9 @@ namespace SPF::Papyrus
 				}
 				a_dst.resize(static_cast<std::uint32_t>(args_.size()));
 				for (std::size_t i = 0; i < args_.size(); ++i) {
-					PackSingleVariable(a_dst[static_cast<std::uint32_t>(i)], args_[i]);
+					if (!PackSingleVariable(a_dst[static_cast<std::uint32_t>(i)], args_[i])) {
+						logger::warn("[Papyrus] Event argument #{} could not be packed; sent as None.", i);
+					}
 				}
 				return true;
 			}
@@ -699,7 +701,7 @@ namespace SPF::Papyrus
 				auto*          vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
 				auto*          policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
 				nlohmann::json val = UnpackVariableToJson(a_result, policy, 0);
-				RecordUiResult(callId_, true, val.dump());
+				RecordUiResult(callId_, true, val.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
 				Engine::EventBridge::GetSingleton()->EmitSyntheticEvent(
 					"papyrus_call_result",
 					"papyrus",
@@ -1064,7 +1066,7 @@ namespace SPF::Papyrus
 					}
 				}
 				out.found = true;
-				out.jsonStr = UnpackVariableToJson(val, vm->GetObjectHandlePolicy(), 0).dump();
+				out.jsonStr = UnpackVariableToJson(val, vm->GetObjectHandlePolicy(), 0).dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 				return out;
 			});
 		if (!res || !res->found) {
@@ -1111,8 +1113,22 @@ namespace SPF::Papyrus
 						std::format("SetProperty: script '{}' not bound on handle 0x{:X}.", script, handle));
 					return;
 				}
+				// Coerce to the declared property type like method arguments (FormID int -> Form,
+				// int -> Float, [ids] -> Form[]); unknown (inherited) properties pass through as-is.
+				nlohmann::json value = parsed;
+				if (const auto* type = boundObj->GetTypeInfo(); type) {
+					if (const auto* it = type->GetPropertyIter(); it) {
+						const RE::BSFixedString wanted(prop);
+						for (std::uint32_t i = 0; i < type->GetNumProperties(); ++i) {
+							if (it[i].name == wanted) {
+								value = CoerceArgToType(parsed, it[i].info.type);
+								break;
+							}
+						}
+					}
+				}
 				RE::BSScript::Variable packed;
-				if (!PackSingleVariable(packed, parsed) || !vm->SetPropertyValue(boundObj, prop.c_str(), packed)) {
+				if (!PackSingleVariable(packed, value) || !vm->SetPropertyValue(boundObj, prop.c_str(), packed)) {
 					Core::Diagnostics::GetSingleton()->Record(
 						"warn",
 						"Papyrus",
@@ -1157,7 +1173,7 @@ namespace SPF::Papyrus
 		out["global_functions"] = std::move(globals);
 		out["member_functions"] = std::move(members);
 		out["properties"] = std::move(props);
-		return out.dump();
+		return out.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 	}
 
 	std::optional<std::string> PapyrusBridge::DescribeScriptJson(std::string a_className)

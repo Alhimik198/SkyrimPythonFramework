@@ -4,7 +4,6 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from typing import Any, Literal
-from spf._backend import get_backend, get_current_owner
 
 ScopeKind = Literal["save", "global"]
 MigrationFn = Callable[["ScopedStorage"], None]

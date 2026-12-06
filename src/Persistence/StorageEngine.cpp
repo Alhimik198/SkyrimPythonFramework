@@ -148,15 +148,18 @@ namespace SPF::Persistence
 			}
 		}
 
-		const std::string blob = root.dump();
+		const std::string blob = root.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 		if (!a_intfc->OpenRecord(kCosaveRecord, kCosaveVersion)) {
 			logger::error("[Storage] OpenRecord failed for SPFS.");
 			return;
 		}
 		const auto len = static_cast<std::uint32_t>(blob.size());
-		a_intfc->WriteRecordData(&len, sizeof(len));
-		if (len > 0) {
-			a_intfc->WriteRecordData(blob.data(), len);
+		if (len > 16u * 1024u * 1024u) {
+			logger::error("[Storage] Save storage is {} bytes (> 16 MiB limit); it would not load back.", len);
+		}
+		if (!a_intfc->WriteRecordData(&len, sizeof(len)) || (len > 0 && !a_intfc->WriteRecordData(blob.data(), len))) {
+			logger::error("[Storage] WriteRecordData failed for SPFS.");
+			return;
 		}
 		logger::info("[Storage] Saved cosave record ({} bytes).", len);
 	}
@@ -169,11 +172,21 @@ namespace SPF::Persistence
 		}
 
 		std::uint32_t len = 0;
-		if (!a_intfc->ReadRecordData(&len, sizeof(len))) return;
-		if (len == 0 || len > 16u * 1024u * 1024u) return;
+		if (a_intfc->ReadRecordData(&len, sizeof(len)) != sizeof(len)) {
+			logger::error("[Storage] Truncated SPFS record header; save storage not restored.");
+			return;
+		}
+		if (len == 0) return;
+		if (len > 16u * 1024u * 1024u || len > a_length - sizeof(len)) {
+			logger::error("[Storage] SPFS record size {} invalid (record {} bytes); save storage not restored.", len, a_length);
+			return;
+		}
 
 		std::string blob(len, '\0');
-		if (!a_intfc->ReadRecordData(blob.data(), len)) return;
+		if (a_intfc->ReadRecordData(blob.data(), len) != len) {
+			logger::error("[Storage] Truncated SPFS record; save storage not restored.");
+			return;
+		}
 
 		try {
 			const auto j = nlohmann::json::parse(blob);

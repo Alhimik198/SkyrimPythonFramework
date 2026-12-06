@@ -8,7 +8,6 @@ import time
 from collections.abc import Awaitable, Callable, Coroutine, Generator
 from dataclasses import dataclass, field
 from typing import Any, ParamSpec, TypeVar
-from spf._backend import get_backend, get_current_owner
 from spf.events import EventPredicate, bus
 from spf.timers import scheduler
 from spf.types import EventContext, PapyrusFuture
@@ -90,7 +89,7 @@ class TaskRunner:
     def clear_session_tasks(self) -> int: ...
     def clear_all(self) -> None: ...
 
-task_runner = TaskRunner()
+task_runner: TaskRunner
 
 def spawn_task(
     coro: Coroutine[Any, Any, Any],

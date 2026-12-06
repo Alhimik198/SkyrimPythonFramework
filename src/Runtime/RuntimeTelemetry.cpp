@@ -16,7 +16,7 @@ namespace SPF::Runtime
 		std::string_view      a_source,
 		const nlohmann::json& a_payload)
 	{
-		std::string preview = a_payload.is_null() ? "{}" : a_payload.dump();
+		std::string preview = a_payload.is_null() ? "{}" : a_payload.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 		if (preview.size() > 220) {
 			preview.resize(217);
 			preview += "...";
@@ -128,6 +128,12 @@ namespace SPF::Runtime
 		const bool queued = Engine::GameThreadDispatcher::GetSingleton()->PostMutation(
 			"TelemetryInspectorRefresh",
 			[this, a_targetFormId, a_scanRadius]() {
+				// Always release the busy flag, even if a query throws, or the tab locks up.
+				struct BusyReset
+				{
+					std::atomic<bool>& flag;
+					~BusyReset() { flag.store(false, std::memory_order_release); }
+				} busyReset{ inspectorBusy_ };
 				auto actor = Engine::GameApi::GetActorSnapshot(a_targetFormId);
 				auto ext = Engine::GameApi::GetActorExtendedSnapshot(a_targetFormId);
 				auto world = Engine::GameApi::GetWorldSnapshot();

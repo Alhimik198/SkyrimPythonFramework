@@ -72,6 +72,12 @@ namespace SPF::Engine
 			RE::TESForm* dup = nullptr;
 			if (const auto it = clonePool_.find(poolKey); it != clonePool_.end()) {
 				dup = RE::TESForm::LookupByID(it->second);
+				if (dup && dup != tmpl) {
+					// A pooled duplicate still carries the state of the save that created it
+					// (template edits made before cloning there). Refresh it from the template,
+					// which Revert() restored and this save's earlier ops have re-edited.
+					dup->Copy(tmpl);
+				}
 			}
 			if (!dup) {
 				dup = tmpl->CreateDuplicateForm(false, nullptr);
@@ -277,7 +283,11 @@ namespace SPF::Engine
 		std::string blob;
 		{
 			std::scoped_lock lk(mutex_);
-			blob = nlohmann::json{ { "next_clone_seq", nextCloneSeq_ }, { "ops", ops_ } }.dump();
+			// Saved before the deferred replay ran (autosave on load / instant quicksave): the
+			// journal still lives in pendingReplay_, so persist that instead of an empty list.
+			auto all = ops_;
+			all.insert(all.end(), pendingReplay_.begin(), pendingReplay_.end());
+			blob = nlohmann::json{ { "next_clone_seq", nextCloneSeq_ }, { "ops", all } }.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 		}
 		if (!a_intfc->OpenRecord(kRecordType, kVersion)) {
 			logger::error("[FormJournal] OpenRecord failed.");
@@ -290,9 +300,15 @@ namespace SPF::Engine
 
 	void FormJournal::Load(SKSE::SerializationInterface* a_intfc, std::uint32_t a_version, std::uint32_t)
 	{
-		if (a_version != kVersion) return;
+		if (a_version != kVersion) {
+			logger::warn("[FormJournal] Unsupported journal version {} (expected {}); form edits not restored.", a_version, kVersion);
+			return;
+		}
 		std::uint32_t len = 0;
-		if (a_intfc->ReadRecordData(&len, sizeof(len)) != sizeof(len) || len > (64u << 20)) return;
+		if (a_intfc->ReadRecordData(&len, sizeof(len)) != sizeof(len) || len > (64u << 20)) {
+			logger::error("[FormJournal] Corrupt journal record header; form edits not restored.");
+			return;
+		}
 		std::string blob(len, '\0');
 		if (len && a_intfc->ReadRecordData(blob.data(), len) != len) return;
 		try {
@@ -345,7 +361,7 @@ namespace SPF::Engine
 		std::scoped_lock lk(mutex_);
 		nlohmann::json clones = nlohmann::json::object();
 		for (const auto& [k, id] : clones_) clones[k] = id;
-		return nlohmann::json{ { "ops", ops_ }, { "clones", clones }, { "originals", originals_.size() } }.dump();
+		return nlohmann::json{ { "ops", ops_ }, { "clones", clones }, { "originals", originals_.size() } }.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 	}
 
 	std::size_t FormJournal::Size() const

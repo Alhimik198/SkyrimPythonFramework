@@ -6,6 +6,7 @@
 #include "Engine/CombatRuleEngine.h"
 #include "Engine/EventBridge.h"
 #include "Engine/FormJournal.h"
+#include "Engine/GameApi.h"
 #include "Engine/GameThreadDispatcher.h"
 #include "Papyrus/PapyrusBridge.h"
 #include "Papyrus/PapyrusEventHook.h"
@@ -95,38 +96,56 @@ namespace
 
 	void OnRevert(SKSE::SerializationInterface*)
 	{
-		SPF::Core::SessionManager::GetSingleton()->OnRevert();
-		SPF::Engine::GameThreadDispatcher::GetSingleton()->ClearSessionTasks();
-		SPF::Engine::CombatRuleEngine::GetSingleton()->ClearSessionRules();
-		SPF::Papyrus::PapyrusBridge::ClearAllMailboxChunks();
-		SPF::UI::ControlCenter::GetSingleton()->ResetControlsOnLoad();
-		SPF::Persistence::StorageEngine::GetSingleton()->RevertSaveData();
-		SPF::Engine::FormJournal::GetSingleton()->Revert();
-		SPF::Papyrus::PythonCall::ClearOnRevert();
+		try {
+			SPF::Core::SessionManager::GetSingleton()->OnRevert();
+			SPF::Engine::GameThreadDispatcher::GetSingleton()->ClearSessionTasks();
+			SPF::Engine::CombatRuleEngine::GetSingleton()->ClearSessionRules();
+			SPF::Papyrus::PapyrusBridge::ClearAllMailboxChunks();
+			SPF::UI::ControlCenter::GetSingleton()->ResetControlsOnLoad();
+			SPF::Persistence::StorageEngine::GetSingleton()->RevertSaveData();
+			SPF::Engine::FormJournal::GetSingleton()->Revert();
+			SPF::Papyrus::PythonCall::ClearOnRevert();
+		} catch (const std::exception& e) {
+			logger::error("[Serialization] OnRevert failed: {}", e.what());
+		} catch (...) {
+			logger::error("[Serialization] OnRevert failed (unknown exception)");
+		}
 	}
 
 	void OnSave(SKSE::SerializationInterface* a_intfc)
 	{
-		auto* storage = SPF::Persistence::StorageEngine::GetSingleton();
-		storage->SaveCosave(a_intfc);
-		storage->SaveGlobalToDisk();
-		SPF::Engine::FormJournal::GetSingleton()->Save(a_intfc);
+		try {
+			auto* storage = SPF::Persistence::StorageEngine::GetSingleton();
+			storage->SaveCosave(a_intfc);
+			storage->SaveGlobalToDisk();
+			SPF::Engine::FormJournal::GetSingleton()->Save(a_intfc);
+		} catch (const std::exception& e) {
+			logger::error("[Serialization] OnSave failed: {}", e.what());
+		} catch (...) {
+			logger::error("[Serialization] OnSave failed (unknown exception)");
+		}
 	}
 
 	void OnLoad(SKSE::SerializationInterface* a_intfc)
 	{
-		auto* storage = SPF::Persistence::StorageEngine::GetSingleton();
-		storage->RevertSaveData();
+		try {
+			auto* storage = SPF::Persistence::StorageEngine::GetSingleton();
+			storage->RevertSaveData();
 
-		std::uint32_t type = 0;
-		std::uint32_t version = 0;
-		std::uint32_t length = 0;
-		while (a_intfc && a_intfc->GetNextRecordInfo(type, version, length)) {
-			if (type == SPF::Persistence::StorageEngine::kCosaveRecord) {
-				storage->LoadCosave(a_intfc, version, length);
-			} else if (type == SPF::Engine::FormJournal::kRecordType) {
-				SPF::Engine::FormJournal::GetSingleton()->Load(a_intfc, version, length);
+			std::uint32_t type = 0;
+			std::uint32_t version = 0;
+			std::uint32_t length = 0;
+			while (a_intfc && a_intfc->GetNextRecordInfo(type, version, length)) {
+				if (type == SPF::Persistence::StorageEngine::kCosaveRecord) {
+					storage->LoadCosave(a_intfc, version, length);
+				} else if (type == SPF::Engine::FormJournal::kRecordType) {
+					SPF::Engine::FormJournal::GetSingleton()->Load(a_intfc, version, length);
+				}
 			}
+		} catch (const std::exception& e) {
+			logger::error("[Serialization] OnLoad failed: {}", e.what());
+		} catch (...) {
+			logger::error("[Serialization] OnLoad failed (unknown exception)");
 		}
 	}
 
@@ -152,6 +171,7 @@ namespace
 				SPF::Core::SessionManager::GetSingleton()->OnDataLoaded();
 				SPF::Engine::GameThreadDispatcher::GetSingleton()->RecordGameThreadId();
 				SPF::Engine::EventBridge::GetSingleton()->InstallSinks();
+				SPF::Engine::GameApi::BuildActorValueNameCache();
 				SPF::Papyrus::PapyrusEventHook::GetSingleton()->Install();
 				SPF::UI::ControlCenter::GetSingleton()->VerifyHooksAtDataLoaded();
 				SPF::UI::ControlCenter::GetSingleton()->InstallFallbackInputSinkIfNeeded();
@@ -179,7 +199,12 @@ namespace
 				const auto rawData = reinterpret_cast<std::uintptr_t>(a_msg->data);
 				const bool success = rawData != 0;
 				logger::info("[Lifecycle] kPostLoadGame (success={}, rawData=0x{:X}, dataLen={})", success, rawData, a_msg->dataLen);
-				SPF::Core::SessionManager::GetSingleton()->OnPostLoadGame();
+				if (success) {
+					SPF::Core::SessionManager::GetSingleton()->OnPostLoadGame();
+				} else {
+					// OnLoad may already have read the failed save's cosave: drop it.
+					SPF::Persistence::StorageEngine::GetSingleton()->RevertSaveData();
+				}
 				SPF::Engine::GameThreadDispatcher::GetSingleton()->RecordGameThreadId();
 				// Defer Python notification to the first live SKSE TaskInterface frame so sync queries (e.g. get_player)
 				// never time out while Skyrim finishes loading the world.

@@ -1,4 +1,4 @@
-﻿#include "Runtime/PythonRuntime.h"
+#include "Runtime/PythonRuntime.h"
 
 #include "Core/Config.h"
 #include "Core/Diagnostics.h"
@@ -24,7 +24,19 @@ namespace py = pybind11;
 namespace
 {
 	// Converts an event payload straight into Python objects (no JSON text round trip).
-	py::object JsonToPy(const nlohmann::json& a_j)
+	// Engine strings (form/cell names from localized or LE-ported mods) are not always valid UTF-8;
+		// strict decoding would throw out of the worker loop. Invalid bytes become U+FFFD.
+		py::str Utf8ToPyStr(const std::string& a_s)
+		{
+			PyObject* o = PyUnicode_DecodeUTF8(a_s.data(), static_cast<Py_ssize_t>(a_s.size()), "replace");
+			if (!o) {
+				PyErr_Clear();
+				return py::str("");
+			}
+			return py::reinterpret_steal<py::str>(o);
+		}
+
+		py::object JsonToPy(const nlohmann::json& a_j)
 	{
 		switch (a_j.type()) {
 		case nlohmann::json::value_t::null:
@@ -38,7 +50,7 @@ namespace
 		case nlohmann::json::value_t::number_float:
 			return py::float_(a_j.get<double>());
 		case nlohmann::json::value_t::string:
-			return py::str(a_j.get_ref<const std::string&>());
+			return Utf8ToPyStr(a_j.get_ref<const std::string&>());
 		case nlohmann::json::value_t::array:
 			{
 				py::list out(a_j.size());
@@ -52,7 +64,7 @@ namespace
 			{
 				py::dict out;
 				for (const auto& [k, v] : a_j.items()) {
-					out[py::str(k)] = JsonToPy(v);
+					out[Utf8ToPyStr(k)] = JsonToPy(v);
 				}
 				return out;
 			}
@@ -294,18 +306,6 @@ sys.stderr = _SpfLogStream(_spf_native.log_error)
 
 				const bool forceReload = reloadRequested_.exchange(false, std::memory_order_acq_rel);
 
-				py::list eventsList(events.size());
-				for (std::size_t i = 0; i < events.size(); ++i) {
-					const auto& ev = events[i];
-					py::dict    d;
-					d["name"] = ev.name;
-					d["source"] = ev.source;
-					d["timestamp_ms"] = ev.timestampMs;
-					d["session_gen"] = ev.sessionGen;
-					d["payload"] = JsonToPy(ev.payload);
-					eventsList[i] = std::move(d);
-				}
-
 				const double nowSec = pyMonotonic().cast<double>();
 				// A stalled game thread (alt-tab / minimized) counts as paused: pause_in_menus timers
 				// stop instead of polling a game that cannot answer.
@@ -313,6 +313,18 @@ sys.stderr = _SpfLogStream(_spf_native.log_error)
 				                        Engine::GameThreadDispatcher::GetSingleton()->IsGameThreadStalled();
 
 				try {
+					py::list eventsList(events.size());
+					for (std::size_t i = 0; i < events.size(); ++i) {
+						const auto& ev = events[i];
+						py::dict    d;
+						d["name"] = ev.name;
+						d["source"] = ev.source;
+						d["timestamp_ms"] = ev.timestampMs;
+						d["session_gen"] = ev.sessionGen;
+						d["payload"] = JsonToPy(ev.payload);
+						eventsList[i] = std::move(d);
+					}
+
 					py::object next = runtimeLoop.attr("tick")(eventsList, changedFiles, nowSec, forceReload, gamePaused);
 					double     nextSec = 0.05;
 					if (!next.is_none()) {
@@ -329,6 +341,11 @@ sys.stderr = _SpfLogStream(_spf_native.log_error)
 					auto* diag = Core::Diagnostics::GetSingleton();
 					diag->AddPythonError();
 					diag->Record("error", "PythonRuntime", pyErr.what());
+					waitSlice = std::chrono::milliseconds(50);
+				} catch (const std::exception& e) {
+					// Never let a conversion error unwind out of the worker loop (that finalizes Python).
+					logger::error("Python tick error: {}", e.what());
+					Core::Diagnostics::GetSingleton()->Record("error", "PythonRuntime", e.what());
 					waitSlice = std::chrono::milliseconds(50);
 				}
 

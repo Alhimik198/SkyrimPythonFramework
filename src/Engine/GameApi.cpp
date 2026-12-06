@@ -1,4 +1,4 @@
-#include "Core/StringUtils.h"
+﻿#include "Core/StringUtils.h"
 #include "Engine/GameApi.h"
 #include "Engine/FormJournal.h"
 #include "Engine/GameThreadDispatcher.h"
@@ -171,6 +171,25 @@ namespace SPF::Engine
 		};
 	}
 
+	namespace
+	{
+		std::atomic<std::shared_ptr<const std::unordered_map<std::string, RE::ActorValue>>> g_avNameCache;
+	}
+
+	void GameApi::BuildActorValueNameCache()
+	{
+		auto map = std::make_shared<std::unordered_map<std::string, RE::ActorValue>>();
+		if (auto* list = RE::ActorValueList::GetSingleton(); list) {
+			for (std::int32_t i = 0; i < std::to_underlying(RE::ActorValue::kTotal); ++i) {
+				const auto* info = list->actorValues[i];
+				if (info && info->enumName && *info->enumName) {
+					map->emplace(ToLowerAscii(info->enumName), static_cast<RE::ActorValue>(i));
+				}
+			}
+		}
+		g_avNameCache.store(std::move(map));
+	}
+
 	std::optional<RE::ActorValue> GameApi::ParseActorValueName(std::string_view a_name)
 	{
 		const auto trimmed = Core::TrimAscii(a_name);
@@ -195,13 +214,9 @@ namespace SPF::Engine
 			return ait->second;
 		}
 
-		if (RE::ActorValueList::GetSingleton() != nullptr) {
-			const std::string raw(trimmed);
-			const auto        av = RE::ActorValueList::LookupActorValueByName(raw.c_str());
-			if (av != RE::ActorValue::kNone &&
-				static_cast<std::int32_t>(av) >= 0 &&
-				av < RE::ActorValue::kTotal) {
-				return av;
+		if (const auto cache = g_avNameCache.load(); cache) {
+			if (const auto it = cache->find(lower); it != cache->end()) {
+				return it->second;
 			}
 		}
 

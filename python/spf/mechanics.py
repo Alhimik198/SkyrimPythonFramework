@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -154,9 +155,15 @@ class Mechanic:
         *,
         pause_in_menus: bool = True,
     ) -> int:
-        tid = scheduler.after(
-            delay_seconds, callback, owner=self.owner, pause_in_menus=pause_in_menus
-        )
+        tid = 0
+
+        def _fire() -> None:
+            # One-shot: forget the id once it fired so long sessions do not accumulate ids.
+            with contextlib.suppress(ValueError):
+                self._timer_ids.remove(tid)
+            callback()
+
+        tid = scheduler.after(delay_seconds, _fire, owner=self.owner, pause_in_menus=pause_in_menus)
         self._timer_ids.append(tid)
         return tid
 
@@ -195,7 +202,9 @@ class Mechanic:
                 self._dispatch_tick,
                 pause_in_menus=self.pause_tick_in_menus,
             )
-        self.on_enable()
+        from spf import guard
+
+        guard.run(self.on_enable, f"Mechanic '{self.id}'.on_enable", self.owner)
         emit_event(
             "mechanic_activated",
             {"mechanic_id": self.id, "owner": self.owner},
@@ -207,7 +216,9 @@ class Mechanic:
             return
         self.enabled = False
         try:
-            self.on_disable()
+            from spf import guard
+
+            guard.run(self.on_disable, f"Mechanic '{self.id}'.on_disable", self.owner)
         finally:
             for sid in self._sub_ids:
                 bus.unsubscribe(sid)

@@ -43,14 +43,20 @@ namespace SPF::Runtime
 
 	void ScriptWatchdog::Exit()
 	{
-		if (depth_.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+		const auto prev = depth_.fetch_sub(1, std::memory_order_acq_rel);
+		// A timeout fired for the current entry: drop any undelivered async exception so it cannot
+		// surface in framework code after this region (caller holds the GIL).
+		const bool fired = firedSeq_.load(std::memory_order_acquire) == entrySeq_.load(std::memory_order_acquire);
+		if (fired && Py_IsInitialized() != 0) {
+			PyThreadState_SetAsyncExc(workerIdent_.load(std::memory_order_acquire), nullptr);
+		}
+		if (prev == 1) {
 			entryStartMs_.store(0, std::memory_order_release);
-			// A timeout raised for this entry that has not been delivered yet must not leak
-			// into framework code after the region ends. Caller holds the GIL.
-			if (firedSeq_.load(std::memory_order_acquire) == entrySeq_.load(std::memory_order_acquire) &&
-				Py_IsInitialized() != 0) {
-				PyThreadState_SetAsyncExc(workerIdent_.load(std::memory_order_acquire), nullptr);
-			}
+		} else if (fired) {
+			// Nested region timed out and was handled: give the enclosing (framework) code a
+			// fresh budget instead of an already-expired clock.
+			entrySeq_.fetch_add(1, std::memory_order_acq_rel);
+			entryStartMs_.store(NowMs(), std::memory_order_release);
 		}
 	}
 

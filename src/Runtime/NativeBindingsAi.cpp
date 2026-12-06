@@ -77,7 +77,7 @@ namespace SPF::Runtime
 		a_m.def("has_line_of_sight", [](std::uint32_t a_observerId, std::uint32_t a_targetId) -> py::object {
 			std::optional<bool> res;
 			{
-				py::gil_scoped_release release;
+				SPF::Runtime::WorkerRelease release;
 				res = SPF::Engine::GameApi::HasLineOfSight(a_observerId, a_targetId);
 			}
 			return res ? py::object(py::bool_(*res)) : py::none();
@@ -86,7 +86,7 @@ namespace SPF::Runtime
 		a_m.def("is_hostile_to_actor", [](std::uint32_t a_actorId, std::uint32_t a_targetId) -> py::object {
 			std::optional<bool> res;
 			{
-				py::gil_scoped_release release;
+				SPF::Runtime::WorkerRelease release;
 				res = SPF::Engine::GameApi::IsHostileToActor(a_actorId, a_targetId);
 			}
 			return res ? py::object(py::bool_(*res)) : py::none();
@@ -95,7 +95,7 @@ namespace SPF::Runtime
 		a_m.def("get_relationship_rank", [](std::uint32_t a_actorId, std::uint32_t a_targetId) -> py::object {
 			std::optional<std::int32_t> res;
 			{
-				py::gil_scoped_release release;
+				SPF::Runtime::WorkerRelease release;
 				res = SPF::Engine::GameApi::GetRelationshipRank(a_actorId, a_targetId);
 			}
 			return res ? py::object(py::int_(*res)) : py::none();
@@ -104,7 +104,7 @@ namespace SPF::Runtime
 		a_m.def("get_faction_reaction", [](std::uint32_t a_actorId, std::uint32_t a_otherId) -> py::object {
 			std::optional<std::int32_t> res;
 			{
-				py::gil_scoped_release release;
+				SPF::Runtime::WorkerRelease release;
 				res = SPF::Engine::GameApi::GetFactionReaction(a_actorId, a_otherId);
 			}
 			return res ? py::object(py::int_(*res)) : py::none();
@@ -113,7 +113,7 @@ namespace SPF::Runtime
 		a_m.def("get_heading_angle", [](std::uint32_t a_refId, std::uint32_t a_targetId, bool a_abs) -> py::object {
 			std::optional<float> res;
 			{
-				py::gil_scoped_release release;
+				SPF::Runtime::WorkerRelease release;
 				res = SPF::Engine::GameApi::GetHeadingAngle(a_refId, a_targetId, a_abs);
 			}
 			return res ? py::object(py::float_(*res)) : py::none();
@@ -122,7 +122,7 @@ namespace SPF::Runtime
 		a_m.def("get_distance", [](std::uint32_t a_refAId, std::uint32_t a_refBId) -> py::object {
 			std::optional<float> res;
 			{
-				py::gil_scoped_release release;
+				SPF::Runtime::WorkerRelease release;
 				res = SPF::Engine::GameApi::GetDistance(a_refAId, a_refBId);
 			}
 			return res ? py::object(py::float_(*res)) : py::none();
@@ -131,7 +131,7 @@ namespace SPF::Runtime
 		a_m.def("has_magic_effect_with_keyword", [](std::uint32_t a_actorId, const std::string& a_kwEditorId) -> py::object {
 			std::optional<bool> res;
 			{
-				py::gil_scoped_release release;
+				SPF::Runtime::WorkerRelease release;
 				res = SPF::Engine::GameApi::HasMagicEffectWithKeyword(a_actorId, a_kwEditorId);
 			}
 			return res ? py::object(py::bool_(*res)) : py::none();
@@ -140,7 +140,7 @@ namespace SPF::Runtime
 		a_m.def("get_ref_details", [](std::uint32_t a_refId) -> py::object {
 			std::optional<SPF::Engine::RefDetailsSnapshot> snap;
 			{
-				py::gil_scoped_release release;
+				SPF::Runtime::WorkerRelease release;
 				snap = SPF::Engine::GameApi::GetRefDetails(a_refId);
 			}
 			return (snap && snap->valid) ? py::object(RefDetailsToDict(*snap)) : py::none();
@@ -149,7 +149,7 @@ namespace SPF::Runtime
 		a_m.def("get_form_list", [](std::uint32_t a_listId, std::size_t a_limit) -> py::object {
 			std::optional<std::vector<SPF::Engine::FormSnapshot>> items;
 			{
-				py::gil_scoped_release release;
+				SPF::Runtime::WorkerRelease release;
 				items = SPF::Engine::GameApi::GetFormList(a_listId, a_limit);
 			}
 			if (!items) return py::none();
@@ -163,7 +163,7 @@ namespace SPF::Runtime
 		a_m.def("form_list_has_form", [](std::uint32_t a_listId, std::uint32_t a_formId) -> py::object {
 			std::optional<bool> res;
 			{
-				py::gil_scoped_release release;
+				SPF::Runtime::WorkerRelease release;
 				res = SPF::Engine::GameApi::FormListHasForm(a_listId, a_formId);
 			}
 			return res ? py::object(py::bool_(*res)) : py::none();
@@ -172,7 +172,7 @@ namespace SPF::Runtime
 		a_m.def("get_crime_gold", [](std::uint32_t a_factionId) -> py::object {
 			std::optional<SPF::Engine::CrimeGoldSnapshot> snap;
 			{
-				py::gil_scoped_release release;
+				SPF::Runtime::WorkerRelease release;
 				snap = SPF::Engine::GameApi::GetCrimeGold(a_factionId);
 			}
 			return (snap && snap->valid) ? py::object(CrimeGoldToDict(*snap)) : py::none();
@@ -181,7 +181,7 @@ namespace SPF::Runtime
 		a_m.def("get_player_extra", []() -> py::object {
 			std::optional<SPF::Engine::PlayerExtraSnapshot> snap;
 			{
-				py::gil_scoped_release release;
+				SPF::Runtime::WorkerRelease release;
 				snap = SPF::Engine::GameApi::GetPlayerExtra();
 			}
 			return (snap && snap->valid) ? py::object(PlayerExtraToDict(*snap)) : py::none();

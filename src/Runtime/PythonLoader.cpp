@@ -77,19 +77,15 @@ namespace SPF::Runtime
 			if (configured.is_absolute()) {
 				candidates.emplace_back(configured, "ini:python_home(absolute)");
 			} else {
-				candidates.emplace_back(Core::Paths::GetPluginDllDir() / configured, "ini:python_home(plugin-rel)");
-				candidates.emplace_back(
-					Core::Paths::GetPluginDllDir().parent_path() / configured,
-					"ini:python_home(parent-rel)");
+				// Anchor on fixed folders, not on the calling DLL's folder: the proxy (SKSE/Plugins)
+				// and the core (SKSE/Plugins/SkyrimPythonFramework) must resolve the same install.
+				candidates.emplace_back(Core::Paths::GetDataRootDir().parent_path() / configured, "ini:python_home(plugins-rel)");
 				candidates.emplace_back(Core::Paths::GetDataRootDir() / configured, "ini:python_home(spf-rel)");
 			}
 		}
 
-		candidates.emplace_back(
-			Core::Paths::GetPluginDllDir() / L"SkyrimPythonFramework" / L"python",
-			"bundled(SkyrimPythonFramework/python)");
 		candidates.emplace_back(Core::Paths::GetBundledPythonDir(), "bundled(Data/SKSE/Plugins/SkyrimPythonFramework/python)");
-		candidates.emplace_back(Core::Paths::GetPluginDllDir() / L"python", "plugin_dir/python");
+		candidates.emplace_back(Core::Paths::GetDataRootDir().parent_path() / L"python", "plugins_dir/python");
 
 		for (const auto& [dir, label] : candidates) {
 			if (HasPythonDll(dir)) {

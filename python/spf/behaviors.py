@@ -293,8 +293,16 @@ class BehaviorManager:
                 reg.resolved_static_ids.add(snap.form_id)
                 reg.resolved_edids.add(edid)
 
+    _META_CACHE_MAX = 4096
+
+    def invalidate_form(self, form_id: int) -> None:
+        """Forget cached metadata (keywords/type) of a form after it was edited."""
+        self._meta_cache.pop(int(form_id), None)
+
     def _get_details_cached(self, form_id: int) -> Any:
         if form_id not in self._meta_cache:
+            if len(self._meta_cache) >= self._META_CACHE_MAX:
+                self._meta_cache.clear()
             self._meta_cache[form_id] = api.get_form_details(form_id)
         return self._meta_cache[form_id]
 
@@ -348,7 +356,12 @@ class BehaviorManager:
             state=state,
         )
         reg.instances[form_id] = inst
-        self._run_hook(reg, inst, "on_attach")
+        try:
+            self._run_hook(reg, inst, "on_attach")
+        except BaseException:
+            # A failed attach must not leave a half-initialised instance receiving hooks.
+            reg.instances.pop(form_id, None)
+            raise
         return inst
 
     def _extract_candidate_ids(self, hook_name: str, ev: EventContext) -> list[int]:

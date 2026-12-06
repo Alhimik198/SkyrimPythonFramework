@@ -38,7 +38,14 @@ namespace SPF::Runtime
 
 	FileWatcher::~FileWatcher()
 	{
-		Stop();
+		// Static destructor (DLL_PROCESS_DETACH, loader lock held): never join here.
+		running_.store(false, std::memory_order_release);
+		if (stopEvent_) {
+			SetEvent(stopEvent_);
+		}
+		if (worker_.joinable()) {
+			worker_.detach();
+		}
 	}
 
 	bool FileWatcher::IsWatchedFile(std::string_view a_relPath)
@@ -248,6 +255,9 @@ namespace SPF::Runtime
 			if (waitRes == WAIT_OBJECT_0 + 1 || !running_.load(std::memory_order_acquire)) {
 				if (ioPending) {
 					CancelIoEx(dirHandle, &overlapped);
+					// Wait for the cancelled request to complete before buffer/overlapped go away.
+					DWORD ignored = 0;
+					GetOverlappedResult(dirHandle, &overlapped, &ignored, TRUE);
 					ioPending = false;
 				}
 				break;
@@ -260,6 +270,9 @@ namespace SPF::Runtime
 			if (waitRes != WAIT_OBJECT_0) {
 				if (ioPending) {
 					CancelIoEx(dirHandle, &overlapped);
+					// Wait for the cancelled request to complete before buffer/overlapped go away.
+					DWORD ignored = 0;
+					GetOverlappedResult(dirHandle, &overlapped, &ignored, TRUE);
 					ioPending = false;
 				}
 				switchToPolling = true;

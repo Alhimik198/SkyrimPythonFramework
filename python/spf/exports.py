@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import math
 from collections.abc import Callable
 from typing import Any
 
@@ -64,9 +65,20 @@ def clear_owner(owner: str) -> int:
     return len(keys)
 
 
+def _finite(value: Any) -> Any:
+    """Replace NaN/Infinity (not valid JSON, rejected by the C++ side) with None."""
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, list | tuple):
+        return [_finite(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _finite(v) for k, v in value.items()}
+    return value
+
+
 def _respond(call_id: str, ok: bool, value: Any) -> None:
     try:
-        payload = json.dumps(value, default=_to_json_default)
+        payload = json.dumps(_finite(value), default=_to_json_default, allow_nan=False)
     except (TypeError, ValueError):
         payload = json.dumps(str(value))
     fn = getattr(get_backend(), "return_python_call", None)

@@ -5,7 +5,6 @@ import inspect
 import json
 from collections.abc import Callable, Sequence
 from typing import Any
-from spf._backend import get_backend, get_current_owner, safe_call
 from spf.events import EventHandler, bus
 from spf.storage import ScopedStorage
 from spf.tasks import task_runner
@@ -185,7 +184,7 @@ class UiManager:
     def clear_all(self) -> None: ...
     def list_surfaces(self) -> list[dict[str, Any]]: ...
 
-ui_manager = UiManager()
+ui_manager: UiManager
 
 def on_ui_action(
     *,

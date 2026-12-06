@@ -188,7 +188,11 @@ def tick(
             if not isinstance(item, dict):
                 continue
             ev = EventContext.from_dict(item)
-            if ev.name == "game_pre_load":
+            # New Game from a running session never sends game_pre_load; a failed load leaves
+            # nothing of the previous session valid either.
+            if ev.name in ("game_pre_load", "new_game") or (
+                ev.name == "game_loaded" and not ev.payload.get("success", True)
+            ):
                 clear_pending_papyrus_futures("Game load cancelled pending Papyrus call")
                 task_runner.clear_session_tasks()
                 behavior_manager.clear_instance_cache()

@@ -6,7 +6,6 @@ import os
 import sys
 from pathlib import Path
 from typing import Any
-from spf._backend import get_backend
 
 __all__ = [
     "BLOCKED",

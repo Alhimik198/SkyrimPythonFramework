@@ -10,7 +10,7 @@ from collections.abc import Awaitable, Callable, Coroutine, Generator
 from dataclasses import dataclass, field
 from typing import Any, ParamSpec, TypeVar
 
-from spf._backend import get_backend, get_current_owner
+from spf._backend import get_backend, get_current_owner, module_owner_context
 from spf.events import EventPredicate, bus
 from spf.timers import scheduler
 from spf.types import EventContext, PapyrusFuture
@@ -191,31 +191,29 @@ class TaskRunner:
         value: Any = None,
         exc: BaseException | None = None,
     ) -> None:
-        while not task.done and not task.cancelled:
-            from spf import guard
+        from spf import guard
 
-            backend = get_backend()
-            enter = getattr(backend, "watchdog_enter", None)
-            leave = getattr(backend, "watchdog_exit", None)
-            entered = False
+        while not task.done and not task.cancelled:
             step_ok = True
             t0 = time.perf_counter()
+            coro = task._coro
+            pending_exc, send_value = exc, value
+
+            def _resume(
+                coro: Coroutine[Any, Any, Any] = coro,
+                pending_exc: BaseException | None = pending_exc,
+                send_value: Any = send_value,
+            ) -> Any:
+                return coro.throw(pending_exc) if pending_exc is not None else coro.send(send_value)
+
             try:
-                if callable(enter) and guard._native_enter is not None:
-                    enter()
-                    entered = True
-                yielded = task._coro.throw(exc) if exc is not None else task._coro.send(value)
+                with module_owner_context(task.owner):
+                    yielded = guard.call_guarded(_resume)
                 exc = None
             except StopIteration as stop:
-                if entered and callable(leave):
-                    leave()
-                    entered = False
                 self._finish(task, result=stop.value)
                 return
             except (Exception, guard.ScriptTimeout) as run_exc:  # noqa: BLE001
-                if entered and callable(leave):
-                    leave()
-                    entered = False
                 step_ok = False
                 guard.record_failure(task.owner, f"AsyncTask '{task.name}'", run_exc)
                 with contextlib.suppress(BaseException):
@@ -223,8 +221,6 @@ class TaskRunner:
                 self._finish(task, error=str(run_exc) or type(run_exc).__name__)
                 return
             finally:
-                if entered and callable(leave):
-                    leave()
                 guard.record_call(task.owner, (time.perf_counter() - t0) * 1_000_000.0, step_ok)
 
             if isinstance(yielded, PapyrusFuture):

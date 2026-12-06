@@ -605,12 +605,22 @@ def set_form_weight(form_id: int, weight: float) -> bool:
 
 def add_keyword_to_form(form_id: int, keyword: str | int) -> bool:
     kw_spec = f"0x{keyword:X}" if isinstance(keyword, int) else str(keyword)
-    return bool(get_backend().add_keyword_to_form(int(form_id), kw_spec))
+    ok = bool(get_backend().add_keyword_to_form(int(form_id), kw_spec))
+    if ok:
+        from spf.behaviors import behavior_manager
+
+        behavior_manager.invalidate_form(form_id)
+    return ok
 
 
 def remove_keyword_from_form(form_id: int, keyword: str | int) -> bool:
     kw_spec = f"0x{keyword:X}" if isinstance(keyword, int) else str(keyword)
-    return bool(get_backend().remove_keyword_from_form(int(form_id), kw_spec))
+    ok = bool(get_backend().remove_keyword_from_form(int(form_id), kw_spec))
+    if ok:
+        from spf.behaviors import behavior_manager
+
+        behavior_manager.invalidate_form(form_id)
+    return ok
 
 
 def edit_weapon(

@@ -103,7 +103,7 @@ namespace SPF::UI
 					if (opt.is_string()) {
 						spec.options.push_back(opt.get<std::string>());
 					} else {
-						spec.options.push_back(opt.dump());
+						spec.options.push_back(opt.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
 					}
 				}
 			}

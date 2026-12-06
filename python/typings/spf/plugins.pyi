@@ -5,7 +5,6 @@ import json
 import re
 from pathlib import Path
 from typing import Any
-from spf._backend import get_backend
 from spf.types import NativePluginSpec, OptionalPluginStatus
 
 def list_native_plugins() -> list[NativePluginSpec]: ...

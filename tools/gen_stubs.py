@@ -25,7 +25,10 @@ def _stub_body(body: list[ast.stmt], in_class: bool) -> list[ast.stmt]:
             node.body = _stub_body(node.body, True) or [ast.Expr(ast.Constant(...))]
             out.append(node)
         elif isinstance(node, ast.Import | ast.ImportFrom):
-            if not in_class:
+            # Private implementation modules (spf._backend, spf._mock_ai) have no stubs.
+            if not in_class and not (
+                isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("spf._")
+            ):
                 out.append(node)
         elif isinstance(node, ast.AnnAssign):
             node.value = ast.Constant(...) if node.value is not None else None
@@ -36,6 +39,23 @@ def _stub_body(body: list[ast.stmt], in_class: bool) -> list[ast.stmt]:
                 if names[0].id != "__all__":
                     node.value = ast.Constant(...)
                 out.append(node)
+            elif (
+                names
+                and not in_class
+                and isinstance(node.value, ast.Call)
+                and isinstance(node.value.func, ast.Name)
+                and node.value.func.id[:1].isupper()
+            ):
+                # Singletons (``bus = EventBus()``) become annotations: calls are invalid in .pyi.
+                if not names[0].id.startswith("_"):
+                    out.append(
+                        ast.AnnAssign(
+                            target=ast.Name(names[0].id),
+                            annotation=ast.Name(node.value.func.id),
+                            value=None,
+                            simple=1,
+                        )
+                    )
             elif (
                 names
                 and not in_class

@@ -7,7 +7,6 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
-from spf._backend import get_backend, get_current_owner, safe_call
 from spf.types import EventContext
 
 KEY_VK_MAP: dict[str, int] = ...
@@ -53,7 +52,7 @@ class EventBus:
     def handler_stats(self) -> list[dict[str, Any]]: ...
     def dispatch(self, event: EventContext, *, now: float | None = None) -> int: ...
 
-bus = EventBus()
+bus: EventBus
 
 def on(
     event_name: str,
