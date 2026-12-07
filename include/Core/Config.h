@@ -11,6 +11,7 @@ namespace SPF::Core
 		std::uint32_t debounceMs{ 250 };
 		bool          writeBytecode{ false };
 		bool          combatHookEnabled{ true };
+		bool          persistentClones{ false };  // experimental: recreate clones before the save loads
 
 		std::uint32_t gameThreadBudgetUs{ 1500 };
 		std::uint32_t syncQueryTimeoutMs{ 750 };

@@ -1,6 +1,7 @@
 #include "Engine/FormJournal.h"
 
 #include "Core/Diagnostics.h"
+#include "Core/Paths.h"
 #include "Core/StringUtils.h"
 #include "Engine/EventBridge.h"
 #include "Engine/GameApi.h"
@@ -321,6 +322,12 @@ namespace SPF::Engine
 			// journal still lives in pendingReplay_, so persist that instead of an empty list.
 			auto all = ops_;
 			all.insert(all.end(), pendingReplay_.begin(), pendingReplay_.end());
+			// Remember each clone's live FormID so persistent_clones can recreate it under the
+			// same id before the save's inventories (which reference that id) are read.
+			for (auto& op : all) {
+				if (op.value("op", "") != "clone") continue;
+				if (const auto it = clones_.find(op.value("key", "")); it != clones_.end()) op["form_id"] = it->second;
+			}
 			blob = nlohmann::json{ { "next_clone_seq", nextCloneSeq_ }, { "ops", all } }.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 		}
 		if (!a_intfc->OpenRecord(kRecordType, kVersion)) {
@@ -353,6 +360,135 @@ namespace SPF::Engine
 		} catch (const std::exception& e) {
 			logger::error("[FormJournal] Failed to parse journal: {}", e.what());
 		}
+	}
+
+	namespace
+	{
+		std::optional<std::filesystem::path> CosavePathFor(std::string_view a_saveName)
+		{
+			auto logDir = SKSE::log::log_directory();  // <Documents>\My Games\<game>\SKSE
+			if (!logDir || a_saveName.empty()) return std::nullopt;
+			std::string name(a_saveName);
+			if (name.size() >= 4 && _stricmp(name.c_str() + name.size() - 4, ".ess") == 0) name.resize(name.size() - 4);
+			std::string sub = "Saves";
+			if (auto* setting = RE::GetINISetting("sLocalSavePath:General"); setting && setting->GetType() == RE::Setting::Type::kString) {
+				if (const char* v = setting->GetString(); v && *v) sub = v;
+			}
+			while (!sub.empty() && (sub.back() == '\\' || sub.back() == '/')) sub.pop_back();
+			return logDir->parent_path() / std::filesystem::u8path(sub) / std::filesystem::u8path(name + ".skse");
+		}
+
+		// Reads one record of one plugin from an SKSE cosave (format: skse64 Serialization.cpp).
+		std::optional<std::string> ReadCosaveRecord(const std::filesystem::path& a_path, std::uint32_t a_pluginUid,
+			std::uint32_t a_type, std::uint32_t a_version)
+		{
+			std::ifstream in(a_path, std::ios::binary);
+			if (!in) return std::nullopt;
+			auto rd = [&in](std::uint32_t& v) { return static_cast<bool>(in.read(reinterpret_cast<char*>(&v), sizeof(v))); };
+			std::uint32_t sig = 0, fmt = 0, skseVer = 0, rtVer = 0, numPlugins = 0;
+			if (!rd(sig) || !rd(fmt) || !rd(skseVer) || !rd(rtVer) || !rd(numPlugins) || fmt != 1 || numPlugins > 4096) return std::nullopt;
+			for (std::uint32_t p = 0; p < numPlugins; ++p) {
+				std::uint32_t uid = 0, numChunks = 0, length = 0;
+				if (!rd(uid) || !rd(numChunks) || !rd(length)) return std::nullopt;
+				const auto pluginStart = in.tellg();
+				if (uid == a_pluginUid) {
+					for (std::uint32_t c = 0; c < numChunks; ++c) {
+						std::uint32_t type = 0, version = 0, clen = 0;
+						if (!rd(type) || !rd(version) || !rd(clen) || clen > (64u << 20)) return std::nullopt;
+						if (type == a_type && version == a_version) {
+							std::string data(clen, '\0');
+							if (clen && !in.read(data.data(), clen)) return std::nullopt;
+							return data;
+						}
+						in.seekg(clen, std::ios::cur);
+					}
+					return std::nullopt;
+				}
+				in.seekg(pluginStart + static_cast<std::streamoff>(length));
+				if (!in) return std::nullopt;
+			}
+			return std::nullopt;
+		}
+	}
+
+	void FormJournal::PreloadClonesFromCosave(std::string_view a_saveName, std::uint32_t a_pluginUid)
+	{
+		const auto path = CosavePathFor(a_saveName);
+		if (!path) return;
+		const auto record = ReadCosaveRecord(*path, a_pluginUid, kRecordType, kVersion);
+		if (!record) {
+			logger::info("[FormJournal] persistent_clones: no journal in '{}'.", Core::Paths::PathToUtf8(*path));
+			return;
+		}
+		if (record->size() < sizeof(std::uint32_t)) return;
+		std::uint32_t len = 0;
+		std::memcpy(&len, record->data(), sizeof(len));
+		if (len > record->size() - sizeof(len)) return;
+
+		nlohmann::json j;
+		try {
+			j = nlohmann::json::parse(record->substr(sizeof(len), len));
+		} catch (const std::exception& e) {
+			logger::warn("[FormJournal] persistent_clones: journal parse failed: {}", e.what());
+			return;
+		}
+
+		std::size_t restored = 0, reused = 0, skipped = 0;
+		std::scoped_lock lk(mutex_);
+		std::unordered_map<std::string, RE::FormID> early;  // clone key -> id, for clone-of-clone templates
+		for (const auto& op : j.value("ops", nlohmann::json::array())) {
+			if (op.value("op", "") != "clone" || !op.contains("form_id")) continue;
+			const auto key = op.value("key", "");
+			const auto want = op.value("form_id", RE::FormID{ 0 });
+			const auto tmplKey = op.value("template", "");
+			RE::TESForm* tmpl = nullptr;
+			if (tmplKey.starts_with("clone:")) {
+				if (const auto it = early.find(tmplKey); it != early.end()) tmpl = RE::TESForm::LookupByID(it->second);
+			} else {
+				tmpl = ObjectHandle::ResolveStableFormKeyOnGameThread(tmplKey);
+			}
+			if (key.empty() || !tmpl || (want >> 24) != 0xFF) {
+				++skipped;
+				continue;
+			}
+			const auto poolKey = std::format("{}|{}", tmpl->GetFormID(), key);
+			if (auto* existing = RE::TESForm::LookupByID(want)) {
+				// Ours from earlier in this session (same id, same type) is fine; anything else is not.
+				bool ours = false;
+				for (const auto& [pk, fid] : clonePool_) ours = ours || fid == want;
+				if (ours && existing->GetFormType() == tmpl->GetFormType()) {
+					clonePool_[poolKey] = want;
+					early[key] = want;
+					++reused;
+				} else {
+					logger::warn("[FormJournal] persistent_clones: FormID {:08X} for '{}' is taken by another form; it will be recreated with a new id (items lost).", want, key);
+					++skipped;
+				}
+				continue;
+			}
+			auto* dup = tmpl->CreateDuplicateForm(false, nullptr);
+			if (!dup) {
+				++skipped;
+				continue;
+			}
+			dup->SetFormID(want, false);
+			if (dup->GetFormID() != want || RE::TESForm::LookupByID(want) != dup) {
+				logger::warn("[FormJournal] persistent_clones: could not assign FormID {:08X} to '{}'.", want, key);
+				++skipped;
+				continue;
+			}
+			FixupWeaponClone(dup, tmpl);
+			clonePool_[poolKey] = want;
+			early[key] = want;
+			++restored;
+		}
+		// Keep the allocator ahead of the ids we just claimed.
+		if (auto* dh = RE::TESDataHandler::GetSingleton(); dh && !early.empty()) {
+			RE::FormID maxId = 0;
+			for (const auto& [k, id] : early) maxId = (std::max)(maxId, id);
+			if ((dh->nextID >> 24) == 0xFF && dh->nextID <= maxId) dh->nextID = maxId + 1;
+		}
+		logger::info("[FormJournal] persistent_clones: {} clone(s) created, {} reused, {} skipped before load.", restored, reused, skipped);
 	}
 
 	void FormJournal::ReplayPending()

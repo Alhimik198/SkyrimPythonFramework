@@ -35,6 +35,9 @@ namespace SPF::Engine
 		void Revert();          // game thread: restore originals, clear journal
 		void ReplayPending();   // game thread, after kPostLoadGame
 		void DiscardPending();  // load failed: drop the journal read from the cosave
+		// kPreLoadGame (persistent_clones): read this plugin's journal straight from the save's
+		// .skse file and create clones under their saved FormIDs before the game reads the save.
+		void PreloadClonesFromCosave(std::string_view a_saveName, std::uint32_t a_pluginUid);
 
 		std::string   JournalJson() const;
 		std::size_t   Size() const;

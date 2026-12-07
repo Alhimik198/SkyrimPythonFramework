@@ -96,6 +96,8 @@ namespace SPF::Core
 				else if (key == "debounce_ms") loaded.debounceMs = ParseU32Clamped(val, loaded.debounceMs, 50, 5000);
 				else if (key == "write_bytecode") loaded.writeBytecode = ParseBool(val, loaded.writeBytecode);
 				else if (key == "combat_hook_enabled") loaded.combatHookEnabled = ParseBool(val, loaded.combatHookEnabled);
+			} else if (section == "forms") {
+				if (key == "persistent_clones") loaded.persistentClones = ParseBool(val, loaded.persistentClones);
 			} else if (section == "performance") {
 				if (key == "game_thread_budget_us") loaded.gameThreadBudgetUs = ParseU32Clamped(val, loaded.gameThreadBudgetUs, 250, 10000);
 				else if (key == "sync_query_timeout_ms") loaded.syncQueryTimeoutMs = ParseU32Clamped(val, loaded.syncQueryTimeoutMs, 25, 2000);

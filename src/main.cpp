@@ -184,6 +184,14 @@ namespace
 			}
 
 			case SKSE::MessagingInterface::kPreLoadGame:
+				if (cfg.persistentClones && a_msg->data && a_msg->dataLen > 0) {
+					try {
+						SPF::Engine::FormJournal::GetSingleton()->PreloadClonesFromCosave(
+							std::string_view(static_cast<const char*>(a_msg->data), a_msg->dataLen), kSerializationUniqueId);
+					} catch (const std::exception& e) {
+						logger::error("[FormJournal] persistent_clones preload failed: {}", e.what());
+					}
+				}
 				SPF::Core::SessionManager::GetSingleton()->OnPreLoadGame();
 				SPF::Engine::GameThreadDispatcher::GetSingleton()->ClearSessionTasks();
 				SPF::Engine::CombatRuleEngine::GetSingleton()->ClearSessionRules();
