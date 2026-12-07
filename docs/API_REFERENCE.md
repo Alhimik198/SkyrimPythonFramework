@@ -1,0 +1,478 @@
+# SPF Python API — справочник
+
+Сгенерировано из кода (`python -m tools.gen_api_reference`): сигнатуры точные, описания — первая
+строка docstring. Руководство с примерами и объяснениями: [SCRIPTING_GUIDE.md](SCRIPTING_GUIDE.md).
+Всё перечисленное доступно как `spf.<имя>` после `import spf`.
+
+Версия SDK: `0.1.3`.
+
+
+## `spf.actor_ai`
+
+- `activate_ref(ref_id: 'int', activator_id: 'int' = 20, *, default_processing_only: 'bool' = False) -> 'bool'` — Activate an object reference (`ActivateRef`) on behalf of `activator_id`.
+- `add_form_to_list(list_id: 'int', form_id: 'int') -> 'bool'` — Append `form_id` to a `BGSListForm` at runtime if not already present.
+- `add_perk(actor_id: 'int', perk_id: 'int', rank: 'int' = 0) -> 'bool'` — Grant a `BGSPerk` to `actor_id`.
+- `add_shout(actor_id: 'int', shout_id: 'int') -> 'bool'` — Add a `TESShout` to `actor_id`.
+- `add_skill_experience(skill_name: 'str', amount: 'float') -> 'bool'` — Award skill XP to the player (e.g. `'Archery'`, `'Sneak'`, `'Speech'`).
+- `apply_art_object(ref_id: 'int', art_id: 'int', duration: 'float' = -1.0) -> 'bool'` — Attach a visual `BGSArtObject` effect onto `ref_id`.
+- `apply_effect_shader(ref_id: 'int', shader_id: 'int', duration: 'float' = -1.0) -> 'bool'` — Apply a visual `TESEffectShader` onto `ref_id`.
+- `clear_all_crime_gold(faction_id: 'int' = 0) -> 'bool'` — Clear player crime gold for `faction_id` (or all factions when `0`).
+- `clear_expression_override(actor_id: 'int') -> 'bool'` — Clear FaceGen facial expression override on `actor_id`.
+- `clear_furniture(actor_id: 'int') -> 'bool'` — Clear current furniture usage (`AIProcess::ClearFurniture`) on `actor_id`.
+- `clear_headtrack_target(actor_id: 'int', track_type: 'int' = 2, *, default_hold: 'bool' = False) -> 'bool'` — Clear an actor's active headtrack target for `track_type`.
+- `clear_look_at(actor_id: 'int') -> 'PapyrusFuture'` — Invoke `Actor.ClearLookAt` via PapyrusBridge.
+- `clear_quest_alias(quest_id: 'int', alias: 'int | str' = 0, *, alias_id: 'int' = 0, alias_name: 'str' = '') -> 'bool'` — Clear a `ReferenceAlias` on an ESP/ESM quest via native VM dispatch.
+- `create_detection_event(actor_id: 'int', x: 'float', y: 'float', z: 'float', sound_level: 'int' = 50, source_ref_id: 'int' = 0) -> 'bool'` — Create a stealth AI sound/detection stimulus at `(x, y, z)`.
+- `draw_weapon(actor_id: 'int', draw: 'bool' = True) -> 'bool'` — Force `actor_id` to draw (`True`) or sheathe (`False`) weapon/magic hands.
+- `enable_ai(actor_id: 'int', enable: 'bool' = True) -> 'bool'` — Enable or disable full AI processing on `actor_id`.
+- `end_dialogue(actor_id: 'int') -> 'bool'` — End active dialogue session with `actor_id`.
+- `end_interrupt_package(actor_id: 'int', *, skip_dialogue: 'bool' = False) -> 'bool'` — Terminate an actor's active interrupt/flee package and resume normal AI.
+- `form_list_has_form(list_id: 'int', form_id: 'int') -> 'bool | None'` — Return whether `BGSListForm` `list_id` contains `form_id`.
+- `get_crime_gold(faction_id: 'int') -> 'CrimeGoldSnapshot | None'` — Return player bounty and enemy/expelled flags for `faction_id`.
+- `get_distance(ref_a_id: 'int', ref_b_id: 'int' = 20) -> 'float | None'` — Return 3D distance in Skyrim units between two loaded references.
+- `get_faction_reaction(actor_id: 'int', other_id: 'int' = 20) -> 'int | None'` — Return faction reaction enum (`0=Neutral`, `1=Enemy`, `2=Ally`, `3=Friend`).
+- `get_form_list(list_id: 'int', limit: 'int' = 512) -> 'list[FormSnapshot] | None'` — Return all entries inside a `BGSListForm` as `FormSnapshot` items, or None.
+- `get_heading_angle(ref_id: 'int', target_id: 'int' = 20, *, abs_angle: 'bool' = False) -> 'float | None'` — Return heading angle (degrees) from `ref_id` to `target_id`.
+- `get_player_extra() -> 'PlayerExtraSnapshot | None'` — Return player god-mode, telekinesis/grab, and follower command state.
+- `get_ref_details(ref_id: 'int') -> 'RefDetailsSnapshot | None'` — Return extended metadata, lock state, owner, linked ref, and location for `ref_id`.
+- `get_relationship_rank(actor_id: 'int', target_id: 'int' = 20) -> 'int | None'` — Return Skyrim relationship rank between `-4` (Archnemesis) and `+4` (Lover).
+- `has_line_of_sight(observer_id: 'int', target_id: 'int' = 20) -> 'bool | None'` — Return whether `observer_id` has direct line of sight to `target_id`.
+- `has_magic_effect_with_keyword(actor_id: 'int', keyword_editor_id: 'str') -> 'bool | None'` — Return whether `actor_id` has any active magic effect tagged with `keyword_editor_id`.
+- `initiate_flee(actor_id: 'int', flee_from_id: 'int' = 20, *, run_once: 'bool' = True, knows: 'bool' = True, combat_mode: 'bool' = False, flee_from_dist: 'float' = 500.0, flee_to_dist: 'float' = 1000.0) -> 'bool'` — Make an NPC natively flee away from `flee_from_id` without requiring an ESP package.
+- `interrupt_cast(actor_id: 'int', *, restore_magicka: 'bool' = False) -> 'bool'` — Interrupt any spell currently being cast by `actor_id`.
+- `is_hostile_to_actor(actor_id: 'int', target_id: 'int' = 20) -> 'bool | None'` — Return whether `actor_id` considers `target_id` hostile.
+- `kill_actor(actor_id: 'int') -> 'bool'` — Immediately kill a non-player actor.
+- `knock_explosion(actor_id: 'int', x: 'float', y: 'float', z: 'float', magnitude: 'float' = 1.0) -> 'bool'` — Apply an explosion impulse/ragdoll knockback from `(x, y, z)` to `actor_id`.
+- `knock_paralyze(actor_id: 'int') -> 'bool'` — Knock `actor_id` into ragdoll paralysis state.
+- `mod_crime_gold(faction_id: 'int', amount: 'int', *, violent: 'bool' = False) -> 'bool'` — Add/subtract player crime gold for `faction_id`.
+- `move_to_nearest_navmesh(ref_id: 'int', min_offset: 'float' = 0.0) -> 'bool'` — Snap `ref_id` onto the nearest valid navmesh triangle.
+- `play_idle(actor_id: 'int', idle_id: 'int', target_ref_id: 'int' = 0) -> 'bool'` — Play a `TESIdleForm` animation on `actor_id`.
+- `play_ref_animation(ref_id: 'int', from_seq: 'str', to_seq: 'str') -> 'bool'` — Play a Gamebryo NiController animation sequence on `ref_id`.
+- `play_sound(sound_form_id: 'int', actor_id: 'int' = 0) -> 'bool'` — Play a `BGSSoundDescriptorForm`/`TESSound` globally (`actor_id=0`) or from an actor.
+- `player_pay_crime_gold(faction_id: 'int', *, remove_stolen: 'bool' = True, go_to_jail: 'bool' = False) -> 'bool'` — Trigger native fine payment on `faction_id`.
+- `put_created_package(actor_id: 'int', package_id: 'int', *, temp_package: 'bool' = True, allow_from_furniture: 'bool' = True) -> 'bool'` — Push an existing `TESPackage` onto `actor_id` natively (`PutCreatedPackage`).
+- `remove_perk(actor_id: 'int', perk_id: 'int') -> 'bool'` — Remove a `BGSPerk` from `actor_id`.
+- `reset_inventory(actor_id: 'int', *, leveled_only: 'bool' = False) -> 'bool'` — Reset `actor_id`'s container inventory to template defaults.
+- `resurrect_actor(actor_id: 'int', *, reset_inventory: 'bool' = False, attach_3d: 'bool' = True) -> 'bool'` — Resurrect a dead non-player actor.
+- `say_topic(actor_id: 'int', topic_id: 'int', *, speaker_id: 'int' = 0, in_players_head: 'bool' = False) -> 'PapyrusFuture'` — Make `actor_id` speak a vanilla or ESP `TESTopic` via `ObjectReference.Say`.
+- `send_assault_alarm(actor_id: 'int') -> 'PapyrusFuture'` — Make `actor_id` trigger an assault alarm via `Actor.SendAssaultAlarm`.
+- `send_player_to_jail(faction_id: 'int', *, remove_inventory: 'bool' = True, real_jail: 'bool' = True) -> 'bool'` — Send player to jail for `faction_id`.
+- `set_actor_behavior_flags(actor_id: 'int', *, no_bleedout_recovery: 'bool | None' = None, attacking_disabled: 'bool | None' = None, casting_disabled: 'bool | None' = None, allow_pc_dialogue: 'bool | None' = None) -> 'bool'` — Selectively toggle actor combat/bleedout/dialogue restriction flags.
+- `set_alert(actor_id: 'int', alert: 'bool' = True) -> 'PapyrusFuture'` — Toggle `Actor.SetAlert(abAlerted)` via PapyrusBridge.
+- `set_alpha(actor_id: 'int', alpha: 'float' = 1.0) -> 'bool'` — Set actor render opacity (`0.0` .. `1.0`).
+- `set_crime_gold(faction_id: 'int', gold: 'int', *, violent: 'bool' = False) -> 'bool'` — Set exact non-violent or violent crime gold for `faction_id`.
+- `set_default_outfit(actor_id: 'int', outfit_id: 'int', *, update_3d: 'bool' = True) -> 'bool'` — Replace an NPC's default `BGSOutfit` and optionally refresh 3D armor.
+- `set_dont_move(actor_id: 'int', dont_move: 'bool' = True) -> 'bool'` — Freeze or unfreeze NPC locomotion (`kMovementBlocked` + `StopMoving`).
+- `set_expression(actor_id: 'int', idx: 'int', value: 'float') -> 'bool'` — Set FaceGen facial expression override (`EXPRESSION_*`, strength `0.0` .. `1.0`).
+- `set_faction_ally(faction_a_id: 'int', faction_b_id: 'int', *, self_friend: 'bool' = False, other_friend: 'bool' = False) -> 'bool'` — Set `faction_a_id` as ally/friend to `faction_b_id`.
+- `set_faction_enemy(faction_a_id: 'int', faction_b_id: 'int', *, self_neutral: 'bool' = False, other_neutral: 'bool' = False) -> 'bool'` — Set `faction_a_id` as enemy/neutral to `faction_b_id`.
+- `set_god_mode(enabled: 'bool' = True) -> 'bool'` — Toggle player god mode.
+- `set_headtrack_position(actor_id: 'int', x: 'float', y: 'float', z: 'float') -> 'bool'` — Make `actor_id`'s head look at world coordinates `(x, y, z)`.
+- `set_headtrack_target(actor_id: 'int', target_ref_id: 'int' = 20, track_type: 'int' = 2) -> 'bool'` — Make `actor_id`'s head track `target_ref_id`.
+- `set_lock(ref_id: 'int', locked: 'bool' = True, lock_level: 'int' = -1) -> 'bool'` — Lock or unlock a door/container reference, optionally setting lock difficulty.
+- `set_look_at(actor_id: 'int', target_id: 'int' = 20, *, pathing: 'bool' = False) -> 'PapyrusFuture'` — Invoke `Actor.SetLookAt` via PapyrusBridge.
+- `set_player_ai_driven(enabled: 'bool' = True) -> 'bool'` — Set whether player movement is AI-driven (`SetAIDriven`).
+- `set_player_teammate(actor_id: 'int', teammate: 'bool' = True) -> 'bool'` — Toggle `kPlayerTeammate` bit on an NPC.
+- `set_ref_collision(ref_id: 'int', enabled: 'bool' = True) -> 'bool'` — Enable or disable collision on `ref_id`.
+- `set_ref_display_name(ref_id: 'int', name: 'str', *, force: 'bool' = True) -> 'bool'` — Override the live display name of a specific world reference instance.
+- `set_ref_owner(ref_id: 'int', owner_form_id: 'int' = 0) -> 'bool'` — Set ownership (`TESNPC` or `TESFaction`, or `0` to clear) on `ref_id`.
+- `set_relationship_rank(actor_id: 'int', target_id: 'int', rank: 'int') -> 'PapyrusFuture'` — Set Papyrus relationship rank (`-4` .. `+4`) between `actor_id` and `target_id`.
+- `set_run_once_package(actor_id: 'int', package_id: 'int') -> 'bool'` — Assign a one-shot AI `TESPackage` natively via `AIProcess::SetRunOncePackage`.
+- `steal_alarm(actor_id: 'int', thief_id: 'int', item_id: 'int', *, num: 'int' = 1, total: 'int' = 1, owner_id: 'int' = 0, allow_warning: 'bool' = True) -> 'bool'` — Make `actor_id` react to `thief_id` stealing `item_id`.
+- `stop_alarm_on_actor(actor_id: 'int') -> 'bool'` — Stop active alarm interrupt package and clear action headtracking on `actor_id`.
+- `stop_current_idle(actor_id: 'int', *, force: 'bool' = True) -> 'bool'` — Interrupt the current AI idle animation on `actor_id`.
+- `stop_moving(actor_id: 'int', delta: 'float' = 0.0) -> 'bool'` — Halt current NPC locomotion without locking future movement.
+- `trespass_alarm(actor_id: 'int', trespasser_id: 'int', *, ownership_id: 'int' = 0, crime: 'int' = -1) -> 'bool'` — Make `actor_id` issue a trespassing alarm against `trespasser_id`.
+- `unlock_word(actor_id: 'int', word_id: 'int') -> 'bool'` — Unlock a `TESWordOfPower` on `actor_id`.
+
+## `spf.api`
+
+- `add_damage_rule(rule_id: 'str', *, target_form_id: 'int' = 0, attacker_form_id: 'int' = 0, target_player_only: 'bool' = False, attacker_player_only: 'bool' = False, multiplier: 'float' = 1.0, flat_delta: 'float' = 0.0, cancel: 'bool' = False, duration_ms: 'int' = 0, session_bound: 'bool' = True, owner: 'str | None' = None) -> 'None'`
+- `add_item(actor_id: 'int', item_id: 'int', count: 'int', silent: 'bool' = True) -> 'bool'`
+- `add_keyword_to_form(form_id: 'int', keyword: 'str | int') -> 'bool'`
+- `add_spell(actor_id: 'int', spell_id: 'int') -> 'bool'`
+- `call_papyrus_chunked(script_name: 'str', func_name: 'str', items: 'Sequence[Any]', *, element_type: 'str | None' = None, form_id: 'int' = 0, vm_handle: 'int' = 0, chunk_size: 'int' = 128, extra_args: 'tuple[Any, ...]' = ()) -> 'list[Any]'` — Bypass Skyrim's 128-element Papyrus array cap by dispatching chunked calls sequentially.
+- `call_papyrus_handle_method(vm_handle: 'int', script_name: 'str', func_name: 'str', *args: 'Any') -> 'PapyrusFuture'` — Invoke a Papyrus method directly on a VMHandle (`ActiveMagicEffect` / `ReferenceAlias`).
+- `call_papyrus_method(form_id: 'int', script_name: 'str', func_name: 'str', *args: 'Any') -> 'PapyrusFuture'` — Invoke an instance Papyrus method attached to `form_id` and return a PapyrusFuture.
+- `call_papyrus_static(script_name: 'str', func_name: 'str', *args: 'Any') -> 'PapyrusFuture'` — Invoke a static Papyrus function with typed args and return an async PapyrusFuture.
+- `cast_spell(caster_id: 'int', spell_id: 'int', target_id: 'int' = 0, effectiveness: 'float' = 1.0, magnitude_override: 'float' = 0.0) -> 'bool'`
+- `clear_damage_rules() -> 'None'`
+- `clone_form(template_form_id: 'int', editor_id: 'str' = '') -> 'FormSnapshot | None'` — Clone `template_form_id` in memory at runtime (`0xFFxxxxxx` dynamic form).
+- `damage_actor_value(form_id: 'int', av_name: 'str', amount: 'float') -> 'bool'`
+- `delete_reference(ref_id: 'int') -> 'bool'`
+- `dispatch_papyrus_static(script_name: 'str', func_name: 'str') -> 'bool'`
+- `dispel_spell(actor_id: 'int', spell_id: 'int', caster_id: 'int' = 0) -> 'bool'`
+- `edit_armor(armor_id: 'int', armor_rating: 'float') -> 'bool'`
+- `edit_spell(spell_id: 'int', *, cost_override: 'int | None' = None, charge_time: 'float | None' = None, cast_duration: 'float | None' = None, range_val: 'float | None' = None) -> 'bool'`
+- `edit_weapon(weapon_id: 'int', *, damage: 'int | None' = None, speed: 'float | None' = None, reach: 'float | None' = None, stagger: 'float | None' = None, crit_damage: 'int | None' = None) -> 'bool'`
+- `emit_event(name: 'str', payload: 'dict[str, Any] | None' = None, *, source: 'str' = 'python') -> 'None'`
+- `equip_item(actor_id: 'int', item_id: 'int', count: 'int' = 1, *, force: 'bool' = False, silent: 'bool' = False) -> 'bool'`
+- `equip_shout(actor_id: 'int', shout_id: 'int') -> 'bool'`
+- `equip_spell(actor_id: 'int', spell_id: 'int', equip_slot_id: 'int' = 0) -> 'bool'`
+- `evaluate_package(actor_id: 'int', *, immediate: 'bool' = False, reset_ai: 'bool' = False) -> 'bool'`
+- `force_ref_into_alias(quest_id: 'int', alias: 'int | str', ref_id: 'int') -> 'bool'`
+- `force_weather(weather_id: 'int', *, override: 'bool' = True) -> 'bool'`
+- `generate_papyrus_bridge_script(script_name: 'str', *, extends: 'str' = 'Quest', event_prefix: 'str' = 'spf', events: 'Sequence[str] | None' = None) -> 'str'` — Generate a ready-to-compile CK `.psc` bridge script forwarding events to `SPF_Bridge`.
+- `get_actor(form_id: 'int' = 20) -> 'ActorSnapshot | None'`
+- `get_actor_extended(form_id: 'int' = 20) -> 'ActorExtendedSnapshot | None'`
+- `get_actor_value(form_id: 'int', av_name: 'str') -> 'ActorValueSnapshot | None'`
+- `get_config() -> 'dict[str, Any]'`
+- `get_form_journal() -> 'dict[str, Any]'` — Persisted form edits/clones of the current save: ``{"ops", "clones", "originals"}``.
+- `get_crosshair_ref() -> 'NearbyRefSnapshot | None'` — Return the reference or actor currently targeted by the player crosshair, or None.
+- `get_detection_level(observer_id: 'int', target_id: 'int') -> 'int | None'`
+- `get_dialogue_speaker() -> 'NearbyRefSnapshot | None'` — Return the NPC reference currently conversing with the player, or None.
+- `get_faction_rank(actor_id: 'int', faction_id: 'int') -> 'int | None'`
+- `get_form_details(form_id: 'int') -> 'FormDetailsSnapshot | None'` — Return extended metadata, keywords, weapon/armor/spell stats for `form_id`.
+- `get_global_value(global_id: 'int') -> 'float | None'`
+- `get_graph_var_bool(actor_id: 'int', var_name: 'str') -> 'bool | None'`
+- `get_graph_var_float(actor_id: 'int', var_name: 'str') -> 'float | None'`
+- `get_graph_var_int(actor_id: 'int', var_name: 'str') -> 'int | None'`
+- `get_inventory(form_id: 'int' = 20, limit: 'int' = 256) -> 'list[InventoryItem] | None'`
+- `get_papyrus_property(script_name: 'str', prop_name: 'str', *, form_id: 'int' = 0, vm_handle: 'int' = 0, default: 'Any' = None) -> 'Any'` — Synchronously read a property value from a bound Papyrus script instance.
+- `get_paths() -> 'dict[str, str]'`
+- `get_perf_snapshot() -> 'PerfSnapshot'`
+- `get_player() -> 'ActorSnapshot | None'`
+- `get_quest(quest_id: 'int') -> 'QuestSnapshot | None'`
+- `get_quest_alias_ref(quest_id: 'int', alias: 'int | str') -> 'NearbyRefSnapshot | None'`
+- `get_recent_diagnostics(limit: 'int' = 64) -> 'list[DiagnosticEntry]'`
+- `get_references_in_range(origin_id: 'int' = 20, radius: 'float' = 1024.0, max_results: 'int' = 64, *, actors_only: 'bool' = False) -> 'list[NearbyRefSnapshot] | None'`
+- `get_session_info() -> 'dict[str, Any]'`
+- `get_world() -> 'WorldSnapshot | None'`
+- `has_keyword(actor_id: 'int', keyword_editor_id: 'str') -> 'bool | None'`
+- `has_perk(actor_id: 'int', perk_id: 'int') -> 'bool | None'`
+- `has_spell(actor_id: 'int', spell_id: 'int') -> 'bool | None'`
+- `is_game_paused() -> 'bool'`
+- `is_in_dialogue_with_player(actor_id: 'int' = 0) -> 'bool | None'`
+- `is_quest_stage_done(quest_id: 'int', stage: 'int') -> 'bool | None'`
+- `list_damage_rules() -> 'list[DamageRule]'`
+- `list_registered_hotkeys() -> 'list[HotkeyBindingInfo]'` — Return all currently registered Python hotkey bindings and their owners.
+- `log_debug(message: 'str') -> 'None'`
+- `log_error(message: 'str') -> 'None'`
+- `log_info(message: 'str') -> 'None'`
+- `log_warn(message: 'str') -> 'None'`
+- `lookup_form(form_id: 'int') -> 'FormSnapshot | None'`
+- `lookup_form_by_editor_id(editor_id: 'str') -> 'FormSnapshot | None'`
+- `lookup_form_by_mod_and_id(plugin_name: 'str', local_form_id: 'int') -> 'FormSnapshot | None'`
+- `mod_actor_value(form_id: 'int', av_name: 'str', amount: 'float') -> 'bool'`
+- `move_to(ref_id: 'int', target_ref_id: 'int', offset_x: 'float' = 0.0, offset_y: 'float' = 0.0, offset_z: 'float' = 0.0) -> 'bool'`
+- `papyrus_array(element_type: 'str', values: 'list[Any] | tuple[Any, ...]') -> 'dict[str, Any]'` — Wrap an explicit typed array (`Int`, `Float`, `String`, `Bool`, `Form`, `Actor`, ...).
+- `papyrus_form(form_id: 'int') -> 'dict[str, int]'` — Wrap a Skyrim FormID as a typed Form reference for Papyrus calls and arrays.
+- `papyrus_handle(vm_handle: 'int', class_name: 'str' = 'Form') -> 'dict[str, Any]'` — Wrap a Papyrus VMHandle (`ActiveMagicEffect`, `ReferenceAlias`, ...) as a script arg.
+- `papyrus_mailbox_read_json(channel: 'str', *, clear: 'bool' = False, default: 'Any' = None) -> 'Any'` — Read and reassemble a chunked JSON payload pushed from Papyrus `SPF_Bridge.PushChunk`.
+- `papyrus_mailbox_write_json(channel: 'str', value: 'Any', *, chunk_size: 'int' = 16000) -> 'int'` — Write arbitrarily large JSON payloads to the C++ chunk mailbox for `SPF_Bridge`.
+- `papyrus_split_chunks(items: 'Sequence[Any]', *, chunk_size: 'int' = 128) -> 'list[list[Any]]'` — Split a sequence into slices. The default 128 matches arrays a Papyrus script can create itself (``new Int[128]``); natives accept up to ``PAPYRUS_MAX_ARRAY`` (32767) elements.
+- `place_at_me(base_form_id: 'int', *, anchor_id: 'int' = 20, force_persist: 'bool' = False, initially_disabled: 'bool' = False) -> 'NearbyRefSnapshot | None'` — Spawn `base_form_id` at `anchor_id` synchronously and return the created reference.
+- `print_console(text: 'str') -> 'bool'`
+- `release_weather_override() -> 'bool'`
+- `remove_damage_rule(rule_id: 'str') -> 'bool'`
+- `remove_from_faction(actor_id: 'int', faction_id: 'int') -> 'bool'`
+- `remove_item(actor_id: 'int', item_id: 'int', count: 'int', silent: 'bool' = True) -> 'bool'`
+- `remove_keyword_from_form(form_id: 'int', keyword: 'str | int') -> 'bool'`
+- `remove_spell(actor_id: 'int', spell_id: 'int') -> 'bool'`
+- `request_reload_all() -> 'None'`
+- `reset_quest(quest_id: 'int') -> 'bool'`
+- `resolve_stable_key(stable_key: 'str') -> 'FormSnapshot | None'`
+- `restore_actor_value(form_id: 'int', av_name: 'str', amount: 'float') -> 'bool'`
+- `send_animation_event(actor_id: 'int', event_name: 'str') -> 'bool'`
+- `send_mod_event(event_name: 'str', str_arg: 'str' = '', num_arg: 'float' = 0.0, sender_form_id: 'int' = 0) -> 'bool'` — Broadcast an SKSE ModCallbackEvent (`SendModEvent`) for Papyrus mods and plugins.
+- `set_activation_blocked(ref_id: 'int', blocked: 'bool' = True) -> 'bool'`
+- `set_angle(ref_id: 'int', x: 'float', y: 'float', z: 'float') -> 'bool'`
+- `set_disabled(ref_id: 'int', disabled: 'bool' = True) -> 'bool'`
+- `set_essential(actor_or_npc_id: 'int', essential: 'bool' = True) -> 'bool'`
+- `set_faction_rank(actor_id: 'int', faction_id: 'int', rank: 'int' = 0) -> 'bool'`
+- `set_form_name(form_id: 'int', name: 'str') -> 'bool'`
+- `set_form_value(form_id: 'int', value: 'int') -> 'bool'`
+- `set_form_weight(form_id: 'int', weight: 'float') -> 'bool'`
+- `set_game_hour(hour: 'float') -> 'bool'`
+- `set_global_value(global_id: 'int', value: 'float') -> 'bool'`
+- `set_graph_var_bool(actor_id: 'int', var_name: 'str', value: 'bool') -> 'bool'`
+- `set_graph_var_float(actor_id: 'int', var_name: 'str', value: 'float') -> 'bool'`
+- `set_graph_var_int(actor_id: 'int', var_name: 'str', value: 'int') -> 'bool'`
+- `set_papyrus_property(script_name: 'str', prop_name: 'str', value: 'Any', *, form_id: 'int' = 0, vm_handle: 'int' = 0) -> 'bool'` — Set a property value on a bound Papyrus script instance on the GameThread.
+- `set_position(ref_id: 'int', x: 'float', y: 'float', z: 'float') -> 'bool'`
+- `set_protected(actor_or_npc_id: 'int', protected: 'bool' = True) -> 'bool'`
+- `set_quest_objective_completed(quest_id: 'int', objective: 'int', completed: 'bool' = True) -> 'PapyrusFuture'`
+- `set_quest_objective_displayed(quest_id: 'int', objective: 'int', displayed: 'bool' = True, force: 'bool' = False) -> 'PapyrusFuture'`
+- `set_quest_objective_failed(quest_id: 'int', objective: 'int', failed: 'bool' = True) -> 'PapyrusFuture'`
+- `set_quest_stage(quest_id: 'int', stage: 'int') -> 'PapyrusFuture'` — Advance `quest_id` to `stage` via Papyrus `Quest.SetStage` (runs CK fragments).
+- `set_scale(ref_id: 'int', scale: 'float') -> 'bool'`
+- `set_time_scale(scale: 'float') -> 'bool'`
+- `show_notification(text: 'str') -> 'bool'`
+- `start_combat(actor_id: 'int', target_id: 'int') -> 'bool'`
+- `start_quest(quest_id: 'int') -> 'bool'`
+- `stop_combat(actor_id: 'int') -> 'bool'`
+- `stop_quest(quest_id: 'int') -> 'bool'`
+- `stop_translation(ref_id: 'int') -> 'PapyrusFuture'` — Stop any running `TranslateTo` interpolation on `ref_id`.
+- `translate_to(ref_id: 'int', x: 'float', y: 'float', z: 'float', angle_x: 'float' = 0.0, angle_y: 'float' = 0.0, angle_z: 'float' = 0.0, speed: 'float' = 250.0, max_rot_speed: 'float' = 0.0) -> 'PapyrusFuture'` — Smoothly move `ref_id` to world coordinates via `ObjectReference.TranslateTo`.
+- `unequip_item(actor_id: 'int', item_id: 'int', count: 'int' = 1, *, force: 'bool' = False, silent: 'bool' = False) -> 'bool'`
+
+## `spf.batch`
+
+- **class `Batch`** — Collect reads, then execute them in a single game-thread task.
+  - `add(self, op: 'str', *args: 'Any', **kwargs: 'Any') -> 'BatchResult[Any]'`
+  - `run(self) -> 'list[Any]'`
+- **class `BatchResult`** — Placeholder filled when the batch runs. Read ``.value`` after :meth:`Batch.run`.
+- `read_many(ops: 'Iterable[Sequence[Any]]') -> 'list[Any]'` — Functional form: ``read_many([("get_actor", 0x14), ("get_distance", ref)])``.
+
+## `spf.behaviors`
+
+- **class `BehaviorManager`** — Matches live Skyrim events to FormBehavior classes with minimal IPC and owner cleanup.
+  - `clear_all(self) -> 'None'`
+  - `clear_instance_cache(self) -> 'None'`
+  - `clear_owner(self, owner: 'str') -> 'int'`
+  - `invalidate_form(self, form_id: 'int') -> 'None'` — Forget cached metadata (keywords/type) of a form after it was edited.
+  - `register(self, behavior_cls: 'type[FormBehavior]', *, behavior_id: 'str | None' = None, form_ids: 'Sequence[int] | None' = None, stable_keys: 'Sequence[str] | None' = None, editor_ids: 'Sequence[str] | None' = None, keywords: 'Sequence[str] | None' = None, form_types: 'Sequence[int] | None' = None, predicate: 'Callable[[int, EventContext], bool] | None' = None, tick_interval: 'float | None' = None, pause_in_menus: 'bool' = True, owner: 'str | None' = None) -> 'int'`
+  - `registration_count(self) -> 'int'`
+- **class `BehaviorState`** — Save-bound per-instance state container backed by `ScopedStorage` via stable_key.
+  - `clear(self) -> 'None'`
+  - `delete(self, key: 'str') -> 'bool'`
+  - `get(self, key: 'str', default: 'Any' = None) -> 'Any'`
+  - `set(self, key: 'str', value: 'Any') -> 'Any'`
+  - `to_dict(self) -> 'dict[str, Any]'`
+  - `update(self, mapping: 'dict[str, Any]') -> 'None'`
+- **class `FormBehavior`** — Base class for Python scripts virtually attached to Skyrim Forms without CK ESP edits.
+  - `on_activate(self, activator_id: 'int', event: 'EventContext') -> 'Any'`
+  - `on_attach(self) -> 'Any'`
+  - `on_cell_attach(self, attached: 'bool', event: 'EventContext') -> 'Any'`
+  - `on_combat_state(self, target_id: 'int', state: 'str', event: 'EventContext') -> 'Any'`
+  - `on_crosshair_focus(self, focused: 'bool', event: 'EventContext') -> 'Any'`
+  - `on_death(self, killer_id: 'int', event: 'EventContext') -> 'Any'`
+  - `on_equip(self, actor_id: 'int', equipped: 'bool', event: 'EventContext') -> 'Any'`
+  - `on_hit(self, cause_id: 'int', source_id: 'int', event: 'EventContext') -> 'Any'`
+  - `on_lock_changed(self, event: 'EventContext') -> 'Any'`
+  - `on_magic_effect(self, caster_id: 'int', effect_id: 'int', event: 'EventContext') -> 'Any'`
+  - `on_object_loaded(self, loaded: 'bool', event: 'EventContext') -> 'Any'`
+  - `on_tick(self) -> 'Any'`
+- `behavior_manager` — экземпляр `BehaviorManager` (глобальный синглтон)
+- `bind_behavior(*, behavior_id: 'str | None' = None, form_ids: 'Sequence[int] | None' = None, stable_keys: 'Sequence[str] | None' = None, editor_ids: 'Sequence[str] | None' = None, keywords: 'Sequence[str] | None' = None, form_types: 'Sequence[int] | None' = None, predicate: 'Callable[[int, EventContext], bool] | None' = None, tick_interval: 'float | None' = None, pause_in_menus: 'bool' = True, owner: 'str | None' = None) -> 'Callable[[type[B]], type[B]]'` — Decorator virtually attaching a `FormBehavior` subclass to matching Skyrim forms.
+
+## `spf.events`
+
+- **class `EventBus`** — In-process pub/sub event bus with filters, throttling, profiling, and owner cleanup.
+  - `active_event_names(self) -> 'list[str]'`
+  - `clear_all(self) -> 'None'`
+  - `clear_owner(self, owner: 'str') -> 'int'`
+  - `dispatch(self, event: 'EventContext', *, now: 'float | None' = None) -> 'int'`
+  - `handler_stats(self) -> 'list[dict[str, Any]]'`
+  - `recent_events(self, limit: 'int' = 64) -> 'list[EventContext]'`
+  - `subscribe(self, event_name: 'str', callback: 'EventHandler', *, priority: 'int' = 0, once: 'bool' = False, owner: 'str | None' = None, predicate: 'EventPredicate | None' = None, throttle_sec: 'float' = 0.0) -> 'int'`
+  - `subscriber_count(self, event_name: 'str | None' = None) -> 'int'`
+  - `unsubscribe(self, callback_or_id: 'EventHandler | int') -> 'int'`
+- `bus` — экземпляр `EventBus` (глобальный синглтон)
+- `off(callback_or_id: 'EventHandler | int') -> 'int'` — Unregister a handler callback or subscription ID from the global EventBus.
+- `on(event_name: 'str', *, priority: 'int' = 0, once: 'bool' = False, owner: 'str | None' = None, predicate: 'EventPredicate | None' = None, throttle_sec: 'float' = 0.0) -> 'Callable[[EventHandler], EventHandler]'` — Decorator registering a handler function on the global SPF EventBus.
+- `on_hotkey(key: 'str | int', *, shift: 'bool' = False, ctrl: 'bool' = False, alt: 'bool' = False, throttle_sec: 'float' = 0.25, priority: 'int' = 0, owner: 'str | None' = None) -> 'Callable[[EventHandler], EventHandler]'` — Register and subscribe to a global Skyrim DirectInput hotkey combo.
+- `on_mod_event(event_name: 'str', *, priority: 'int' = 0, once: 'bool' = False, owner: 'str | None' = None, throttle_sec: 'float' = 0.0) -> 'Callable[[EventHandler], EventHandler]'` — Subscribe to an SKSE ModCallbackEvent matching `event_name` (case-insensitive).
+- `resolve_key_vk(key: 'str | int') -> 'int'` — Resolve a key name (e.g. 'F6', 'K') or Win32 virtual-key code to VK int.
+
+## `spf.exports`
+
+- `papyrus_callable(name: 'str | None' = None) -> 'Callable[[Callable[..., Any]], Callable[..., Any]]'` — Register a function callable from Papyrus via ``SPF_Bridge.CallPython*``.
+
+## `spf.mechanics`
+
+- **class `Mechanic`** — Base class for modular Skyrim mechanics with scoped events, timers, and storage.
+  - `activate(self) -> 'None'`
+  - `after(self, delay_seconds: 'float', callback: 'TimerCallback', *, pause_in_menus: 'bool' = True) -> 'int'`
+  - `clear_cooldown(self, key: 'str') -> 'None'`
+  - `cooldown(self, key: 'str', duration_seconds: 'float', *, now: 'float | None' = None) -> 'bool'` — Return True and start cooldown if ready; False if still cooling down.
+  - `deactivate(self) -> 'None'`
+  - `every(self, interval_seconds: 'float', callback: 'TimerCallback', *, pause_in_menus: 'bool' = True) -> 'int'`
+  - `on(self, event_name: 'str', handler: 'EventHandler', *, priority: 'int' = 0) -> 'int'`
+  - `on_disable(self) -> 'None'` — Override to clean up custom resources when disabled or reloaded.
+  - `on_enable(self) -> 'None'` — Override to subscribe to events or initialize mechanic state.
+  - `on_tick(self) -> 'None'` — Override to run periodic logic when `tick_interval` is set.
+- **class `MechanicRegistry`** — Tracks registered Mechanic instances keyed by owning SPF module.
+  - `deactivate_all(self) -> 'None'`
+  - `deactivate_owner(self, owner: 'str') -> 'int'`
+  - `get(self, mechanic_id: 'str') -> 'Mechanic | None'`
+  - `list_mechanics(self) -> 'list[dict[str, Any]]'`
+  - `register(self, mechanic: 'Mechanic', *, auto_activate: 'bool' = True) -> 'Mechanic'`
+- **class `StackCounter`** — Bounded stack counter with optional monotonic decay duration.
+  - `add(self, amount: 'int' = 1, *, now: 'float | None' = None) -> 'int'`
+  - `clear(self) -> 'None'`
+  - `consume(self, amount: 'int' = 1, *, now: 'float | None' = None) -> 'bool'`
+  - `count(self, *, now: 'float | None' = None) -> 'int'`
+- **class `StateMachine`** — Deterministic finite state machine for multi-phase gameplay mechanics.
+  - `add_transition(self, event: 'str', source: 'str', target: 'str', *, guard: 'Callable[[Any], bool] | None' = None, action: 'Callable[[Any], None] | None' = None) -> 'None'`
+  - `can_trigger(self, event: 'str', payload: 'Any' = None) -> 'bool'`
+  - `trigger(self, event: 'str', payload: 'Any' = None) -> 'bool'`
+- `mechanic(mechanic_id: 'str | None' = None) -> 'Callable[[type[Mechanic]], type[Mechanic]]'` — Class decorator to instantiate and register a Mechanic subclass immediately.
+- `register_mechanic(mechanic: 'Mechanic', *, auto_activate: 'bool' = True) -> 'Mechanic'` — Register and optionally activate a Mechanic instance under the current module owner.
+- `registry` — экземпляр `MechanicRegistry` (глобальный синглтон)
+
+## `spf.plugins`
+
+- `generate_plugin_stubs(output_dir: 'Path') -> 'list[Path]'` — Generate external IDE `.pyi` stub files from registered C++ plugin schemas.
+- `invoke_plugin_command(plugin_id: 'str', command_name: 'str', args: 'dict[str, Any] | None' = None) -> 'dict[str, Any]'`
+- `list_native_plugins() -> 'list[NativePluginSpec]'`
+- `probe_optional_skyrim_plugins() -> 'list[OptionalPluginStatus]'`
+
+## `spf.storage`
+
+- **class `ScopedStorage`** — Namespaced JSON storage backed by C++ StorageEngine (`save:<id>` or `global:<id>`).
+  - `delete(self, key: 'str') -> 'bool'`
+  - `get(self, key: 'str', default: 'Any' = None) -> 'Any'`
+  - `get_schema_version(self) -> 'int'`
+  - `keys(self) -> 'list[str]'`
+  - `migrate(self, target_version: 'int', migrations: 'dict[int, MigrationFn] | None' = None) -> 'int'` — Apply sequential step migrations up to `target_version` and persist version.
+  - `save_global(self) -> 'bool'`
+  - `set(self, key: 'str', value: 'Any') -> 'bool'`
+- `get_global_storage(module_id: 'str | None' = None) -> 'ScopedStorage'` — Return cross-save persistent storage (`global:<module_id>`) backed by global.json.
+- `get_save_storage(module_id: 'str | None' = None) -> 'ScopedStorage'` — Return save-slot storage (`save:<module_id>`) persisted via SKSE cosave.
+
+## `spf.tasks`
+
+- **class `AsyncTask`** — Handle for a coroutine scheduled on the SPF worker TaskRunner.
+  - `add_done_callback(self, callback: 'Callable[[AsyncTask], Any]') -> 'None'`
+  - `cancel(self) -> 'bool'`
+- **class `TaskRunner`** — Drives async coroutines via TimerScheduler, EventBus, and PapyrusFuture callbacks.
+  - `clear_all(self) -> 'None'`
+  - `clear_owner(self, owner: 'str') -> 'int'`
+  - `clear_session_tasks(self) -> 'int'`
+  - `count(self) -> 'int'`
+  - `spawn(self, coro: 'Coroutine[Any, Any, Any]', *, owner: 'str | None' = None, name: 'str' = '', session_bound: 'bool' = True) -> 'AsyncTask'`
+- `async_task(*, owner: 'str | None' = None, name: 'str' = '', session_bound: 'bool' = True) -> 'Callable[[Callable[P, Coroutine[Any, Any, T]]], Callable[P, AsyncTask]]'` — Decorator converting an `async def` function into an auto-spawned AsyncTask factory.
+- `sleep(seconds: 'float', *, pause_in_menus: 'bool' = True) -> 'Awaitable[None]'` — Pause the current async task without blocking the SPF worker thread.
+- `spawn_task(coro: 'Coroutine[Any, Any, Any]', *, owner: 'str | None' = None, name: 'str' = '', session_bound: 'bool' = True) -> 'AsyncTask'` — Spawn a coroutine onto SPF's cooperative non-blocking TaskRunner.
+- `task_runner` — экземпляр `TaskRunner` (глобальный синглтон)
+- `wait_for_event(event_name: 'str', *, predicate: 'EventPredicate | None' = None, timeout: 'float | None' = None, pause_in_menus: 'bool' = True) -> 'Awaitable[EventContext | None]'` — Suspend the current async task until `event_name` fires or `timeout` elapses.
+
+## `spf.timers`
+
+- **class `TimerScheduler`** — Manages one-shot and repeating timers driven by the runtime loop clock.
+  - `after(self, delay_seconds: 'float', callback: 'TimerCallback', *, owner: 'str | None' = None, pause_in_menus: 'bool' = True, now: 'float | None' = None) -> 'int'`
+  - `cancel(self, timer_id: 'int') -> 'bool'`
+  - `clear_all(self) -> 'None'`
+  - `clear_owner(self, owner: 'str') -> 'int'`
+  - `count(self) -> 'int'`
+  - `every(self, interval_seconds: 'float', callback: 'TimerCallback', *, owner: 'str | None' = None, pause_in_menus: 'bool' = True, now: 'float | None' = None) -> 'int'`
+  - `seconds_until_next(self, now: 'float | None' = None, *, paused: 'bool' = False) -> 'float | None'` — Seconds until the earliest timer that can fire, or None when nothing is armed.
+  - `tick(self, now: 'float | None' = None, *, paused: 'bool' = False) -> 'int'`
+- `after(delay_seconds: 'float', callback: 'TimerCallback', *, owner: 'str | None' = None, pause_in_menus: 'bool' = True) -> 'int'` — Schedule a one-shot callback after `delay_seconds`.
+- `cancel_timer(timer_id: 'int') -> 'bool'` — Cancel a previously scheduled timer by ID.
+- `every(interval_seconds: 'float', callback: 'TimerCallback', *, owner: 'str | None' = None, pause_in_menus: 'bool' = True) -> 'int'` — Schedule a repeating callback every `interval_seconds`.
+- `scheduler` — экземпляр `TimerScheduler` (глобальный синглтон)
+
+## `spf.types`
+
+- `ATTACK_STATE_NONE = 0`
+- `ATTACK_STATE_BOW_DRAW = 8`
+- `ATTACK_STATE_BOW_ATTACHED = 9`
+- `ATTACK_STATE_BOW_DRAWN = 10`
+- `ATTACK_STATE_BOW_RELEASING = 11`
+- `ATTACK_STATE_BOW_RELEASED = 12`
+- `EXPRESSION_ANGER = 0`
+- `EXPRESSION_DISGUSTED = 6`
+- `EXPRESSION_FEAR = 1`
+- `EXPRESSION_HAPPY = 2`
+- `EXPRESSION_PUZZLED = 5`
+- `EXPRESSION_SAD = 3`
+- `EXPRESSION_SURPRISE = 4`
+- `FACTION_REACTION_ALLY = 2`
+- `FACTION_REACTION_ENEMY = 1`
+- `FACTION_REACTION_FRIEND = 3`
+- `FACTION_REACTION_NEUTRAL = 0`
+- `HEADTRACK_ACTION = 1`
+- `HEADTRACK_COMBAT = 3`
+- `HEADTRACK_DEFAULT = 0`
+- `HEADTRACK_DIALOGUE = 4`
+- `HEADTRACK_SCRIPT = 2`
+- `PLAYER_FORM_ID = 20`
+- `SIT_SLEEP_NORMAL = 0`
+- `SIT_SLEEP_SITTING = 3`
+- `SIT_SLEEP_WAITING_FOR_SIT = 2`
+- `SIT_SLEEP_WANT_TO_SIT = 1`
+- `SIT_SLEEP_WANT_TO_STAND = 4`
+- **class `ActiveEffectSnapshot`** — ActiveEffectSnapshot(base_effect_form_id: 'int', base_effect_editor_id: 'str', name: 'str', spell_form_id: 'int', magnitude: 'float', duration: 'float', elapsed_seconds: 'float', inactive: 'bool', dispelled: 'bool')
+  - `from_dict(data: 'dict[str, Any]') -> 'ActiveEffectSnapshot'`
+- **class `ActorExtendedSnapshot`** — ActorExtendedSnapshot(valid: 'bool', form_id: 'int', race_form_id: 'int', race_editor_id: 'str', race_name: 'str', combat_target_form_id: 'int', current_package_form_id: 'int', current_package_editor_id: 'str', keywords: 'tuple[str, ...]', factions: 'tuple[FactionRank, ...]', active_effects: 'tuple[ActiveEffectSnapshot, ...]', is_alarmed: 'bool' = False, is_ai_enabled: 'bool' = True, is_attacking: 'bool' = False, is_blocking: 'bool' = False, is_casting: 'bool' = False, is_ghost: 'bool' = False, is_in_bleedout: 'bool' = False, is_on_mount: 'bool' = False, is_over_encumbered: 'bool' = False, is_staggering: 'bool' = False, is_trespassing: 'bool' = False, is_movement_blocked: 'bool' = False, can_talk_to_player: 'bool' = True, crime_faction_form_id: 'int' = 0, crime_faction_editor_id: 'str' = '', equipped_right_form_id: 'int' = 0, equipped_left_form_id: 'int' = 0, current_ammo_form_id: 'int' = 0, current_shout_form_id: 'int' = 0, mount_form_id: 'int' = 0, commanding_actor_form_id: 'int' = 0, occupied_furniture_ref_id: 'int' = 0, occupied_furniture_base_id: 'int' = 0, occupied_furniture_editor_id: 'str' = '', current_location_form_id: 'int' = 0, current_location_name: 'str' = '')
+  - `from_dict(data: 'dict[str, Any]') -> 'ActorExtendedSnapshot'`
+- **class `ActorSnapshot`** — ActorSnapshot(form_id: 'int', stable_key: 'str', name: 'str', editor_id: 'str', level: 'int', is_player: 'bool', is_dead: 'bool', is_in_combat: 'bool', is_sneaking: 'bool', health: 'float', max_health: 'float', magicka: 'float', max_magicka: 'float', stamina: 'float', max_stamina: 'float', pos: 'Vec3', angle: 'Vec3', cell_form_id: 'int', cell_name: 'str', worldspace_form_id: 'int', worldspace_name: 'str', gold_count: 'int', base_form_id: 'int' = 0, attack_state: 'int' = 0, sit_sleep_state: 'int' = 0, weapon_state: 'int' = 0, life_state: 'int' = 0, is_weapon_drawn: 'bool' = False, is_running: 'bool' = False, is_sprinting: 'bool' = False, is_swimming: 'bool' = False, is_guard: 'bool' = False, is_player_teammate: 'bool' = False, is_essential: 'bool' = False, is_protected: 'bool' = False)
+  - `from_dict(data: 'dict[str, Any]') -> 'ActorSnapshot'`
+- **class `ActorValueSnapshot`** — ActorValueSnapshot(valid: 'bool', name: 'str', current: 'float', base: 'float', permanent: 'float', max: 'float' = 0.0)
+  - `from_dict(data: 'dict[str, Any]') -> 'ActorValueSnapshot'`
+- **class `CrimeGoldSnapshot`** — CrimeGoldSnapshot(valid: 'bool', faction_form_id: 'int', total: 'int', violent: 'int', non_violent: 'int', is_player_enemy: 'bool', is_player_expelled: 'bool')
+  - `from_dict(data: 'dict[str, Any]') -> 'CrimeGoldSnapshot'`
+- **class `DamageRule`** — DamageRule(id: 'str', target_form_id: 'int' = 0, attacker_form_id: 'int' = 0, target_player_only: 'bool' = False, attacker_player_only: 'bool' = False, multiplier: 'float' = 1.0, flat_delta: 'float' = 0.0, cancel: 'bool' = False, expires_ms: 'int' = 0, session_bound: 'bool' = True, owner: 'str' = '')
+  - `from_dict(data: 'dict[str, Any]') -> 'DamageRule'`
+- **class `DiagnosticEntry`** — DiagnosticEntry(timestamp_ms: 'int', level: 'str', category: 'str', message: 'str')
+  - `from_dict(data: 'dict[str, Any]') -> 'DiagnosticEntry'`
+- **class `EventContext`** — EventContext(name: 'str', source: 'str', timestamp_ms: 'int', session_gen: 'int', payload: 'dict[str, Any]')
+  - `from_dict(data: 'dict[str, Any]') -> 'EventContext'`
+- **class `FactionRank`** — FactionRank(form_id: 'int', editor_id: 'str', name: 'str', rank: 'int')
+  - `from_dict(data: 'dict[str, Any]') -> 'FactionRank'`
+- **class `FormDetailsSnapshot`** — FormDetailsSnapshot(valid: 'bool', form_id: 'int', local_form_id: 'int', plugin_name: 'str', stable_key: 'str', form_type: 'int', editor_id: 'str', name: 'str', value: 'int' = 0, weight: 'float' = 0.0, keywords: 'tuple[str, ...]' = (), attack_damage: 'int | None' = None, weapon_speed: 'float | None' = None, weapon_reach: 'float | None' = None, weapon_stagger: 'float | None' = None, crit_damage: 'int | None' = None, armor_rating: 'float | None' = None, spell_cost: 'int | None' = None, spell_charge_time: 'float | None' = None, spell_cast_duration: 'float | None' = None, spell_range: 'float | None' = None, is_essential: 'bool | None' = None, is_protected: 'bool | None' = None)
+  - `from_dict(data: 'dict[str, Any]') -> 'FormDetailsSnapshot'`
+- **class `FormSnapshot`** — FormSnapshot(valid: 'bool', form_id: 'int', local_form_id: 'int', plugin_name: 'str', stable_key: 'str', form_type: 'int', editor_id: 'str', name: 'str')
+  - `from_dict(data: 'dict[str, Any]') -> 'FormSnapshot'`
+- **class `HotkeyBindingInfo`** — HotkeyBindingInfo(combo: 'str', vk: 'int', shift: 'bool', ctrl: 'bool', alt: 'bool', owner: 'str')
+  - `from_dict(data: 'dict[str, Any]') -> 'HotkeyBindingInfo'`
+- **class `InventoryItem`** — InventoryItem(form_id: 'int', stable_key: 'str', name: 'str', editor_id: 'str', form_type: 'int', count: 'int', worn: 'bool')
+  - `from_dict(data: 'dict[str, Any]') -> 'InventoryItem'`
+- **class `ModuleManifest`** — ModuleManifest(id: 'str', name: 'str', version: 'str', entry: 'str', trust_level: 'str' = 'standard', enabled: 'bool' = True, reloadable: 'bool' = True, description: 'str' = '', dependencies: 'tuple[str, ...]' = ())
+  - `from_dict(data: 'dict[str, Any]', fallback_id: 'str' = '') -> 'ModuleManifest'`
+  - `from_file(manifest_path: 'Path') -> 'ModuleManifest'`
+- **class `NativeCommandSpec`** — NativeCommandSpec(name: 'str', doc: 'str', signature: 'dict[str, Any]')
+  - `from_dict(data: 'dict[str, Any]') -> 'NativeCommandSpec'`
+- **class `NativePluginSpec`** — NativePluginSpec(id: 'str', version: 'str', commands: 'tuple[NativeCommandSpec, ...]')
+  - `from_dict(data: 'dict[str, Any]') -> 'NativePluginSpec'`
+- **class `NearbyRefSnapshot`** — NearbyRefSnapshot(form_id: 'int', stable_key: 'str', name: 'str', editor_id: 'str', form_type: 'int', is_actor: 'bool', is_dead: 'bool', distance: 'float', pos: 'Vec3', base_form_id: 'int' = 0, base_editor_id: 'str' = '', is_disabled: 'bool' = False, is_locked: 'bool' = False, is_3d_loaded: 'bool' = False)
+  - `from_dict(data: 'dict[str, Any]') -> 'NearbyRefSnapshot'`
+- **class `OptionalPluginStatus`** — OptionalPluginStatus(name: 'str', dll_name: 'str', loaded: 'bool')
+  - `from_dict(data: 'dict[str, Any]') -> 'OptionalPluginStatus'`
+- **class `PapyrusFuture`** — Non-blocking handle for an async Papyrus VM static/method call result.
+  - `add_done_callback(self, callback: 'Callable[[PapyrusFuture], Any]') -> 'None'`
+  - `resolve(self, *, ok: 'bool', result: 'Any' = None, error: 'str | None' = None) -> 'None'`
+- **class `PerfSnapshot`** — PerfSnapshot(events_received: 'int', events_dropped: 'int', tasks_queued: 'int', tasks_executed: 'int', tasks_dropped: 'int', sync_queries: 'int', sync_query_timeouts: 'int', last_game_thread_drain_us: 'int', max_game_thread_drain_us: 'int', reload_count: 'int', python_errors: 'int', event_queue_depth: 'int', task_queue_depth: 'int')
+  - `from_dict(data: 'dict[str, Any]') -> 'PerfSnapshot'`
+- **class `PlayerExtraSnapshot`** — PlayerExtraSnapshot(valid: 'bool', is_god_mode: 'bool', is_grabbing: 'bool', grabbed_ref_form_id: 'int', command_actor_form_id: 'int')
+  - `from_dict(data: 'dict[str, Any]') -> 'PlayerExtraSnapshot'`
+- **class `QuestAliasSnapshot`** — QuestAliasSnapshot(alias_id: 'int', name: 'str', type: 'str', ref_form_id: 'int')
+  - `from_dict(data: 'dict[str, Any]') -> 'QuestAliasSnapshot'`
+- **class `QuestObjectiveSnapshot`** — QuestObjectiveSnapshot(index: 'int', state: 'int', state_name: 'str', display_text: 'str')
+  - `from_dict(data: 'dict[str, Any]') -> 'QuestObjectiveSnapshot'`
+- **class `QuestSnapshot`** — QuestSnapshot(valid: 'bool', form_id: 'int', stable_key: 'str', editor_id: 'str', name: 'str', current_stage: 'int', is_running: 'bool', is_enabled: 'bool', is_completed: 'bool', is_active: 'bool', is_starting: 'bool', is_stopping: 'bool', is_stopped: 'bool', executed_stages: 'tuple[int, ...]', objectives: 'tuple[QuestObjectiveSnapshot, ...]', aliases: 'tuple[QuestAliasSnapshot, ...]')
+  - `from_dict(data: 'dict[str, Any]') -> 'QuestSnapshot'`
+- **class `RefDetailsSnapshot`** — RefDetailsSnapshot(valid: 'bool', form_id: 'int', base_form_id: 'int', base_editor_id: 'str', stable_key: 'str', name: 'str', editor_id: 'str', form_type: 'int', pos: 'Vec3', angle: 'Vec3', scale: 'float', cell_form_id: 'int', worldspace_form_id: 'int', location_form_id: 'int', location_name: 'str', owner_form_id: 'int', linked_ref_form_id: 'int', is_actor: 'bool', is_dead: 'bool', is_disabled: 'bool', is_3d_loaded: 'bool', is_locked: 'bool', lock_level: 'int', is_crime_to_activate: 'bool', is_off_limits: 'bool', has_quest_object: 'bool', is_activation_blocked: 'bool')
+  - `from_dict(data: 'dict[str, Any]') -> 'RefDetailsSnapshot'`
+- **class `Vec3`** — Vec3(x: 'float', y: 'float', z: 'float')
+  - `from_dict(data: 'dict[str, Any] | None') -> 'Vec3'`
+- **class `WorldSnapshot`** — WorldSnapshot(valid: 'bool', game_hour: 'float', days_passed: 'float', time_scale: 'float', weather_form_id: 'int', weather_editor_id: 'str', cell_form_id: 'int', cell_name: 'str', worldspace_form_id: 'int', worldspace_name: 'str', is_interior: 'bool' = False, location_form_id: 'int' = 0, location_name: 'str' = '')
+  - `from_dict(data: 'dict[str, Any]') -> 'WorldSnapshot'`
+
+## `spf.ui`
+
+- **class `HudPanel`** — Click-through always-visible HUD widget overlay rendered independently of Shift+F5.
+- **class `McmPage`** — Settings page mounted inside Control Center's 'Scripts UI / MCM' tab.
+- **class `UiManager`** — Routes ImGui `ui_action` events back to Python surfaces and cleans up on hot-reload.
+  - `clear_all(self) -> 'None'`
+  - `clear_owner(self, owner: 'str') -> 'int'`
+  - `list_surfaces(self) -> 'list[dict[str, Any]]'`
+- **class `UiSurface`** — Declarative ImGui surface synchronized with C++ `CustomUiManager`.
+  - `bind_storage(self, storage: 'ScopedStorage', *, prefix: 'str' = '') -> 'UiSurface'` — Bind `ScopedStorage` to persist and restore widget states automatically.
+  - `button(self, widget_id: 'str', label: 'str', *, width: 'float' = 0.0, height: 'float' = 0.0, on_click: 'UiActionCallback | None' = None) -> 'UiSurface'`
+  - `checkbox(self, widget_id: 'str', label: 'str', value: 'bool' = False, *, on_change: 'UiActionCallback | None' = None) -> 'UiSurface'`
+  - `clear_widgets(self) -> 'UiSurface'`
+  - `collapsing_header(self, label: 'str', *, default_open: 'bool' = True, widget_id: 'str | None' = None) -> 'UiSurface'`
+  - `colored_text(self, text: 'str', color: 'Sequence[float]' = (1.0, 1.0, 1.0, 1.0), *, widget_id: 'str | None' = None) -> 'UiSurface'`
+  - `combo(self, widget_id: 'str', label: 'str', options: 'Sequence[str]', index: 'int' = 0, *, width: 'float' = 0.0, on_change: 'UiActionCallback | None' = None) -> 'UiSurface'`
+  - `destroy(self) -> 'bool'`
+  - `get_widget_value(self, widget_id: 'str', default: 'Any' = None) -> 'Any'`
+  - `hide(self) -> 'bool'`
+  - `input_text(self, widget_id: 'str', label: 'str', value: 'str' = '', *, width: 'float' = 0.0, on_change: 'UiActionCallback | None' = None) -> 'UiSurface'`
+  - `progress_bar(self, fraction: 'float', *, overlay_text: 'str' = '', width: 'float' = 0.0, height: 'float' = 0.0, widget_id: 'str | None' = None) -> 'UiSurface'`
+  - `render(self) -> 'bool'`
+  - `same_line(self, *, widget_id: 'str | None' = None) -> 'UiSurface'`
+  - `separator(self, *, widget_id: 'str | None' = None) -> 'UiSurface'`
+  - `set_widget_value(self, widget_id: 'str', value: 'Any') -> 'bool'`
+  - `show(self) -> 'bool'`
+  - `slider_float(self, widget_id: 'str', label: 'str', value: 'float', min_val: 'float', max_val: 'float', *, fmt: 'str' = '%.2f', width: 'float' = 0.0, on_change: 'UiActionCallback | None' = None) -> 'UiSurface'`
+  - `slider_int(self, widget_id: 'str', label: 'str', value: 'int', min_val: 'int', max_val: 'int', *, width: 'float' = 0.0, on_change: 'UiActionCallback | None' = None) -> 'UiSurface'`
+  - `spacing(self, *, widget_id: 'str | None' = None) -> 'UiSurface'`
+  - `text(self, text: 'str', *, widget_id: 'str | None' = None) -> 'UiSurface'`
+  - `to_dict(self) -> 'dict[str, Any]'`
+  - `update(self) -> 'bool'` — Push the current declarative widget layout to the ImGui C++ layer.
+- **class `UiWindow`** — Interactive standalone ImGui window toggleable independently from Control Center.
+- `on_ui_action(*, surface_id: 'str | None' = None, widget_id: 'str | None' = None, priority: 'int' = 0, owner: 'str | None' = None) -> 'Callable[[EventHandler], EventHandler]'` — Decorator subscribing to interactive ImGui `ui_action` events.
+- `ui_manager` — экземпляр `UiManager` (глобальный синглтон)

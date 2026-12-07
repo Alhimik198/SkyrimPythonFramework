@@ -1,0 +1,1121 @@
+# Руководство по написанию скриптов SPF
+
+Руководство описывает, как писать модули для Skyrim Python Framework: от первого скрипта до механик, интерфейсов, работы с Papyrus и сохранения данных. Полный список функций с точными сигнатурами лежит в [API_REFERENCE.md](API_REFERENCE.md); он генерируется из кода. Как устроен фреймворк, описано в [MOD_DESCRIPTION.md](MOD_DESCRIPTION.md).
+
+Содержание:
+
+1. [Быстрый старт](#1-быстрый-старт)
+2. [Модуль: структура и манифест](#2-модуль-структура-и-манифест)
+3. [Жизненный цикл модуля и игры](#3-жизненный-цикл-модуля-и-игры)
+4. [Главное правило: потоки и время](#4-главное-правило-потоки-и-время)
+5. [События](#5-события)
+6. [Горячие клавиши](#6-горячие-клавиши)
+7. [Таймеры](#7-таймеры)
+8. [Асинхронные задачи (async/await)](#8-асинхронные-задачи-asyncawait)
+9. [Чтение состояния игры](#9-чтение-состояния-игры)
+10. [Изменение мира и персонажей](#10-изменение-мира-и-персонажей)
+11. [Формы: поиск, клоны, правки](#11-формы-поиск-клоны-правки)
+12. [Хранение данных](#12-хранение-данных)
+13. [Механики (Mechanic)](#13-механики-mechanic)
+14. [Поведения форм (FormBehavior)](#14-поведения-форм-formbehavior)
+15. [Боевые правила урона](#15-боевые-правила-урона)
+16. [Интерфейс: HUD, окна, MCM](#16-интерфейс-hud-окна-mcm)
+17. [Papyrus: вызовы, события, экспорт](#17-papyrus-вызовы-события-экспорт)
+18. [Пакетное чтение (Batch)](#18-пакетное-чтение-batch)
+19. [Ошибки, watchdog, карантин](#19-ошибки-watchdog-карантин)
+20. [Безопасность: trust_level](#20-безопасность-trust_level)
+21. [Горячая перезагрузка](#21-горячая-перезагрузка)
+22. [Отладка и Control Center](#22-отладка-и-control-center)
+23. [Разработка вне игры: IDE, тесты](#23-разработка-вне-игры-ide-тесты)
+24. [Производительность](#24-производительность)
+25. [Типичные ошибки](#25-типичные-ошибки)
+26. [Справочник событий](#26-справочник-событий)
+27. [Настройки INI](#27-настройки-ini)
+
+---
+
+## 1. Быстрый старт
+
+Модули лежат в `Data/SKSE/Plugins/SkyrimPythonFramework/scripts/<id модуля>/`. Если моды ставятся через MO2, удобнее сделать свой мод с такой же структурой.
+
+Создайте папку `scripts/my_first/` и положите в неё два файла.
+
+`spf_module.json`:
+
+```json
+{
+  "id": "my_first",
+  "name": "My First Module",
+  "version": "0.1.0",
+  "entry": "main.py"
+}
+```
+
+`main.py`:
+
+```python
+import spf
+
+
+@spf.on("game_loaded")
+def _greet(ev: spf.EventContext) -> None:
+    player = spf.get_player()
+    if player is not None:
+        spf.show_notification(f"Привет, {player.name}! HP: {player.health:.0f}")
+
+
+@spf.on_hotkey("F6", shift=True)
+def _heal(_ev: spf.EventContext) -> None:
+    spf.restore_actor_value(spf.PLAYER_FORM_ID, "Health", 50)
+    spf.show_notification("+50 HP")
+
+
+def on_load() -> None:
+    spf.log_info("my_first загружен")
+```
+
+Запустите игру и загрузите сейв: появится приветствие, а Shift+F6 будет лечить игрока. Если игра уже запущена, сохраните файл — модуль перезагрузится сам (см. [раздел 21](#21-горячая-перезагрузка)).
+
+Проверить, что модуль загрузился, можно в Control Center (Shift+F5), вкладка «Modules & Mechanics». Подробности — в `Documents/My Games/Skyrim Special Edition/SKSE/SkyrimPythonFramework.log`.
+
+---
+
+## 2. Модуль: структура и манифест
+
+```
+scripts/
+  my_mod/
+    spf_module.json     ← манифест (обязателен)
+    main.py             ← точка входа (имя задаётся в "entry")
+    helpers.py          ← свои вспомогательные файлы
+    data/…              ← любые данные модуля
+```
+
+Поля манифеста:
+
+| Поле | Обязательно | По умолчанию | Описание |
+|---|---|---|---|
+| `id` | да | имя папки | Уникальный идентификатор модуля. Используется как владелец ресурсов, пространство имён хранилища, префикс экспортов в Papyrus. Только латиница, цифры, `_`. |
+| `name` | нет | | Человекочитаемое имя. |
+| `version` | нет | | Версия модуля (строка). |
+| `entry` | да | | Файл точки входа относительно папки модуля. |
+| `trust_level` | нет | `standard` | `standard`, `restricted` или `trusted` (см. [раздел 20](#20-безопасность-trust_level)). |
+| `enabled` | нет | `true` | `false` — модуль не загружается. |
+| `reloadable` | нет | `true` | Разрешена ли горячая перезагрузка. |
+| `description` | нет | | Описание, видно в Control Center. |
+| `dependencies` | нет | `[]` | Список `id` модулей, которые нужно загрузить раньше. |
+
+**Вспомогательные файлы.** На время загрузки `main.py` папка модуля добавляется в `sys.path`, поэтому файлы рядом импортируются обычным абсолютным импортом **в начале `main.py`**: `import my_mod_helpers`. Относительный импорт (`from . import x`) не работает. На вспомогательные файлы распространяется `trust_level` модуля.
+
+Ограничения текущей версии:
+- `sys.modules` общий для всех модулей, поэтому давайте вспомогательным файлам уникальные имена с префиксом модуля (`my_mod_helpers.py`, а не `utils.py`). Иначе два модуля получат один и тот же `utils`.
+- Горячая перезагрузка перевыполняет только `main.py`. Изменения во вспомогательных файлах подхватятся после перезапуска игры. Пока модуль активно разрабатывается, держите код в `main.py`.
+
+**Имя модуля внутри Python.** `main.py` загружается как `spf_mods.<id>`. Не импортируйте чужие модули напрямую: для связи между модулями используйте события ([5](#5-события)) или экспорты в Papyrus ([17](#17-papyrus-вызовы-события-экспорт)).
+
+---
+
+## 3. Жизненный цикл модуля и игры
+
+### Функции модуля
+
+| Функция в `main.py` | Когда вызывается |
+|---|---|
+| `on_load()` | Сразу после выполнения кода модуля: при старте и при каждой перезагрузке модуля. |
+| `on_unload()` | Перед выгрузкой или перезагрузкой модуля. Подписки, таймеры и прочее снимаются автоматически, здесь освобождайте только свои ресурсы: открытые файлы, внешние соединения. |
+
+Обе функции необязательны.
+
+**Важно:** модули загружаются на этапе `data_loaded`, когда игра стоит в главном меню. В `on_load()` ещё нет ни игрока, ни мира: `get_player()` вернёт `None`. Всё, что требует загруженной игры, делайте в обработчике `game_loaded` или `new_game`.
+
+### События жизненного цикла
+
+| Событие | Когда | Полезная нагрузка (`ev.payload`) |
+|---|---|---|
+| `data_loaded` | Игра загрузила ESP/ESM (главное меню). Модули обычно уже загружены, поэтому в своём коде это событие видно редко. | — |
+| `game_pre_load` | Начало загрузки сейва. | — |
+| `game_loaded` | Сейв загружен, первый кадр в мире. Журнал форм уже восстановлен. | `success: bool` |
+| `new_game` | Начата новая игра. | — |
+| `game_saving` | Перед записью сейва. Последний момент, чтобы положить данные в хранилище. | — |
+| `forms_restored` | Журнал форм применён после загрузки (перед `game_loaded`). | `applied`, `failed`, `clones` (ключ клона → FormID) |
+
+Типичный шаблон:
+
+```python
+import spf
+
+_state = spf.get_save_storage()
+
+
+@spf.on("game_loaded")
+def _on_loaded(ev: spf.EventContext) -> None:
+    if not ev.payload.get("success", True):
+        return
+    visits = int(_state.get("visits", 0)) + 1
+    _state.set("visits", visits)
+    spf.show_notification(f"Загрузка №{visits} этого сейва")
+
+
+@spf.on("new_game")
+def _on_new_game(_ev: spf.EventContext) -> None:
+    spf.log_info("Новая игра: хранилище сейва пустое")
+```
+
+### Сессии
+
+Каждая загрузка сейва и каждая новая игра — новая **сессия** (`ev.session_gen`, `spf.get_session_info()`). При смене сессии SPF:
+- отбрасывает игровые задачи прошлой сессии, которые ещё не выполнились;
+- отменяет асинхронные задачи с `session_bound=True` (по умолчанию);
+- очищает хранилище сейва (`get_save_storage()`) и подставляет данные загружаемого сейва;
+- откатывает правки форм и применяет журнал нового сейва.
+
+Подписки на события, таймеры и горячие клавиши живут, пока загружен модуль, а не одну сессию. Если таймер должен работать только в загруженной игре, учитывайте это сами (см. [раздел 7](#7-таймеры)).
+
+---
+
+## 4. Главное правило: потоки и время
+
+Это самый важный раздел. Его понимание избавит от большинства проблем.
+
+### Ваш код работает не в игровом потоке
+
+Все обработчики, таймеры и корутины выполняются в **отдельном рабочем потоке Python**. Поэтому:
+
+- **Медленный скрипт не снижает FPS.** Вычисления хоть на 50 мс игре не мешают (но мешают другим модулям, см. ниже).
+- **Чтение состояния игры — синхронный запрос.** `spf.get_player()` отправляет задачу в игровой поток и ждёт ответ. Обычно это меньше кадра, но не бесплатно: десятки таких вызовов подряд — это десятки кадров ожидания. Для массовых чтений есть [Batch](#18-пакетное-чтение-batch).
+- **Чтение может вернуть `None`.** Это происходит при таймауте (`sync_query_timeout_ms`, 750 мс), во время загрузочного экрана или если окно игры свёрнуто (игровой поток стоит). **Всегда проверяйте результат на `None`.**
+- **Изменения выполняются асинхронно.** `spf.add_item(...)` ставит действие в очередь и применяет его в ближайшем кадре. Обычно функция возвращает `True`, если действие принято в очередь, а не что оно уже выполнено. Если сразу после изменения прочитать то же значение, можно получить ещё старое.
+
+### Один рабочий поток на всех
+
+Все модули делят один рабочий поток. Пока ваш обработчик работает, другие модули ждут. Отсюда правила:
+
+- обработчик должен быстро завершаться. Длинную работу разбивайте на шаги с `await spf.sleep(...)` ([раздел 8](#8-асинхронные-задачи-asyncawait));
+- никогда не используйте `time.sleep()`: он останавливает всех. Используйте таймеры или `await spf.sleep()`;
+- потоки (`threading`) запрещены уровнем доверия `standard`, и не зря: движок Skyrim не потокобезопасен, а весь SDK рассчитан на один поток;
+- обработчик, работающий дольше 2 секунд, прерывается watchdog'ом ([раздел 19](#19-ошибки-watchdog-карантин)).
+
+### Паузы и меню
+
+Когда игра на паузе (открыто меню, консоль), таймеры и `spf.sleep()` с `pause_in_menus=True` (по умолчанию) замирают. События при этом продолжают приходить: например, `menu_open_close` придёт как раз во время паузы. Проверить состояние можно через `spf.is_game_paused()`.
+
+---
+
+## 5. События
+
+### Подписка
+
+```python
+import spf
+
+
+@spf.on("actor_death")
+def _on_death(ev: spf.EventContext) -> None:
+    if ev.payload["killer_is_player"]:
+        spf.show_notification("Ещё один враг повержен")
+```
+
+Параметры `spf.on(event_name, *, priority=0, once=False, owner=None, predicate=None, throttle_sec=0.0)`:
+
+| Параметр | Смысл |
+|---|---|
+| `priority` | Обработчики с большим приоритетом вызываются раньше. |
+| `once` | Вызвать один раз и отписаться. |
+| `predicate` | Функция `(ev) -> bool`. Обработчик вызывается, только если она вернула `True`. Удобно для фильтров. |
+| `throttle_sec` | Не вызывать чаще, чем раз в N секунд. Лишние события пропускаются, а не копятся. |
+| `owner` | Владелец подписки. По умолчанию это текущий модуль, обычно не указывается. |
+
+```python
+@spf.on(
+    "actor_hit",
+    predicate=lambda ev: ev.payload["target_is_player"] and ev.payload["is_power_attack"],
+    throttle_sec=1.0,
+)
+def _ouch(ev: spf.EventContext) -> None:
+    spf.show_notification("Мощный удар!")
+```
+
+### Объект события `EventContext`
+
+| Поле | Тип | Описание |
+|---|---|---|
+| `name` | `str` | Имя события. |
+| `source` | `str` | Источник: `native` (игра), `skse`, `input`, `papyrus`, `papyrus_vm`, `python`, `lifecycle` и т. п. |
+| `timestamp_ms` | `int` | Время возникновения. |
+| `session_gen` | `int` | Номер сессии, в которой событие возникло. |
+| `payload` | `dict` | Данные события (см. [раздел 26](#26-справочник-событий)). |
+
+### Подписка без декоратора и отписка
+
+```python
+from spf.events import bus
+
+sub_id = bus.subscribe("combat_state", handler, priority=5)
+spf.off(sub_id)       # по id
+spf.off(handler)      # или по функции
+```
+
+Подписки модуля снимаются автоматически при выгрузке и перезагрузке, в том числе созданные внутри обработчиков и таймеров.
+
+### Подписка ленивая
+
+Источник события в C++ включается, только когда на него подписан хотя бы один модуль. Поэтому подписывайтесь только на то, что нужно: подписка на `actor_hit` в большом бою — это сотни событий в секунду.
+
+### Свои события
+
+Модули могут общаться через события:
+
+```python
+# модуль A
+spf.emit_event("quests.bounty_completed", {"target_id": 0x1A2B3, "reward": 500})
+
+# модуль B
+@spf.on("quests.bounty_completed")
+def _reward(ev: spf.EventContext) -> None:
+    spf.add_item(spf.PLAYER_FORM_ID, 0xF, ev.payload["reward"])   # 0xF — золото
+```
+
+Используйте префикс своего модуля в имени события, чтобы не пересекаться с другими.
+
+События SKSE ModEvent (их шлют Papyrus-скрипты через `SendModEvent`):
+
+```python
+@spf.on_mod_event("MyQuest_Started")
+def _on_mod(ev: spf.EventContext) -> None:
+    spf.log_info(f"str={ev.payload['str_arg']} num={ev.payload['num_arg']}")
+```
+
+Отправить ModEvent в Papyrus: `spf.send_mod_event(...)` (сигнатура в справочнике).
+
+---
+
+## 6. Горячие клавиши
+
+```python
+@spf.on_hotkey("F7", shift=True)
+def _a(_ev): ...
+
+@spf.on_hotkey("K", ctrl=True, alt=True, throttle_sec=0.5)
+def _b(_ev): ...
+
+@spf.on_hotkey(0x2D)          # VK-код Win32 (здесь Insert)
+def _c(_ev): ...
+```
+
+- Имена клавиш: `F1`…`F12`, `A`…`Z`, `0`…`9`, `ESC`, `SPACE`, `TAB`, `ENTER`, `INSERT`, `DELETE`, `HOME`, `END`. Для остальных клавиш передавайте VK-код числом.
+- `throttle_sec` по умолчанию 0,25 с: защита от автоповтора при удержании клавиши.
+- Зарегистрированное сочетание перехватывается, и игра его **не получает**. Если занять клавишу без модификаторов (например, просто `K`), её игровое действие перестанет работать. Поэтому берите сочетания с Shift/Ctrl/Alt.
+- Shift+F5 занят Control Center (меняется в INI).
+- Список занятых сочетаний: Control Center → «Modules & Mechanics» → «Registered Hotkeys», или `spf.list_registered_hotkeys()`.
+- В обработчик приходит событие `key_down`, в `payload`: `vk`, `scan_code`, `key`, `shift`, `ctrl`, `alt`.
+
+---
+
+## 7. Таймеры
+
+```python
+timer_id = spf.after(5.0, lambda: spf.show_notification("Прошло 5 секунд"))
+tick_id = spf.every(1.0, _update)    # каждую секунду
+spf.cancel_timer(tick_id)
+```
+
+- Колбэк вызывается **без аргументов**.
+- `pause_in_menus=True` (по умолчанию): время в меню и на паузе не считается. Поставьте `False` для реального времени.
+- Точность — примерно кадр рабочего цикла. Для игровой логики этого достаточно, для анимации нет.
+- Таймеры модуля отменяются при его выгрузке, но **не** при загрузке другого сейва. Если таймер имеет смысл только в загруженной игре, создавайте его в `game_loaded` и отменяйте в `game_pre_load`:
+
+```python
+_tick: int | None = None
+
+
+@spf.on("game_loaded")
+def _start(_ev) -> None:
+    global _tick
+    if _tick is None:
+        _tick = spf.every(2.0, _poll)
+
+
+@spf.on("game_pre_load")
+def _stop(_ev) -> None:
+    global _tick
+    if _tick is not None:
+        spf.cancel_timer(_tick)
+        _tick = None
+```
+
+---
+
+## 8. Асинхронные задачи (async/await)
+
+Корутины позволяют писать длинные сценарии линейно, не блокируя рабочий поток:
+
+```python
+@spf.async_task()
+async def countdown(seconds: int) -> None:
+    for i in range(seconds, 0, -1):
+        spf.show_notification(f"{i}…")
+        await spf.sleep(1.0)
+    spf.show_notification("Старт!")
+
+
+@spf.on_hotkey("F8", shift=True)
+def _go(_ev) -> None:
+    countdown(3)          # возвращает AsyncTask сразу; корутина идёт в фоне
+```
+
+Что можно ждать через `await`:
+
+| Выражение | Что делает |
+|---|---|
+| `await spf.sleep(sec, pause_in_menus=True)` | Пауза без блокировки. |
+| `await spf.wait_for_event(name, predicate=None, timeout=None)` | Ждать событие; при таймауте возвращает `None`. |
+| `await spf.call_papyrus_static(...)` / `call_papyrus_method(...)` | Результат вызова Papyrus (см. [раздел 17](#17-papyrus-вызовы-события-экспорт)). |
+| `await spf.papyrus.script("X").Func(...)` | То же через прокси. |
+
+```python
+@spf.async_task()
+async def wait_for_kill() -> None:
+    spf.show_notification("Убейте кого-нибудь за 30 секунд")
+    ev = await spf.wait_for_event(
+        "actor_death",
+        predicate=lambda e: e.payload["killer_is_player"],
+        timeout=30.0,
+    )
+    spf.show_notification("Успели!" if ev else "Время вышло")
+```
+
+- `spf.spawn_task(coro, name="...", session_bound=True)` запускает корутину без декоратора.
+- `AsyncTask.cancel()` отменяет задачу; `add_done_callback(fn)` вызывает `fn` по завершении.
+- `session_bound=True` (по умолчанию): задача отменяется при загрузке другого сейва или новой игре. Ставьте `False`, только если задача не трогает игровой мир.
+- Каждый шаг корутины (участок между `await`) проходит через watchdog, как обычный обработчик. Поэтому между `await` тоже не должно быть долгих вычислений.
+- Обычные синхронные функции SPF (`get_player()` и др.) можно вызывать внутри корутины как обычно.
+- Это **не** `asyncio`: событийный цикл свой. `asyncio.sleep` и библиотеки на `asyncio` не работают, используйте `spf.sleep` и `spf.wait_for_event`.
+
+---
+
+## 9. Чтение состояния игры
+
+Все функции чтения возвращают **снимки**: неизменяемые dataclass'ы на момент вызова, или `None`.
+
+### Игрок и персонажи
+
+```python
+p = spf.get_player()                 # ActorSnapshot | None
+if p:
+    p.name, p.level, p.health, p.max_health, p.health_pct
+    p.magicka, p.stamina, p.pos.x, p.pos.y, p.pos.z
+    p.cell_name, p.worldspace_name, p.is_in_combat, p.is_sneaking
+    p.is_weapon_drawn, p.gold_count, p.is_dead
+
+npc = spf.get_actor(0x0001A694)          # любой актёр по FormID ссылки
+ext = spf.get_actor_extended(0x14)       # раса, цель в бою, текущий пакет AI, эффекты…
+av = spf.get_actor_value(0x14, "OneHanded")   # ActorValueSnapshot(current, base, permanent, max)
+```
+
+`spf.PLAYER_FORM_ID` (= `0x14`) — ссылка на игрока.
+
+### Окружение
+
+```python
+w = spf.get_world()            # время суток, дни, погода, ячейка, мир
+crosshair = spf.get_crosshair_ref()
+nearby = spf.get_references_in_range(spf.PLAYER_FORM_ID, radius=2048, actors_only=True) or []
+for ref in nearby:
+    print(ref.name, ref.distance, ref.is_dead)
+details = spf.get_ref_details(ref_id)     # позиция, угол, масштаб, владелец, замок…
+spf.get_distance(ref_a_id, ref_b_id)         # второй по умолчанию — игрок
+spf.has_line_of_sight(observer_id, target_id)
+```
+
+### Инвентарь, перки, заклинания, фракции
+
+```python
+for item in spf.get_inventory(spf.PLAYER_FORM_ID) or []:
+    print(item.name, item.count, item.worn)
+spf.has_perk(0x14, perk_id)
+spf.has_spell(0x14, spell_id)
+spf.has_keyword(actor_id, "ActorTypeNPC")      # ключевое слово у актёра (EditorID)
+spf.get_faction_rank(actor_id, faction_id)
+```
+
+### Квесты и глобальные переменные
+
+```python
+q = spf.get_quest(quest_id)          # стадия, состояние, цели, алиасы
+spf.is_quest_stage_done(quest_id, 20)
+spf.get_global_value(global_id)
+```
+
+Полный список функций — в [API_REFERENCE.md](API_REFERENCE.md) (разделы `spf.api` и `spf.actor_ai`).
+
+---
+
+## 10. Изменение мира и персонажей
+
+```python
+# предметы
+spf.add_item(spf.PLAYER_FORM_ID, 0xF, 100)                  # 100 золота
+spf.remove_item(spf.PLAYER_FORM_ID, item_id, 1, silent=True)
+spf.equip_item(spf.PLAYER_FORM_ID, item_id)
+
+# характеристики
+spf.restore_actor_value(0x14, "Health", 50)
+spf.damage_actor_value(npc_id, "Stamina", 30)
+spf.mod_actor_value(0x14, "CarryWeight", 100)
+
+# магия
+spf.cast_spell(caster_id, spell_id, target_id)
+spf.add_spell(0x14, spell_id)
+
+# перемещение и объекты
+spf.move_to(npc_id, spf.PLAYER_FORM_ID, offset_x=100)
+spf.place_at_me(base_form_id, anchor_id=spf.PLAYER_FORM_ID)
+spf.set_scale(ref_id, 1.5)
+spf.set_disabled(ref_id, True)
+
+# AI
+spf.start_combat(npc_id, target_id)
+spf.stop_combat(npc_id)
+spf.set_look_at(npc_id, spf.PLAYER_FORM_ID)
+spf.play_idle(npc_id, idle_id)
+spf.evaluate_package(npc_id)
+
+# мир
+spf.set_game_hour(22.0)
+spf.force_weather(weather_id)
+spf.show_notification("Текст в углу экрана")
+spf.print_console("Строка в консоль игры")
+```
+
+Повторим главное: изменения ставятся в очередь и выполняются в ближайшем кадре игрового потока.
+
+**Квесты:** `start_quest`, `stop_quest`, `set_quest_stage`, `set_quest_objective_displayed/completed/failed`, `force_ref_into_alias`.
+
+**Преступления и отношения:** `set_crime_gold`, `mod_crime_gold`, `set_relationship_rank`, `set_faction_enemy` и др. — в разделе `spf.actor_ai` справочника.
+
+---
+
+## 11. Формы: поиск, клоны, правки
+
+### Поиск
+
+```python
+f = spf.lookup_form_by_editor_id("IronSword")              # FormSnapshot | None
+f = spf.lookup_form(0x00012EB7)                            # по полному FormID
+f = spf.lookup_form_by_mod_and_id("Skyrim.esm", 0x012EB7)  # по плагину и локальному ID
+```
+
+**FormID и устойчивый ключ.** Полный FormID (`0x0A012345`) зависит от порядка загрузки. Если вы где-то храните ссылку на форму из мода, храните `form.stable_key` (`"MyMod.esp|0x012345"`), а при загрузке получайте форму через `spf.resolve_stable_key(key)`. Формы `Skyrim.esm` (индекс 00) от порядка загрузки не зависят.
+
+Поиск по EditorID работает для форм, у которых EditorID сохраняется в игре: оружие, броня, предметы, заклинания, квесты и т. п. Для многих ссылок (REFR) и NPC EditorID в игре недоступен. Используйте FormID или устойчивый ключ.
+
+### Клонирование и правки
+
+```python
+base = spf.lookup_form_by_editor_id("IronSword")
+clone = spf.clone_form(base.form_id)                 # новая форма 0xFF…
+spf.set_form_name(clone.form_id, "Клинок Python")
+spf.set_form_weight(clone.form_id, 2.5)
+spf.set_form_value(clone.form_id, 500)
+spf.edit_weapon(clone.form_id, damage=30, speed=1.2, reach=1.0, stagger=0.8, crit=10)
+spf.add_keyword_to_form(clone.form_id, "MagicDisallowEnchanting")
+spf.add_item(spf.PLAYER_FORM_ID, clone.form_id, 1)
+```
+
+Броня: `spf.edit_armor(id, armor_rating)`. Заклинания: `spf.edit_spell(id, cost_override=..., charge_time=..., cast_duration=..., range_val=...)`.
+
+### Как правки переживают сохранение
+
+SPF ведёт **журнал форм** на каждый сейв:
+- **Правка базовой формы** (например, урон `IronSword`) действует только в текущем сейве. При загрузке другого сейва исходные значения возвращаются, а при загрузке этого сейва правки применяются снова.
+- **Клон** пересоздаётся при загрузке сейва. В событии `forms_restored` есть отображение «ключ клона → FormID».
+- **Без `[Forms] persistent_clones = true`** клоны живут до перезапуска игры. После перезапуска игра выбрасывает их из инвентарей, потому что читает сейв раньше, чем SPF успевает их создать. С этой опцией (экспериментальная) клоны создаются заранее с сохранёнными FormID и остаются в инвентаре.
+- Клон нельзя удалить во время игры. Не создавайте клоны в цикле или на каждое событие: создайте один раз и сохраните его ключ.
+
+Состояние журнала: `spf.get_form_journal()` (число правок и клонов).
+
+**Правки ссылок (REFR)** — позиция, отключение, масштаб, замки, владельцы — игра сохраняет сама; журнал их не касается.
+
+---
+
+## 12. Хранение данных
+
+```python
+save = spf.get_save_storage()       # привязано к сейву, хранится в его .skse
+glob = spf.get_global_storage()     # общее для всех сейвов (storage/global.json)
+
+save.set("kills", 10)
+kills = save.get("kills", 0)
+save.delete("kills")
+save.keys()
+glob.set("ui_scale", 1.25)
+glob.save_global()                  # записать global.json прямо сейчас (иначе при выходе)
+```
+
+- Пространство имён — `id` модуля. Модули не видят данных друг друга.
+- Значения должны сериализоваться в JSON: `int`, `float`, `str`, `bool`, `None`, списки, словари со строковыми ключами. FormID храните числом, ссылки на формы модов — устойчивым ключом.
+- Хранилище сейва пишется в сейв при сохранении игры и подменяется при загрузке. Размер на все модули — до 16 МиБ, но держите его небольшим.
+- `NaN` и бесконечность не сериализуются в JSON. Не храните их.
+
+### Версии и миграции
+
+```python
+def _v1_to_v2(data: dict) -> dict:
+    data["kills"] = {"total": data.pop("kills", 0)}
+    return data
+
+
+save = spf.get_save_storage()
+save.migrate(2, {1: _v1_to_v2})      # применит шаги от текущей версии до 2
+```
+
+Вызывайте `migrate` в `game_loaded`: у старых сейвов версия будет ниже.
+
+---
+
+## 13. Механики (Mechanic)
+
+`Mechanic` — класс для игровой механики со своими подписками, таймерами, кулдаунами и хранилищем. Всё это снимается при отключении механики. Механику можно включать и выключать из Control Center.
+
+```python
+import spf
+
+
+@spf.mechanic("adrenaline")
+class Adrenaline(spf.Mechanic):
+    tick_interval = 1.0            # если задан, вызывается on_tick
+
+    def on_enable(self) -> None:
+        self.on("actor_hit", self._on_hit)
+
+    def on_disable(self) -> None:
+        spf.log_info("adrenaline off")
+
+    def _on_hit(self, ev: spf.EventContext) -> None:
+        if not ev.payload["target_is_player"]:
+            return
+        p = spf.get_player()
+        if p is None or p.health_pct > 0.25:
+            return
+        if not self.cooldown("burst", 30.0):     # False, если ещё на кулдауне
+            return
+        n = int(self.save_storage.get("count", 0)) + 1
+        self.save_storage.set("count", n)
+        spf.restore_actor_value(spf.PLAYER_FORM_ID, "Stamina", 100)
+        self.after(10.0, lambda: spf.show_notification("Адреналин закончился"))
+
+    def on_tick(self) -> None:
+        ...
+```
+
+Что даёт базовый класс:
+
+| Член | Описание |
+|---|---|
+| `self.on(event, handler, priority=0)` | Подписка, снимается при отключении. |
+| `self.after(sec, cb)` / `self.every(sec, cb)` | Таймеры, снимаются при отключении. |
+| `self.cooldown(key, sec)` | `True`, если кулдаун прошёл; заодно запускает его заново. `clear_cooldown(key)` сбрасывает. |
+| `self.save_storage` / `self.global_storage` | Хранилища с пространством имён механики. |
+| `tick_interval` | Период `on_tick()` в секундах. |
+| `activate()` / `deactivate()` | Включить или выключить программно. |
+
+Вспомогательные классы:
+
+- `spf.StateMachine` — конечный автомат для многофазных механик (`add_transition(event, source, target, guard=, action=)`, `trigger(event)`).
+- `spf.StackCounter` — счётчик стаков с ограничением и затуханием (`add`, `consume`, `count`).
+
+Без декоратора: `spf.register_mechanic(MyMechanic("id"), auto_activate=False)`.
+
+---
+
+## 14. Поведения форм (FormBehavior)
+
+`FormBehavior` — «виртуальный скрипт» на формах, аналог Papyrus-скрипта на объекте, но без ESP. SPF сам сопоставляет события с формами и создаёт экземпляр поведения для каждого объекта.
+
+```python
+@spf.bind_behavior(editor_ids=("IronSword",))
+class CursedSword(spf.FormBehavior):
+
+    def on_equip(self, actor_id: int, equipped: bool, ev: spf.EventContext) -> None:
+        if actor_id == spf.PLAYER_FORM_ID and equipped:
+            n = int(self.state.get("equips", 0)) + 1
+            self.state.set("equips", n)
+            spf.show_notification(f"Меч проклят (надет {n} раз)")
+
+    def on_hit(self, cause_id: int, source_id: int, ev: spf.EventContext) -> None:
+        ...
+```
+
+Чем выбирать формы (параметры `bind_behavior`, можно сочетать):
+
+| Параметр | Пример |
+|---|---|
+| `form_ids` | `(0x00012EB7,)` |
+| `stable_keys` | `("MyMod.esp|0x000801",)` |
+| `editor_ids` | `("IronSword", "SteelSword")` |
+| `keywords` | `("ActorTypeDragon",)` — все формы с ключевым словом |
+| `form_types` | Типы форм (числа `FormType`) |
+| `predicate` | `lambda form_id, ev: ...` — своя проверка |
+| `tick_interval` | Период `on_tick()` для активных экземпляров |
+
+Хуки (переопределяйте только нужные):
+
+| Хук | Событие-источник |
+|---|---|
+| `on_attach()` | Экземпляр создан (первое событие для этой формы). Если он упал, экземпляр удаляется. |
+| `on_hit(cause_id, source_id, ev)` | `actor_hit` по объекту |
+| `on_death(killer_id, ev)` | `actor_death` |
+| `on_equip(actor_id, equipped, ev)` | `actor_equip` (предмет надет или снят) |
+| `on_activate(activator_id, ev)` | `actor_activate` |
+| `on_combat_state(target_id, state, ev)` | `combat_state` |
+| `on_magic_effect(caster_id, effect_id, ev)` | `magic_effect_apply` |
+| `on_cell_attach(attached, ev)` | `cell_attach_detach` |
+| `on_object_loaded(loaded, ev)` | `object_loaded` |
+| `on_lock_changed(ev)` | `lock_changed` |
+| `on_crosshair_focus(focused, ev)` | `crosshair_ref` |
+| `on_tick()` | Таймер `tick_interval` |
+
+Поля экземпляра: `self.form_id`, `self.stable_key`, `self.behavior_id`, `self.state`. `self.state` — данные, привязанные к сейву и к конкретному объекту: `get`, `set`, `delete`, `update`, `clear`.
+
+Если вы изменили ключевые слова формы, а поведение выбирает формы по ключевым словам, кэш обновляется сам (`add_keyword_to_form` / `remove_keyword_from_form`).
+
+---
+
+## 15. Боевые правила урона
+
+Правила применяются в C++ **до** того, как урон нанесён, без задержки на Python:
+
+```python
+spf.add_damage_rule(
+    "glass_cannon",
+    attacker_player_only=True,
+    multiplier=2.0,            # игрок наносит вдвое больше
+)
+spf.add_damage_rule(
+    "bubble",
+    target_player_only=True,
+    cancel=True,               # полная неуязвимость
+    duration_ms=5000,          # на 5 секунд
+)
+spf.remove_damage_rule("glass_cannon")
+spf.list_damage_rules()
+spf.clear_damage_rules()
+```
+
+Поля правила: `target_form_id`, `attacker_form_id`, `target_player_only`, `attacker_player_only`, `multiplier`, `flat_delta` (прибавка, может быть отрицательной), `cancel`, `duration_ms` (0 — бессрочно), `session_bound` (снять при загрузке, по умолчанию `True`).
+
+Чтобы наблюдать урон, есть событие `pre_health_damage` (`original_damage`, `final_damage`, `cancelled`, `matched_rules`). Оно только информирует: решение уже принято правилами, менять урон в обработчике поздно.
+
+Перехват урона можно выключить: `[Runtime] combat_hook_enabled = false`.
+
+---
+
+## 16. Интерфейс: HUD, окна, MCM
+
+Интерфейс рисуется через ImGui поверх игры. Виджеты описываются декларативно: вы перечисляете элементы и вызываете `update()`.
+
+### HUD — надпись поверх игры
+
+```python
+_hud = spf.HudPanel("my_hud", x=0.02, y=0.30, bg_alpha=0.4)
+
+
+def _redraw() -> None:
+    p = spf.get_player()
+    if p is None:
+        return
+    _hud.clear_widgets()
+    _hud.colored_text("Статус", (1.0, 0.8, 0.3, 1.0))
+    _hud.progress_bar(p.health_pct, overlay_text=f"HP {p.health:.0f}", width=180)
+    _hud.text(f"Золото: {p.gold_count}")
+    _hud.update()
+    _hud.show()
+
+
+def on_load() -> None:
+    spf.every(0.5, _redraw)
+```
+
+Параметры `HudPanel`:
+- `x`, `y` — по умолчанию доли экрана (`normalized_pos=True`);
+- `pivot_x`, `pivot_y` — точка привязки;
+- `width`, `height`, `bg_alpha`;
+- `show_in_menus` — показывать в меню;
+- `hide_when_paused`.
+
+HUD не перехватывает мышь.
+
+### Окно
+
+```python
+win = spf.UiWindow("my_window", title="Мой мод", width=360, height=240)
+win.text("Привет").button("go", "Сделать", on_click=lambda _v: do_it())
+win.update()
+win.show()          # hide(), destroy()
+```
+
+### Страница настроек (MCM)
+
+Страница появляется в Control Center, вкладка «Scripts UI / MCM»:
+
+```python
+_cfg = spf.get_global_storage()
+
+page = (
+    spf.McmPage("my_mcm", title="Мой мод")
+    .bind_storage(_cfg)                       # значения виджетов сохраняются сами
+    .collapsing_header("Основное")
+    .checkbox("enabled", "Включить", True)
+    .slider_float("mult", "Множитель", 1.0, 0.1, 5.0)
+    .slider_int("count", "Количество", 3, 1, 10)
+    .combo("mode", "Режим", ["Лёгкий", "Сложный"], 0)
+    .input_text("name", "Имя", "")
+    .button("reset", "Сбросить", on_click=lambda _v: reset())
+)
+page.update()
+
+enabled = page.get_widget_value("enabled", True)
+```
+
+### Виджеты (общие для HUD, окон и MCM)
+
+`text`, `colored_text`, `separator`, `spacing`, `same_line`, `collapsing_header`, `button`, `checkbox`, `slider_float`, `slider_int`, `combo`, `input_text`, `progress_bar`.
+
+У интерактивных виджетов есть `on_change` / `on_click`: колбэк получает новое значение. Подписаться можно и событием:
+
+```python
+@spf.on_ui_action(surface_id="my_mcm", widget_id="mult")
+def _mult_changed(ev: spf.EventContext) -> None:
+    ...
+```
+
+`set_widget_value(id, value)` меняет значение программно. `clear_widgets()` очищает разметку перед перестройкой; после изменений вызывайте `update()`.
+
+Поверхности удаляются при выгрузке модуля.
+
+---
+
+## 17. Papyrus: вызовы, события, экспорт
+
+### Вызов Papyrus из Python
+
+Вызов асинхронный: результат приходит как `PapyrusFuture`, который ждут через `await` внутри задачи.
+
+```python
+@spf.async_task()
+async def demo() -> None:
+    # статическая (global) функция
+    n = await spf.call_papyrus_static("Utility", "RandomInt", 1, 100)
+
+    # метод объекта: FormID + имя скрипта
+    await spf.call_papyrus_method(spf.PLAYER_FORM_ID, "Actor", "SetActorValue", "Health", 200.0)
+
+    # удобные прокси (spf.papyrus)
+    po3 = spf.papyrus.script("PO3_SKSEFunctions")
+    mod = await po3.GetActorValueModifier(spf.PLAYER_FORM_ID, 2, "Health")
+
+    actor = spf.papyrus.bind(spf.PLAYER_FORM_ID, "Actor")
+    lvl = await actor.GetLevel()
+```
+
+- Аргументы приводятся к настоящей сигнатуре функции в VM: `int`↔`float`, числа → `bool`, целые → формы по FormID, списки → массивы Papyrus.
+- Значения по умолчанию у параметров Papyrus есть только в исходниках. Прокси подставляют их, если рядом лежит `.psc` (`Data/Scripts/Source` или `Data/Source/Scripts`). Иначе передавайте все аргументы.
+- Ошибка вызова (нет функции, неверное число аргументов) превращается в исключение при `await`. Через 30 с без ответа future завершается ошибкой.
+- Вызов без ожидания результата: `spf.dispatch_papyrus_static(script, func)`.
+- Что есть в VM: `spf.papyrus.describe("StorageUtil")`, `spf.papyrus.list_scripts()`, `spf.papyrus.available_extensions()`.
+- Типизированный Python-модуль из `.psc` для IDE: `spf.papyrus.generate_bindings([...], out_dir)`.
+- Свойства скриптов: `spf.get_papyrus_property(script, prop, form_id=...)` / `spf.set_papyrus_property(script, prop, value, form_id=...)`. При записи значение приводится к объявленному типу свойства.
+
+### События Papyrus VM в Python
+
+Любое событие, которое VM рассылает скриптам (`OnHit`, `OnActivate`, `OnUpdate` …), можно перехватить:
+
+```python
+from spf import papyrus
+from spf.events import bus
+
+
+@spf.on(papyrus.event_key("OnActivate"))      # имя события: "papyrus:onactivate"
+def _on_activate(ev: spf.EventContext) -> None:
+    form_id = ev.payload["form_id"]           # объект, которому шло событие (0, если не форма)
+    args = ev.payload["args"]                 # аргументы события
+    if not ev.payload["args_available"]:
+        return                                # событие пришло не из игрового потока: аргументов нет
+```
+
+- `papyrus.event_key("*")` — все события. Это дорого, включайте только для отладки (см. пример `papyrus_event_spy`).
+- `ev.payload["args_available"] == False` значит, что событие отправил другой плагин из своего потока и аргументы прочитать нельзя.
+- События перехватываются только наблюдением: Papyrus-скрипты получают их как обычно.
+
+### Вызов Python из Papyrus
+
+```python
+@spf.papyrus_callable()                    # имя в Papyrus: "<id модуля>.bonus"
+def bonus(level: int, is_boss: bool) -> float:
+    return level * (2.5 if is_boss else 1.0)
+
+
+@spf.papyrus_callable("Loot.Pick")         # явное глобальное имя
+async def pick(actor_id: int) -> int:      # корутины тоже можно, Papyrus подождёт
+    await spf.sleep(0.1)
+    return 0x0001A66B
+```
+
+```papyrus
+Float f = SPF_Bridge.CallPythonFloat("my_mod.bonus", "[12, true]")
+Form  o = SPF_Bridge.CallPythonForm("Loot.Pick", "[20]")
+String raw = SPF_Bridge.CallPython("my_mod.bonus", "[1, false]")     ; JSON результата
+```
+
+- Аргументы передаются JSON-массивом в строке.
+- Варианты: `CallPython` (JSON), `CallPythonString`, `CallPythonInt`, `CallPythonFloat`, `CallPythonBool`, `CallPythonForm` (результат — FormID).
+- Имена нечувствительны к регистру. Экспорт снимается при выгрузке модуля.
+- `NaN` и бесконечность возвращаются в Papyrus как `None`.
+
+Прочее в `SPF_Bridge.psc`:
+- `EmitEvent(name, json)` — событие в шину Python, `source="papyrus"`;
+- `GetStorageString` / `SetStorageString` — доступ к хранилищу SPF;
+- `PushChunk` / `GetChunk` — передача больших данных кусками;
+- `IsRuntimeReady()`, `GetVersion()`.
+
+Исходник: `data/Source/Scripts/SPF_Bridge.psc`. Скомпилированный `SPF_Bridge.pex` входит в мод.
+
+---
+
+## 18. Пакетное чтение (Batch)
+
+Каждое чтение — отдельный запрос в игровой поток. Если нужно прочитать много, соберите запросы в пакет: он выполнится одной задачей за один кадр.
+
+```python
+with spf.Batch() as b:
+    player = b.get_player()
+    enemy = b.get_actor(npc_id)
+    dist = b.get_distance(npc_id)
+    los = b.has_line_of_sight(npc_id)
+# при выходе из with пакет выполнен
+print(player.value.health, enemy.value.name, dist.value, los.value)
+
+# или функционально
+player, world = spf.read_many([("get_player",), ("get_world",)])
+```
+
+Результаты преобразуются так же, как у одноимённых функций `spf.*` (`ActorSnapshot` и т. д.). Поддерживаются только чтения: `get_player`, `get_actor`, `get_actor_extended`, `get_actor_value`, `lookup_form`, `lookup_form_by_editor_id`, `get_world`, `get_crosshair_ref`, `get_references_in_range`, `get_inventory`, `get_quest`, `get_form_details`, `has_perk`, `has_spell`, `has_keyword`, `get_detection_level`, `get_graph_var_*`, `get_global_value`, `get_faction_rank`, `is_quest_stage_done`, `has_line_of_sight`, `is_hostile_to_actor`, `get_relationship_rank`, `get_faction_reaction`, `get_distance`, `get_heading_angle`, `has_magic_effect_with_keyword`, `form_list_has_form`.
+
+---
+
+## 19. Ошибки, watchdog, карантин
+
+- **Исключение в обработчике** перехватывается: оно пишется в лог и в Control Center (Diagnostics) с трассировкой. Игра и другие модули продолжают работу.
+- **Watchdog.** Если обработчик (или шаг корутины) работает дольше `handler_timeout_ms` (2000 мс), в него впрыскивается `spf.guard.ScriptTimeout`. Это наследник `BaseException`, поэтому `except Exception` его **не** поймает, и так и задумано. Не перехватывайте `BaseException` целиком.
+- Watchdog не может прервать код, который долго работает внутри C (например, огромный `re` на гигантской строке): прерывание сработает, когда управление вернётся в Python.
+- **Карантин.** Модуль отключается после `quarantine_timeouts` (3) таймаутов или `quarantine_error_streak` (10) ошибок подряд. Успешный вызов сбрасывает серию ошибок. Чтобы вернуть модуль, исправьте код и сохраните файл (горячая перезагрузка) или нажмите Reload в Control Center.
+- Время ожидания игрового потока внутри функций SPF (чтения, AI-запросы, команды других плагинов) в лимит watchdog **не** засчитывается.
+
+Своя защита там, где ошибка ожидаема:
+
+```python
+try:
+    data = json.loads(text)
+except ValueError:
+    spf.log_warn("битые данные, пропускаю")
+    return
+```
+
+---
+
+## 20. Безопасность: trust_level
+
+Поле `trust_level` в манифесте:
+
+| Уровень | Запрещено импортировать |
+|---|---|
+| `standard` (по умолчанию) | `ctypes`, `_ctypes`, `cffi`, `subprocess`, `multiprocessing`, `_winapi`, `winreg`, `msvcrt`, `mmap`, `_thread`, `threading`, `signal`, `faulthandler`, `importlib`, `pip` |
+| `restricted` | всё из `standard` и ещё `socket`, `ssl`, `urllib`, `http`, `ftplib`, `smtplib`, `shutil`, `tempfile`, `zipfile`, `tarfile` |
+| `trusted` | без ограничений, но только для модулей из списка `[Security] trusted_modules` в INI |
+
+Модуль может понизить себе уровень, но не повысить. `trusted` работает, только если пользователь сам вписал модуль в INI.
+
+Это защита от случайностей, а не песочница: CPython нельзя изолировать внутри процесса. Пользователям: ставьте скрипты только от авторов, которым доверяете.
+
+Стандартная библиотека Python доступна: `json`, `math`, `random`, `re`, `collections`, `dataclasses`, `itertools`, `functools`, `datetime`, `pathlib`, `csv` и т. д. Сторонние пакеты (`pip`) не поддерживаются. Чистый Python-код можно положить в папку модуля и импортировать относительно.
+
+---
+
+## 21. Горячая перезагрузка
+
+- Изменение любого файла в папке модуля перезагружает **этот модуль** через 250 мс после последнего изменения (`[Runtime] debounce_ms`).
+- При перезагрузке:
+  1. снимаются подписки, таймеры, задачи, механики, поведения, UI, горячие клавиши и экспорты модуля;
+  2. вызывается `on_unload()`;
+  3. код выполняется заново;
+  4. вызывается `on_load()`.
+- Если в новой версии синтаксическая ошибка, продолжает работать старая версия, а ошибка видна в Diagnostics.
+- **Переменные модуля обнуляются.** Всё, что должно пережить перезагрузку, держите в хранилище.
+- Изменения в SDK (`lib/spf`) не отслеживаются: нужен перезапуск игры.
+- Отключить: `[Runtime] hot_reload = false`, или `"reloadable": false` в манифесте конкретного модуля.
+
+Поскольку модуль перезагружается в уже загруженной игре, `game_loaded` после перезагрузки не придёт. Если модулю нужна инициализация в загруженной игре, сделайте её и в `on_load()`, проверив, что игрок есть:
+
+```python
+def _init_world() -> None:
+    ...
+
+
+@spf.on("game_loaded")
+def _on_loaded(_ev) -> None:
+    _init_world()
+
+
+def on_load() -> None:
+    if spf.get_player() is not None:    # перезагрузка посреди игры
+        _init_world()
+```
+
+---
+
+## 22. Отладка и Control Center
+
+**Shift+F5** открывает Control Center. Вкладки:
+
+| Вкладка | Что там |
+|---|---|
+| Overview | Состояние рантайма, очереди, производительность. |
+| Modules & Mechanics | Модули: статус, вызовы, ошибки, таймауты, среднее и максимальное время обработчика, горячие клавиши, кнопка Reload. Механики (включить, выключить). |
+| Scripts UI / MCM | Страницы `McmPage`. |
+| Events | Последние события и статистика обработчиков. |
+| Diagnostics & Console | Лог с фильтрами и Python-консоль (общее пространство имён, `spf` уже импортирован). |
+| Inspector | Просмотр форм и ссылок (под прицелом, по ID). |
+| Papyrus Explorer | Скрипты и функции в VM. |
+
+Логирование: `spf.log_debug` / `log_info` / `log_warn` / `log_error`. Записи идут в `SkyrimPythonFramework.log` и в Diagnostics. Уровень задаёт `[Security] log_level`.
+
+Полезные функции:
+- `spf.get_perf_snapshot()` — счётчики очередей и время разбора;
+- `spf.get_recent_diagnostics()` — последние записи диагностики;
+- `spf.get_session_info()`;
+- `spf.get_config()`;
+- `spf.get_paths()`.
+
+Консоль удобна для экспериментов: `spf.get_player()`, `spf.get_inventory()`, `spf.lookup_form_by_editor_id("IronSword")`.
+
+---
+
+## 23. Разработка вне игры: IDE, тесты
+
+SDK можно импортировать без игры: при отсутствии игрового бэкенда подключается офлайн-заглушка. Значит, скрипты можно проверять линтерами и тестировать в pytest.
+
+- **Подсказки в IDE.** Добавьте путь к `lib` (или к `python/` в репозитории SPF) в `extraPaths` Pyright/Pylance.
+- **Тесты.** Логику механики выносите в чистые функции (без вызовов `spf`) и тестируйте отдельно. Обработчики можно вызывать напрямую, подавая собственный `EventContext`:
+
+```python
+from spf.types import EventContext
+
+ev = EventContext(name="actor_hit", source="test", timestamp_ms=0, session_gen=1,
+                  payload={"target_is_player": True, "is_power_attack": True})
+my_module._ouch(ev)
+```
+
+- Ruff и Pyright отлично работают с модулями SPF. Аннотации типов в SDK полные.
+
+---
+
+## 24. Производительность
+
+- Подписывайтесь только на нужные события. `actor_hit`, `magic_effect_apply`, `papyrus:*` в бою — это много событий.
+- Фильтруйте **до** чтений: сначала проверьте `ev.payload`, а потом вызывайте `get_actor()`.
+- Используйте `throttle_sec` для событий, на которые не нужно реагировать каждый раз.
+- Массовые чтения — через `Batch` / `read_many`.
+- Не опрашивайте мир каждые 0,1 с, если можно подписаться на событие.
+- Длинные вычисления разбивайте `await spf.sleep(0)` (уступить ход другим модулям).
+- Смотрите Avg/Max ms в Control Center. Красный цвет значит, что пора оптимизировать.
+- Изменения из Python выполняются в бюджете `game_thread_budget_us` (1,5 мс на кадр). Тысяча изменений разом растянется на несколько кадров, но FPS не уронит.
+
+---
+
+## 25. Типичные ошибки
+
+| Симптом | Причина и решение |
+|---|---|
+| `get_player()` вернул `None` в `on_load()` | Игра ещё в главном меню. Используйте `game_loaded`. |
+| `AttributeError: 'NoneType' …` во время загрузки или в меню | Чтение вернуло `None` (таймаут, загрузочный экран). Проверяйте результат. |
+| Игра «залипает», все модули тормозят | `time.sleep()` или долгий цикл в обработчике. Используйте `await spf.sleep()` и таймеры. |
+| `ScriptTimeout` в логе, модуль в карантине | Обработчик дольше 2 с. Разбейте работу на шаги. |
+| `ImportError: … blocked by trust_level` | Модуль запрещён уровнем доверия (см. [раздел 20](#20-безопасность-trust_level)). |
+| Сразу после `set_*` прочитано старое значение | Изменения применяются в следующем кадре. Подождите (`await spf.sleep(0.05)`) или не перечитывайте. |
+| Клон пропал после перезапуска игры | Без `persistent_clones` клоны живут один сеанс (см. [раздел 11](#11-формы-поиск-клоны-правки)). |
+| Правка формы «протекла» в другой сейв | Так быть не должно: журнал форм откатывает правки. Если правка сделана в обход `spf` (через Papyrus), журнал о ней не знает. |
+| Таймер продолжает работать в главном меню | Таймеры живут с модулем, а не с сейвом. Останавливайте их в `game_pre_load`. |
+| Данные не сохраняются между сейвами | `get_save_storage()` привязано к сейву. Для общих данных есть `get_global_storage()`. |
+| Горячая клавиша не срабатывает | Сочетание занято другим модулем (видно в Control Center), или клавиша не из списка имён (передайте VK-код). |
+| `SPF_Bridge.CallPython*` возвращает пустое значение | Имя экспорта не совпадает (`<id модуля>.<функция>`), модуль в карантине, или аргументы не JSON-массив. |
+
+---
+
+## 26. Справочник событий
+
+Поля, общие для многих событий: `*_id` — FormID (0, если нет); `*_is_player` — признак игрока.
+
+| Событие | Поля `payload` |
+|---|---|
+| `actor_hit` | `target_id`, `cause_id`, `source_id` (оружие или заклинание), `projectile_id`, `is_power_attack`, `is_sneak_attack`, `is_bash`, `is_blocked`, `target_is_player`, `cause_is_player` |
+| `combat_state` | `actor_id`, `target_id`, `state` (`none`, `combat`, `searching`), `state_code`, `actor_is_player`, `target_is_player` |
+| `actor_equip` | `actor_id`, `base_id`, `original_ref_id`, `unique_id`, `equipped`, `actor_is_player` |
+| `actor_death` | `actor_id`, `killer_id`, `dead` (`False` — начало умирания, `True` — смерть), `actor_is_player`, `killer_is_player` |
+| `container_changed` | `old_container_id`, `new_container_id`, `item_id`, `count`, `unique_id`, `involves_player` |
+| `magic_effect_apply` | `target_id`, `caster_id`, `effect_id`, `target_is_player`, `caster_is_player` |
+| `cell_attach_detach` | `ref_id`, `attached` |
+| `menu_open_close` | `menu_name`, `opening`, `game_paused` |
+| `mod_event` | `event_name`, `str_arg`, `num_arg`, `sender_form_id` |
+| `actor_activate` | `target_id`, `activator_id`, `target_is_player`, `activator_is_player` |
+| `quest_stage` | `quest_id`, `stage`, `item_index` |
+| `lock_changed` | `ref_id` |
+| `object_loaded` | `ref_id`, `loaded` |
+| `fast_travel_end` | `hours_elapsed` |
+| `actor_action` | `actor_id`, `source_id`, `action_type`, `action_name` (`weapon_swing`, `spell_cast`, `spell_fire`, `voice_cast`, `voice_fire`, `bow_draw`, `bow_release`, `begin_draw`, `end_draw`, `begin_sheathe`, `end_sheathe`), `slot`, `actor_is_player` |
+| `crosshair_ref` | `ref_id`, `has_ref`, `name`, `is_actor` |
+| `camera_state` | `old_state`, `new_state` |
+| `pre_health_damage` | `target_id`, `attacker_id`, `target_is_player`, `attacker_is_player`, `original_damage`, `final_damage`, `cancelled`, `matched_rules` |
+| `key_down` | `vk`, `scan_code`, `key`, `shift`, `ctrl`, `alt` |
+| `papyrus:<событие>` | `event`, `broadcast`, `vm_handle`, `form_id`, `args_available`, `args` |
+| `ui_action` | события виджетов (удобнее через `on_ui_action`) |
+| `game_pre_load`, `game_loaded` (`success`), `new_game`, `game_saving`, `data_loaded` | см. [раздел 3](#3-жизненный-цикл-модуля-и-игры) |
+| `forms_restored` | `applied`, `failed`, `clones` |
+| свои события | что передали в `emit_event` или `SPF_Bridge.EmitEvent` |
+
+---
+
+## 27. Настройки INI
+
+Файл: `Data/SKSE/Plugins/SkyrimPythonFramework.ini`.
+
+| Секция / ключ | По умолчанию | Описание |
+|---|---|---|
+| `[Runtime] enabled` | `true` | Включить SPF. |
+| `python_home` | пусто | Путь к интерпретатору. Пусто — встроенный. Относительный путь ищется от папки игры, затем от `Data`. |
+| `scripts_dir` | пусто | Папка модулей. Пусто — `SKSE/Plugins/SkyrimPythonFramework/scripts`. |
+| `hot_reload` | `true` | Горячая перезагрузка. |
+| `debounce_ms` | `250` | Задержка перед перезагрузкой. |
+| `write_bytecode` | `false` | Писать `__pycache__`. |
+| `combat_hook_enabled` | `true` | Перехват урона (правила урона, `pre_health_damage`). |
+| `[Forms] persistent_clones` | `false` | Экспериментально: клоны переживают перезапуск игры. |
+| `[Performance] game_thread_budget_us` | `1500` | Бюджет кадра на задачи Python. |
+| `sync_query_timeout_ms` | `750` | Таймаут синхронного чтения. |
+| `max_event_queue` / `max_task_queue` | `2048` / `1024` | Размеры очередей. |
+| `event_batch_size` | `64` | Событий за один проход. |
+| `[Security] default_trust_level` | `standard` | Уровень для манифестов без явного значения. |
+| `trusted_modules` | пусто | Модули, которым разрешён `trusted` (через запятую). |
+| `handler_timeout_ms` | `2000` | Лимит watchdog; `0` — выключен. |
+| `quarantine_error_streak` | `10` | Ошибок подряд до карантина; `0` — никогда. |
+| `quarantine_timeouts` | `3` | Таймаутов до карантина; `0` — никогда. |
+| `log_level` | `info` | `trace`, `debug`, `info`, `warn`, `error`. |
+| `[UI] enabled` | `true` | Control Center и оверлей. |
+| `toggle_vk`, `toggle_shift`, `toggle_ctrl`, `toggle_alt` | `116` (F5), Shift | Клавиша Control Center. |
+| `scale` | `1.0` | Масштаб интерфейса. |
+
+---
+
+## Примеры
+
+Готовые модули для изучения:
+- `python/examples/`: `hello_player`, `come_here`, `half_health_test`, `scared_of_shootings`, `last_stand_mechanic`, `combat_ward_mechanic`, `hud_mcm_behavior_demo`;
+- `examples/`: `arena_trial`, `python_blacksmith`, `papyrus_event_spy`, `watchdog_test`, `clone_lab`.
