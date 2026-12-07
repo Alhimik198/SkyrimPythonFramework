@@ -66,6 +66,33 @@ namespace SPF::Engine
 	{
 		// CreateDuplicateForm/Copy leave a weapon's DNAM/model/1st-person data unset (it equips as fists,
 		// invisible in hand). Copy the visual/behavioural fields from the template explicitly.
+		// Clones get ids from a reserved block at the top of the range a save can reference
+		// (created refs keep 22 bits: FF000000-FF3FFFFF). The game's own counter starts near
+		// FF000800 and never gets this high in practice, so the same ids are free in every
+		// session and persistent_clones can restore them without colliding with other mods.
+		constexpr RE::FormID kCloneIdFirst = 0xFF3E0000;
+		constexpr RE::FormID kCloneIdLast = 0xFF3FFFFF;
+
+		RE::FormID AllocateCloneId()
+		{
+			static RE::FormID next = kCloneIdFirst;
+			for (std::uint32_t tries = 0; tries <= kCloneIdLast - kCloneIdFirst; ++tries) {
+				const auto id = next;
+				next = next >= kCloneIdLast ? kCloneIdFirst : next + 1;
+				if (!RE::TESForm::LookupByID(id)) return id;
+			}
+			return 0;
+		}
+
+		// Moves a fresh duplicate into the reserved block. Keeps the game-assigned id on failure.
+		void MoveToCloneRange(RE::TESForm* a_dup, RE::FormID a_id = 0)
+		{
+			if (!a_dup) return;
+			const auto id = a_id ? a_id : AllocateCloneId();
+			if (!id) return;
+			a_dup->SetFormID(id, false);
+		}
+
 		void FixupWeaponClone(RE::TESForm* a_dup, RE::TESForm* a_tmpl)
 		{
 			auto* d = a_dup ? a_dup->As<RE::TESObjectWEAP>() : nullptr;
@@ -116,6 +143,7 @@ namespace SPF::Engine
 			if (!dup) {
 				dup = tmpl->CreateDuplicateForm(false, nullptr);
 				if (!dup) return nullptr;
+				MoveToCloneRange(dup);
 				clonePool_[poolKey] = dup->GetFormID();
 			}
 			FixupWeaponClone(dup, tmpl);
@@ -413,6 +441,7 @@ namespace SPF::Engine
 
 	void FormJournal::PreloadClonesFromCosave(std::string_view a_saveName, std::uint32_t a_pluginUid)
 	{
+		const auto t0 = std::chrono::steady_clock::now();
 		const auto path = CosavePathFor(a_saveName);
 		if (!path) return;
 		const auto record = ReadCosaveRecord(*path, a_pluginUid, kRecordType, kVersion);
@@ -461,7 +490,8 @@ namespace SPF::Engine
 					early[key] = want;
 					++reused;
 				} else {
-					logger::warn("[FormJournal] persistent_clones: FormID {:08X} for '{}' is taken by another form; it will be recreated with a new id (items lost).", want, key);
+					logger::warn("[FormJournal] persistent_clones: FormID {:08X} for '{}' is taken by another form (type {}); it will be recreated with a new id (items lost).",
+						want, key, static_cast<int>(existing->GetFormType()));
 					++skipped;
 				}
 				continue;
@@ -471,7 +501,7 @@ namespace SPF::Engine
 				++skipped;
 				continue;
 			}
-			dup->SetFormID(want, false);
+			MoveToCloneRange(dup, want);
 			if (dup->GetFormID() != want || RE::TESForm::LookupByID(want) != dup) {
 				logger::warn("[FormJournal] persistent_clones: could not assign FormID {:08X} to '{}'.", want, key);
 				++skipped;
@@ -482,13 +512,8 @@ namespace SPF::Engine
 			early[key] = want;
 			++restored;
 		}
-		// Keep the allocator ahead of the ids we just claimed.
-		if (auto* dh = RE::TESDataHandler::GetSingleton(); dh && !early.empty()) {
-			RE::FormID maxId = 0;
-			for (const auto& [k, id] : early) maxId = (std::max)(maxId, id);
-			if ((dh->nextID >> 24) == 0xFF && dh->nextID <= maxId) dh->nextID = maxId + 1;
-		}
-		logger::info("[FormJournal] persistent_clones: {} clone(s) created, {} reused, {} skipped before load.", restored, reused, skipped);
+		logger::info("[FormJournal] persistent_clones: {} clone(s) created, {} reused, {} skipped before load ({:.2f} ms).",
+			restored, reused, skipped, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
 	}
 
 	void FormJournal::ReplayPending()
