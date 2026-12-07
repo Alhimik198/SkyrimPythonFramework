@@ -133,6 +133,10 @@ namespace SPF::Engine
 			RE::TESForm* dup = nullptr;
 			if (const auto it = clonePool_.find(poolKey); it != clonePool_.end()) {
 				dup = RE::TESForm::LookupByID(it->second);
+				// Reuse only clones with a stable id: the reserved block, or one persistent_clones
+				// just restored for this load. Older game-assigned ids would collide next session.
+				const bool stableId = (it->second >= kCloneIdFirst && it->second <= kCloneIdLast) || preloadedIds_.contains(it->second);
+				if (!stableId) dup = nullptr;
 				if (dup && dup != tmpl) {
 					// A pooled duplicate still carries the state of the save that created it
 					// (template edits made before cloning there). Refresh it from the template,
@@ -487,6 +491,7 @@ namespace SPF::Engine
 				for (const auto& [pk, fid] : clonePool_) ours = ours || fid == want;
 				if (ours && existing->GetFormType() == tmpl->GetFormType()) {
 					clonePool_[poolKey] = want;
+					preloadedIds_.insert(want);
 					early[key] = want;
 					++reused;
 				} else {
@@ -502,6 +507,7 @@ namespace SPF::Engine
 				continue;
 			}
 			MoveToCloneRange(dup, want);
+			preloadedIds_.insert(want);
 			if (dup->GetFormID() != want || RE::TESForm::LookupByID(want) != dup) {
 				logger::warn("[FormJournal] persistent_clones: could not assign FormID {:08X} to '{}'.", want, key);
 				++skipped;
@@ -524,6 +530,11 @@ namespace SPF::Engine
 			std::scoped_lock lk(mutex_);
 			auto pending = std::move(pendingReplay_);
 			pendingReplay_.clear();
+			struct ClearPreloaded
+			{
+				std::unordered_set<RE::FormID>& ids;
+				~ClearPreloaded() { ids.clear(); }
+			} clearPreloaded{ preloadedIds_ };
 			for (auto& op : pending) {
 				if (auto* form = Apply(op, true); form) {
 					if (op.value("op", "") == "clone") mapping[op.value("key", "")] = form->GetFormID();
@@ -549,6 +560,7 @@ namespace SPF::Engine
 	{
 		std::scoped_lock lk(mutex_);
 		pendingReplay_.clear();
+		preloadedIds_.clear();
 	}
 
 	std::string FormJournal::JournalJson() const

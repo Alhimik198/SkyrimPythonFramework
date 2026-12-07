@@ -3,6 +3,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace SPF::Engine
@@ -59,5 +60,6 @@ namespace SPF::Engine
 		void Compact(nlohmann::json& a_op);  // drop earlier ops a new op supersedes
 		std::vector<std::pair<RE::FormID, std::pair<std::string, nlohmann::json>>> originals_;
 		std::uint32_t                                  nextCloneSeq_{ 1 };
+		std::unordered_set<RE::FormID>                 preloadedIds_;  // restored by persistent_clones for the current load
 	};
 }
