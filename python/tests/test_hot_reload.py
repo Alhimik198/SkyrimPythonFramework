@@ -138,3 +138,54 @@ def test_manifest_enable_disable_owner_cleanup_and_invalid_json(
     states = json.loads(isolated_spf_runtime.published_modules_json)
     assert any(s["id"] == "toggle_mod" and s["enabled"] is True for s in states)
     runtime_loop.shutdown()
+
+
+def test_relative_helper_imports_are_private_and_reload(tmp_path, isolated_spf_runtime) -> None:
+    scripts_dir = tmp_path / "scripts"
+    for mod_id, word in (("mod_a", "alpha"), ("mod_b", "beta")):
+        d = scripts_dir / mod_id
+        (d / "sub").mkdir(parents=True)
+        (d / "spf_module.json").write_text(
+            json.dumps({"id": mod_id, "entry": "main.py"}), encoding="utf-8"
+        )
+        # Same helper file name in both modules: must not collide.
+        (d / "utils.py").write_text(f'WORD = "{word}"\n', encoding="utf-8")
+        (d / "sub" / "__init__.py").write_text("", encoding="utf-8")
+        (d / "sub" / "deep.py").write_text(
+            "from ..utils import WORD\nDEEP = WORD + '!'\n", encoding="utf-8"
+        )
+        (d / "main.py").write_text(
+            "import spf\n"
+            "from . import utils\n"
+            "from .sub.deep import DEEP\n"
+            f'@spf.on("ping_{mod_id}")\n'
+            "def h(_e): spf.show_notification(utils.WORD + DEEP)\n",
+            encoding="utf-8",
+        )
+
+    runtime_loop.bootstrap(str(scripts_dir))
+
+    def ping(mod_id: str) -> tuple:
+        ev = json.dumps(
+            [
+                {
+                    "name": f"ping_{mod_id}",
+                    "source": "t",
+                    "timestamp_ms": 1,
+                    "session_gen": 1,
+                    "payload": {},
+                }
+            ]
+        )
+        runtime_loop.tick(ev, [], 20.0)
+        return isolated_spf_runtime.mutations[-1]
+
+    assert ping("mod_a") == ("show_notification", ("alphaalpha!",))
+    assert ping("mod_b") == ("show_notification", ("betabeta!",))
+
+    # Editing only the helper reloads the module with the new helper code.
+    (scripts_dir / "mod_a" / "utils.py").write_text('WORD = "gamma"\n', encoding="utf-8")
+    runtime_loop.tick("[]", ["mod_a/utils.py"], 21.0)
+    assert ping("mod_a") == ("show_notification", ("gammagamma!",))
+    assert ping("mod_b") == ("show_notification", ("betabeta!",))
+    runtime_loop.shutdown()

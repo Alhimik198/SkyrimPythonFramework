@@ -194,7 +194,13 @@ class ModuleManager:
 
         try:
             self._ensure_namespace_package()
-            spec = importlib.util.spec_from_file_location(py_name, entry_path)
+            # The module is a package rooted at its folder: `from . import helpers` and
+            # `from .sub import x` resolve to spf_mods.<id>.helpers, private to this module and
+            # dropped from sys.modules on reload. Plain `import helpers` still works (sys.path)
+            # but shares the global module namespace with other modules.
+            spec = importlib.util.spec_from_file_location(
+                py_name, entry_path, submodule_search_locations=[mod_dir_str]
+            )
             if spec is None:
                 raise ImportError(f"Cannot build import spec for '{entry_path}'")
 
