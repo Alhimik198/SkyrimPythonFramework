@@ -4,7 +4,8 @@
   "version": "0.1.0",
   "entry": "main.py",
   "trust_level": "standard",
-  "enabled": true,
+  "enabled": false,
   "reloadable": true,
-  "description": "Sets player health to 50% of max on Shift+F6 or hot reload."
+  "description": "Sets player health to 50% of max on Shift+F6 or hot reload.",
+  "category": "Тесты и отладка"
 }

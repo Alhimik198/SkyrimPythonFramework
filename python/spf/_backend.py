@@ -151,9 +151,12 @@ class InMemoryBackend(InMemoryAiMixin):
     def add_reload_count(self) -> None:
         self.reload_count += 1
 
-    def publish_runtime_state(self, modules_json: str, mechanics_json: str) -> None:
+    def publish_runtime_state(
+        self, modules_json: str, mechanics_json: str, categories_json: str = "[]"
+    ) -> None:
         self.published_modules_json = modules_json
         self.published_mechanics_json = mechanics_json
+        self.published_categories_json = categories_json
 
     def get_paths(self) -> dict[str, str]:
         return dict(self.paths)

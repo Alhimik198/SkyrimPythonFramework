@@ -60,7 +60,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 	const auto cfg = SPF::Core::ConfigManager::GetSingleton()->Get();
 
 	logger::info(
-		"SkyrimPythonFramework v{} bootstrap loading (runtime {})",
+		"The Elder Python Scrolls (SkyrimPythonFramework) v{} bootstrap loading (runtime {})",
 		SPF_VERSION_STRING,
 		REL::Module::get().version().string());
 

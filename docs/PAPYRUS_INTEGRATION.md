@@ -1,4 +1,4 @@
-# Papyrus Integration — Skyrim Python Framework (SPF)
+# Papyrus Integration — The Elder Python Scrolls (SPF)
 
 ## 1. Verified SKSE / CommonLibSSE-NG Mechanisms
 

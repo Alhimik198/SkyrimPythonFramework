@@ -957,7 +957,7 @@ namespace SPF::UI
 				ImGui::SetNextWindowSize(ImVec2(880.0f, 580.0f), ImGuiCond_FirstUseEver);
 				bool openFlag = IsOpen();
 				const auto& uiCfg = Core::ConfigManager::GetSingleton()->Get();
-				const auto  title = std::format("Skyrim Python Framework - Control Center ({})###SPFControlCenter",
+				const auto  title = std::format("The Elder Python Scrolls - Control Center ({})###SPFControlCenter",
 					 FormatCombo(uiCfg.uiToggleVk, uiCfg.uiToggleShift, uiCfg.uiToggleCtrl, uiCfg.uiToggleAlt));
 				if (ImGui::Begin(title.c_str(), &openFlag)) {
 					if (ImGui::BeginTabBar("SPFTabs")) {
@@ -1087,35 +1087,99 @@ namespace SPF::UI
 			return count;
 		};
 
-		ImGui::Text("Loaded Python Modules (%zu)", mods.size());
-		if (ImGui::BeginTable("SPFModulesTable", 9, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+		auto emit = [](const char* a_name, nlohmann::json a_payload) {
+			Engine::EventBridge::GetSingleton()->EmitSyntheticEvent(a_name, "ui", std::move(a_payload));
+		};
+		const auto categories = Runtime::RuntimeTelemetry::GetSingleton()->GetCategories();
+
+		std::size_t activeCount = 0;
+		for (const auto& mod : mods) activeCount += mod.active ? 1 : 0;
+		ImGui::Text("Python Modules: %zu (active %zu)", mods.size(), activeCount);
+
+		static char filterBuf[64] = {};
+		static int  sortMode = 0;
+		static char newCatBuf[48] = {};
+		ImGui::SetNextItemWidth(180.0f);
+		ImGui::InputTextWithHint("##spf_mod_filter", "Filter by id / name", filterBuf, sizeof(filterBuf));
+		ImGui::SameLine();
+		ImGui::SetNextItemWidth(130.0f);
+		ImGui::Combo("Sort##spf_mod_sort", &sortMode, "Name\0Status\0Slowest first\0Most errors\0");
+		ImGui::SameLine();
+		ImGui::SetNextItemWidth(160.0f);
+		const bool addByEnter = ImGui::InputTextWithHint("##spf_new_cat", "New category", newCatBuf, sizeof(newCatBuf), ImGuiInputTextFlags_EnterReturnsTrue);
+		ImGui::SameLine();
+		if ((ImGui::Button("Add category") || addByEnter) && newCatBuf[0] != '\0') {
+			emit("_spf_category", nlohmann::json{ { "action", "add" }, { "name", std::string(newCatBuf) } });
+			newCatBuf[0] = '\0';
+		}
+
+		const std::string filter = Core::ToLowerAscii(std::string_view(filterBuf));
+		auto matches = [&](const Runtime::RuntimeModuleSummary& a_mod) {
+			if (filter.empty()) return true;
+			return Core::ToLowerAscii(a_mod.id).find(filter) != std::string::npos ||
+			       Core::ToLowerAscii(a_mod.name).find(filter) != std::string::npos;
+		};
+		auto sortMods = [&](std::vector<const Runtime::RuntimeModuleSummary*>& a_list) {
+			std::stable_sort(a_list.begin(), a_list.end(), [&](const auto* a, const auto* b) {
+				switch (sortMode) {
+				case 1:
+					if (a->active != b->active) return a->active > b->active;
+					if (a->quarantined != b->quarantined) return a->quarantined > b->quarantined;
+					break;
+				case 2:
+					if (a->maxUs != b->maxUs) return a->maxUs > b->maxUs;
+					break;
+				case 3:
+					if (a->errors + a->timeouts != b->errors + b->timeouts) return a->errors + a->timeouts > b->errors + b->timeouts;
+					break;
+				default:
+					break;
+				}
+				return a->id < b->id;
+			});
+		};
+
+		auto drawModuleTable = [&](const std::string& a_tableId, const std::vector<const Runtime::RuntimeModuleSummary*>& a_list) {
+			if (!ImGui::BeginTable(a_tableId.c_str(), 10, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) return;
+			ImGui::TableSetupColumn("On", ImGuiTableColumnFlags_WidthFixed, 28.0f);
 			ImGui::TableSetupColumn("ID");
 			ImGui::TableSetupColumn("Version");
-			ImGui::TableSetupColumn("Loads");
 			ImGui::TableSetupColumn("Status");
 			ImGui::TableSetupColumn("Trust");
 			ImGui::TableSetupColumn("Calls / Err / TO");
 			ImGui::TableSetupColumn("Avg / Max ms");
 			ImGui::TableSetupColumn("Hotkeys");
+			ImGui::TableSetupColumn("Category");
 			ImGui::TableSetupColumn("Action");
 			ImGui::TableHeadersRow();
 
-			for (const auto& mod : mods) {
+			for (const auto* modPtr : a_list) {
+				const auto& mod = *modPtr;
+				ImGui::PushID(mod.id.c_str());
 				ImGui::TableNextRow();
 				ImGui::TableNextColumn();
+				bool on = mod.enabled;
+				if (ImGui::Checkbox("##on", &on)) {
+					emit("_spf_module_enable", nlohmann::json{ { "module_id", mod.id }, { "enable", on } });
+				}
+				if (ImGui::IsItemHovered()) ImGui::SetTooltip(on ? "Disable this module (saved in module_settings.json)" : "Enable this module");
+				ImGui::TableNextColumn();
 				ImGui::TextUnformatted(mod.id.c_str());
+				if (ImGui::IsItemHovered() && (!mod.description.empty() || mod.name != mod.id)) {
+					ImGui::SetTooltip("%s\n\n%s", mod.name.c_str(), mod.description.c_str());
+				}
 				ImGui::TableNextColumn();
 				ImGui::TextUnformatted(mod.version.c_str());
-				ImGui::TableNextColumn();
-				ImGui::Text("%d", mod.loadCount);
 				ImGui::TableNextColumn();
 				if (mod.quarantined) {
 					ImGui::TextColored(ImVec4(0.95f, 0.35f, 0.35f, 1.0f), "Quarantined");
 					if (!mod.lastError.empty() && ImGui::IsItemHovered()) {
 						ImGui::SetTooltip("%s\n\nFix the script and save it (hot reload) or press Reload.", mod.lastError.c_str());
 					}
+				} else if (mod.active) {
+					ImGui::TextColored(ImVec4(0.4f, 0.9f, 0.4f, 1.0f), "Active");
 				} else {
-					ImGui::TextColored(ImVec4(0.4f, 0.9f, 0.4f, 1.0f), mod.enabled ? "Active" : "Disabled");
+					ImGui::TextColored(ImVec4(0.6f, 0.6f, 0.6f, 1.0f), "Disabled");
 				}
 				ImGui::TableNextColumn();
 				if (mod.trustLevel == "trusted") {
@@ -1146,16 +1210,98 @@ namespace SPF::UI
 				}
 				ImGui::TextUnformatted(modKeys.empty() ? "-" : modKeys.c_str());
 				ImGui::TableNextColumn();
-				ImGui::PushID(mod.id.c_str());
+				ImGui::SetNextItemWidth(-FLT_MIN);
+				if (ImGui::BeginCombo("##cat", mod.category.empty() ? "-" : mod.category.c_str())) {
+					if (ImGui::Selectable("- (none)", mod.category.empty())) {
+						emit("_spf_module_category", nlohmann::json{ { "module_id", mod.id }, { "category", "" } });
+					}
+					for (const auto& cat : categories) {
+						if (ImGui::Selectable(cat.c_str(), cat == mod.category)) {
+							emit("_spf_module_category", nlohmann::json{ { "module_id", mod.id }, { "category", cat } });
+						}
+					}
+					ImGui::EndCombo();
+				}
+				ImGui::TableNextColumn();
 				if (ImGui::SmallButton("Reload")) {
-					Engine::EventBridge::GetSingleton()->EmitSyntheticEvent(
-						"_spf_reload_module",
-						"ui",
-						nlohmann::json{ { "module_id", mod.id } });
+					emit("_spf_reload_module", nlohmann::json{ { "module_id", mod.id } });
 				}
 				ImGui::PopID();
 			}
 			ImGui::EndTable();
+		};
+
+		static std::string renameTarget;
+		static char        renameBuf[48] = {};
+		std::vector<std::string> sections(categories.begin(), categories.end());
+		sections.emplace_back();  // uncategorized last
+		for (std::size_t ci = 0; ci < sections.size(); ++ci) {
+			const auto& cat = sections[ci];
+			const bool  isUser = !cat.empty();
+			std::vector<const Runtime::RuntimeModuleSummary*> list;
+			std::size_t total = 0, active = 0;
+			for (const auto& mod : mods) {
+				const bool known = mod.category.empty() || std::find(categories.begin(), categories.end(), mod.category) != categories.end();
+				const auto& modCat = known ? mod.category : std::string{};
+				if (modCat != cat) continue;
+				++total;
+				active += mod.active ? 1 : 0;
+				if (matches(mod)) list.push_back(&mod);
+			}
+			if (!isUser && total == 0) continue;
+			sortMods(list);
+
+			ImGui::PushID(static_cast<int>(ci));
+			const std::string header = std::format("{} ({}/{} active)###spf_cat", isUser ? cat : std::string("Uncategorized"), active, total);
+			const bool open = ImGui::CollapsingHeader(header.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+			if (open) {
+				ImGui::Indent(6.0f);
+				if (ImGui::SmallButton("Enable all")) {
+					for (const auto* m : list) {
+						if (!m->enabled) emit("_spf_module_enable", nlohmann::json{ { "module_id", m->id }, { "enable", true } });
+					}
+				}
+				ImGui::SameLine();
+				if (ImGui::SmallButton("Disable all")) {
+					for (const auto* m : list) {
+						if (m->enabled) emit("_spf_module_enable", nlohmann::json{ { "module_id", m->id }, { "enable", false } });
+					}
+				}
+				if (isUser) {
+					ImGui::SameLine();
+					ImGui::TextDisabled("|");
+					ImGui::SameLine();
+					if (ImGui::SmallButton("Up")) emit("_spf_category", nlohmann::json{ { "action", "up" }, { "name", cat } });
+					ImGui::SameLine();
+					if (ImGui::SmallButton("Down")) emit("_spf_category", nlohmann::json{ { "action", "down" }, { "name", cat } });
+					ImGui::SameLine();
+					if (ImGui::SmallButton("Rename")) {
+						renameTarget = cat;
+						std::snprintf(renameBuf, sizeof(renameBuf), "%s", cat.c_str());
+						ImGui::OpenPopup("spf_rename_cat");
+					}
+					ImGui::SameLine();
+					if (ImGui::SmallButton("Delete")) emit("_spf_category", nlohmann::json{ { "action", "remove" }, { "name", cat } });
+					if (ImGui::IsItemHovered()) ImGui::SetTooltip("Remove the category; its modules move to Uncategorized.");
+					if (ImGui::BeginPopup("spf_rename_cat")) {
+						ImGui::SetNextItemWidth(200.0f);
+						const bool enter = ImGui::InputText("##rename", renameBuf, sizeof(renameBuf), ImGuiInputTextFlags_EnterReturnsTrue);
+						ImGui::SameLine();
+						if ((ImGui::Button("OK") || enter) && renameBuf[0] != '\0') {
+							emit("_spf_category", nlohmann::json{ { "action", "rename" }, { "name", renameTarget }, { "new_name", std::string(renameBuf) } });
+							ImGui::CloseCurrentPopup();
+						}
+						ImGui::EndPopup();
+					}
+				}
+				if (list.empty()) {
+					ImGui::TextDisabled(total == 0 ? "No modules. Assign one with the Category column." : "No modules match the filter.");
+				} else {
+					drawModuleTable("SPFModulesTable", list);
+				}
+				ImGui::Unindent(6.0f);
+			}
+			ImGui::PopID();
 		}
 
 		ImGui::Spacing();

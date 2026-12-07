@@ -1,5 +1,18 @@
 ﻿# Changelog
 
+
+## Unreleased — The Elder Python Scrolls
+
+- Display name is now **The Elder Python Scrolls** (DLL, folder and `spf` package names unchanged).
+- Control Center modules tab: per-module enable checkbox (applied instantly, saved in
+  `module_settings.json`, overrides the manifest), user categories (add / rename / reorder /
+  delete, Enable all / Disable all per category), filter and sort. Manifests may suggest a
+  `"category"`. Two default categories: "Геймплей", "Тесты и отладка".
+- Modules load as packages: `from . import helpers` works and helper modules are private per module.
+- Optional `[Forms] persistent_clones`; clones use reserved FormIDs FF3E0000-FF3FFFFF.
+- Example/test modules are disabled by default (except `hello_player`); release includes `examples/`.
+- `tools/package_release.py --source` writes a separate source archive (`git archive`).
+
 ## [0.1.3] - 2026-12-05
 ### Fixed (audit)
 - Watchdog: no false interrupt when a new handler starts between checks; `ScriptTimeout` is re-raised if a script swallows it; a pending timeout never leaks past the guarded region; time spent waiting on the game thread (sync queries) no longer counts toward the handler limit; exception type refcount leak.

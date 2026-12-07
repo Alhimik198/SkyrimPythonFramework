@@ -7,6 +7,7 @@ import hashlib
 import json
 import re
 import shutil
+import subprocess
 import sys
 import zipfile
 from datetime import UTC, datetime
@@ -36,7 +37,7 @@ def _render_meta_ini() -> str:
         f"version={VERSION}\n"
         f"newestVersion={VERSION}\n"
         'category="0,"\n'
-        "comments=Skyrim Python Framework (SPF) - Embedded CPython 3.13 Runtime & Scripting SDK\n"
+        "comments=The Elder Python Scrolls (SPF) - Embedded CPython 3.13 Runtime & Scripting SDK\n"
         "notes=\n"
         "[installedFiles]\n"
         "size=0\n"
@@ -171,7 +172,7 @@ def build_release_package(
         raise FileNotFoundError(f"Missing Release core DLL: {core_dll}")
 
     dist_base = output_root or (root / "dist")
-    package_name = f"SkyrimPythonFramework-{VERSION}"
+    package_name = f"TheElderPythonScrolls-{VERSION}"
     stage_dir = dist_base / package_name
     zip_path = dist_base / f"{package_name}.zip"
 
@@ -255,6 +256,29 @@ def build_release_package(
     }
 
 
+def build_source_archive(*, output_root: Path | None = None, ref: str = "HEAD") -> Path:
+    """Zip the committed source tree (``git archive``): no build output, caches or secrets."""
+    root = _repo_root()
+    dist_base = output_root or (root / "dist")
+    dist_base.mkdir(parents=True, exist_ok=True)
+    out = dist_base / f"TheElderPythonScrolls-{VERSION}-source.zip"
+    out.unlink(missing_ok=True)
+    subprocess.run(
+        [
+            "git",
+            "archive",
+            "--format=zip",
+            f"--prefix=TheElderPythonScrolls-{VERSION}-source/",
+            "-o",
+            str(out),
+            ref,
+        ],
+        cwd=root,
+        check=True,
+    )
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Build and optionally deploy an MO2-ready SkyrimPythonFramework release."
@@ -309,6 +333,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Keep combat example mechanics enabled during MO2 deploy",
     )
+    parser.add_argument(
+        "--source",
+        action="store_true",
+        help="Also write the source archive (git archive of HEAD) next to the release zip",
+    )
     args = parser.parse_args(argv)
     if args.download_python and args.embed_python is None:
         args.embed_python = download_embed(_repo_root() / "build" / "python_embed")
@@ -320,6 +349,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     for k, v in summary.items():
         print(f"{k}: {v}")
+    if args.source:
+        print(f"source_zip: {build_source_archive(output_root=args.output)}")
 
     if args.deploy_mod_dir is not None:
         deploy_info = deploy_to_mo2_mod(

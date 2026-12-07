@@ -6,5 +6,6 @@
   "trust_level": "standard",
   "enabled": true,
   "reloadable": true,
-  "description": "Greets the player when a save loads and tracks load count per save."
+  "description": "Greets the player when a save loads and tracks load count per save.",
+  "category": "Геймплей"
 }

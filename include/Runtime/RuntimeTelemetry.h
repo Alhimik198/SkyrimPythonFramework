@@ -29,6 +29,9 @@ namespace SPF::Runtime
 		double      avgUs{ 0.0 };
 		double      maxUs{ 0.0 };
 		double      totalMs{ 0.0 };
+		bool        active{ false };
+		std::string category;
+		std::string description;
 	};
 
 	struct RuntimeMechanicSummary
@@ -66,7 +69,8 @@ namespace SPF::Runtime
 			const nlohmann::json& a_payload);
 		std::vector<RecordedEventSummary> RecentEvents(std::size_t a_limit = 64) const;
 
-		void PublishPythonState(const std::string& a_modulesJson, const std::string& a_mechanicsJson);
+		void PublishPythonState(const std::string& a_modulesJson, const std::string& a_mechanicsJson, const std::string& a_categoriesJson = "[]");
+		std::vector<std::string>            GetCategories() const;
 		std::vector<RuntimeModuleSummary>   GetModules() const;
 		std::vector<RuntimeMechanicSummary> GetMechanics() const;
 
@@ -81,6 +85,7 @@ namespace SPF::Runtime
 
 		mutable std::mutex                  stateMutex_;
 		std::vector<RuntimeModuleSummary>   modules_;
+		std::vector<std::string>            categories_;
 		std::vector<RuntimeMechanicSummary> mechanics_;
 
 		mutable std::mutex  inspectorMutex_;

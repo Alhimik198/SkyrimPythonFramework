@@ -4,7 +4,8 @@
   "version": "0.1.0",
   "entry": "main.py",
   "trust_level": "standard",
-  "enabled": true,
+  "enabled": false,
   "reloadable": true,
-  "description": "Makes the NPC under the crosshair walk over to the player on Shift+F9."
+  "description": "Makes the NPC under the crosshair walk over to the player on Shift+F9.",
+  "category": "Геймплей"
 }

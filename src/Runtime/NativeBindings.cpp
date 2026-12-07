@@ -320,7 +320,7 @@ namespace
 PYBIND11_MODULE_PYINIT(_spf_native, {})
 PYBIND11_MODULE_EXEC(_spf_native, m)
 {
-	m.doc() = "Skyrim Python Framework native C++23 bridge";
+	m.doc() = "The Elder Python Scrolls native C++23 bridge";
 
 	// Logging & diagnostics
 	m.def("log_debug", [](const std::string& a_msg) {
@@ -347,9 +347,12 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("add_reload_count", []() {
 		SPF::Core::Diagnostics::GetSingleton()->AddReload();
 	});
-	m.def("publish_runtime_state", [](const std::string& a_modulesJson, const std::string& a_mechanicsJson) {
-		SPF::Runtime::RuntimeTelemetry::GetSingleton()->PublishPythonState(a_modulesJson, a_mechanicsJson);
-	});
+	m.def(
+		"publish_runtime_state",
+		[](const std::string& a_modulesJson, const std::string& a_mechanicsJson, const std::string& a_categoriesJson) {
+			SPF::Runtime::RuntimeTelemetry::GetSingleton()->PublishPythonState(a_modulesJson, a_mechanicsJson, a_categoriesJson);
+		},
+		py::arg("modules_json"), py::arg("mechanics_json"), py::arg("categories_json") = "[]");
 
 	// Environment, session & telemetry
 	m.def("get_paths", []() {

@@ -4,7 +4,8 @@
   "version": "0.1.0",
   "entry": "main.py",
   "trust_level": "standard",
-  "enabled": true,
+  "enabled": false,
   "reloadable": true,
-  "description": "Demonstrates StateMachine, StackCounter, and native pre-damage rules."
+  "description": "Demonstrates StateMachine, StackCounter, and native pre-damage rules.",
+  "category": "Геймплей"
 }

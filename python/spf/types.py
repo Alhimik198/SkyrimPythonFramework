@@ -754,6 +754,7 @@ class ModuleManifest:
     reloadable: bool = True
     description: str = ""
     dependencies: tuple[str, ...] = ()
+    category: str = ""
 
     @classmethod
     def from_dict(cls, data: dict[str, Any], fallback_id: str = "") -> ModuleManifest:
@@ -776,6 +777,7 @@ class ModuleManifest:
             reloadable=bool(data.get("reloadable", True)),
             description=str(data.get("description") or ""),
             dependencies=deps,
+            category=str(data.get("category") or "").strip(),
         )
 
     @classmethod

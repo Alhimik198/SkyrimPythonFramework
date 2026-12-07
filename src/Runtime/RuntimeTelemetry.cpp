@@ -47,8 +47,24 @@ namespace SPF::Runtime
 		return out;
 	}
 
-	void RuntimeTelemetry::PublishPythonState(const std::string& a_modulesJson, const std::string& a_mechanicsJson)
+	std::vector<std::string> RuntimeTelemetry::GetCategories() const
 	{
+		std::scoped_lock lk(stateMutex_);
+		return categories_;
+	}
+
+	void RuntimeTelemetry::PublishPythonState(const std::string& a_modulesJson, const std::string& a_mechanicsJson, const std::string& a_categoriesJson)
+	{
+		std::vector<std::string> cats;
+		try {
+			const auto jCats = nlohmann::json::parse(a_categoriesJson);
+			if (jCats.is_array()) {
+				for (const auto& c : jCats) {
+					if (c.is_string()) cats.push_back(c.get<std::string>());
+				}
+			}
+		} catch (...) {
+		}
 		std::vector<RuntimeModuleSummary>   mods;
 		std::vector<RuntimeMechanicSummary> mechs;
 
@@ -72,6 +88,9 @@ namespace SPF::Runtime
 					m.avgUs = item.value("avg_us", 0.0);
 					m.maxUs = item.value("max_us", 0.0);
 					m.totalMs = item.value("total_ms", 0.0);
+					m.active = item.value("active", m.enabled && !m.quarantined);
+					m.category = item.value("category", "");
+					m.description = item.value("description", "");
 					mods.push_back(std::move(m));
 				}
 			}
@@ -97,6 +116,7 @@ namespace SPF::Runtime
 		std::scoped_lock lk(stateMutex_);
 		modules_ = std::move(mods);
 		mechanics_ = std::move(mechs);
+		categories_ = std::move(cats);
 	}
 
 	std::vector<RuntimeModuleSummary> RuntimeTelemetry::GetModules() const

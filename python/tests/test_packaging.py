@@ -49,11 +49,11 @@ def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> Non
         embed_python=embed_src,
         with_examples=True,
     )
-    zip_path = tmp_path / "dist" / "SkyrimPythonFramework-0.1.3.zip"
+    zip_path = tmp_path / "dist" / "TheElderPythonScrolls-0.1.3.zip"
     assert zip_path.is_file()
     assert int(summary["file_count"]) >= 5
 
-    manifest_path = tmp_path / "dist" / "SkyrimPythonFramework-0.1.3" / "manifest.json"
+    manifest_path = tmp_path / "dist" / "TheElderPythonScrolls-0.1.3" / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert manifest["embedded_python_staged"] is True
 
@@ -72,7 +72,7 @@ def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> Non
     (custom_dir / "main.py").write_text("keep = True\n", encoding="utf-8")
 
     deploy_res = deploy_to_mo2_mod(
-        tmp_path / "dist" / "SkyrimPythonFramework-0.1.3",
+        tmp_path / "dist" / "TheElderPythonScrolls-0.1.3",
         mo2_mod,
         python_home=r"C:\Users\Test\Python313",
         disable_combat_examples=True,

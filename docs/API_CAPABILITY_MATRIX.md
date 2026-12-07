@@ -1,4 +1,4 @@
-# API Capability Matrix — Skyrim Python Framework (SPF)
+# API Capability Matrix — The Elder Python Scrolls (SPF)
 
 Systematic capability audit across the 9 domains specified in `consept.txt` Section 3 & Section 4.
 

@@ -1,4 +1,4 @@
-# Architecture — Skyrim Python Framework (SPF)
+# Architecture — The Elder Python Scrolls (SPF)
 
 ## 1. Runtime-First Architecture
 

@@ -1,4 +1,6 @@
-# Skyrim Python Framework (SPF)
+# The Elder Python Scrolls
+
+*Технически — Skyrim Python Framework (SPF): так называются DLL, папки и Python-пакет `spf`.*
 
 ## Своими словами
 

@@ -33,7 +33,8 @@ def get_module_manager() -> ModuleManager | None:
 def _publish_state_snapshot() -> None:
     mods_json = json.dumps(_manager.summarize_states() if _manager else [], ensure_ascii=False)
     mechs_json = json.dumps(registry.list_mechanics(), ensure_ascii=False)
-    get_backend().publish_runtime_state(mods_json, mechs_json)
+    cats_json = json.dumps(_manager.settings.categories if _manager else [], ensure_ascii=False)
+    get_backend().publish_runtime_state(mods_json, mechs_json, cats_json)
 
 
 def _handle_control_event(event: EventContext) -> bool:
@@ -41,6 +42,38 @@ def _handle_control_event(event: EventContext) -> bool:
         mod_id = str(event.payload.get("module_id", ""))
         if _manager is not None and mod_id:
             _manager.reload_module(mod_id)
+            _publish_state_snapshot()
+        return True
+
+    if event.name == "_spf_module_enable":
+        mod_id = str(event.payload.get("module_id", ""))
+        if _manager is not None and mod_id:
+            _manager.set_module_enabled(mod_id, bool(event.payload.get("enable", True)))
+            bus._sync_subscriptions()
+            _publish_state_snapshot()
+        return True
+
+    if event.name == "_spf_module_category":
+        if _manager is not None:
+            _manager.settings.set_category(
+                str(event.payload.get("module_id", "")), str(event.payload.get("category", ""))
+            )
+            _publish_state_snapshot()
+        return True
+
+    if event.name == "_spf_category":
+        if _manager is not None:
+            st = _manager.settings
+            action = str(event.payload.get("action", ""))
+            name = str(event.payload.get("name", ""))
+            if action == "add":
+                st.add_category(name)
+            elif action == "rename":
+                st.rename_category(name, str(event.payload.get("new_name", "")))
+            elif action == "remove":
+                st.remove_category(name)
+            elif action in ("up", "down"):
+                st.move_category(name, -1 if action == "up" else 1)
             _publish_state_snapshot()
         return True
 

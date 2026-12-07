@@ -4,7 +4,8 @@
   "version": "0.1.0",
   "entry": "main.py",
   "trust_level": "standard",
-  "enabled": true,
+  "enabled": false,
   "reloadable": true,
-  "description": "Ctrl+F10: endless loop interrupted by the watchdog; quarantined after 3 tries."
+  "description": "Ctrl+F10: endless loop interrupted by the watchdog; quarantined after 3 tries.",
+  "category": "Тесты и отладка"
 }

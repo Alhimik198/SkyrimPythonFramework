@@ -1,4 +1,4 @@
-# Dependencies — Skyrim Python Framework (SPF)
+# Dependencies — The Elder Python Scrolls (SPF)
 
 ## 1. Build & Runtime Strategy (`/MD` + Static C++ Deps + Two-DLL Preload)
 

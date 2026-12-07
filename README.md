@@ -1,4 +1,4 @@
-# Skyrim Python Framework (SPF)
+# The Elder Python Scrolls (SPF)
 
 Universal runtime scripting and gameplay mechanics framework for **Skyrim Special Edition (1.5.97)** and **Anniversary Edition (1.6.x)** built with **C++23**, **SKSE64**, **CommonLibSSE-NG**, **Embedded CPython 3.13**, **pybind11**, and **Dear ImGui (DX11)**.
 

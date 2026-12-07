@@ -4,7 +4,8 @@
   "version": "0.1.0",
   "entry": "main.py",
   "trust_level": "standard",
-  "enabled": true,
+  "enabled": false,
   "reloadable": true,
-  "description": "Shift+F10: kill 3 enemies in 60 s (async/await, HUD countdown, save storage)."
+  "description": "Shift+F10: kill 3 enemies in 60 s (async/await, HUD countdown, save storage).",
+  "category": "Геймплей"
 }

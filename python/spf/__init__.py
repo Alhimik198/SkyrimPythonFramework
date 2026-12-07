@@ -1,4 +1,4 @@
-"""Skyrim Python Framework (SPF) public Python SDK."""
+"""The Elder Python Scrolls (SPF) public Python SDK."""
 
 from __future__ import annotations
 

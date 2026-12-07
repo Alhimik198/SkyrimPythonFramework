@@ -410,7 +410,7 @@
   - `from_dict(data: 'dict[str, Any]') -> 'HotkeyBindingInfo'`
 - **class `InventoryItem`** — InventoryItem(form_id: 'int', stable_key: 'str', name: 'str', editor_id: 'str', form_type: 'int', count: 'int', worn: 'bool')
   - `from_dict(data: 'dict[str, Any]') -> 'InventoryItem'`
-- **class `ModuleManifest`** — ModuleManifest(id: 'str', name: 'str', version: 'str', entry: 'str', trust_level: 'str' = 'standard', enabled: 'bool' = True, reloadable: 'bool' = True, description: 'str' = '', dependencies: 'tuple[str, ...]' = ())
+- **class `ModuleManifest`** — ModuleManifest(id: 'str', name: 'str', version: 'str', entry: 'str', trust_level: 'str' = 'standard', enabled: 'bool' = True, reloadable: 'bool' = True, description: 'str' = '', dependencies: 'tuple[str, ...]' = (), category: 'str' = '')
   - `from_dict(data: 'dict[str, Any]', fallback_id: 'str' = '') -> 'ModuleManifest'`
   - `from_file(manifest_path: 'Path') -> 'ModuleManifest'`
 - **class `NativeCommandSpec`** — NativeCommandSpec(name: 'str', doc: 'str', signature: 'dict[str, Any]')

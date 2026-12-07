@@ -103,10 +103,12 @@ def stage_spf_layout(
     storage_dir.mkdir(parents=True, exist_ok=True)
 
     if with_examples:
-        examples_dir = root / "python" / "examples"
-        for example in examples_dir.iterdir():
-            if example.is_dir():
-                _copy_tree_clean(example, scripts_dir / example.name)
+        for examples_dir in (root / "python" / "examples", root / "examples"):
+            if not examples_dir.is_dir():
+                continue
+            for example in examples_dir.iterdir():
+                if example.is_dir() and (example / "spf_module.json").is_file():
+                    _copy_tree_clean(example, scripts_dir / example.name)
 
     has_dll = (python_dir / "python313.dll").is_file()
     has_pth = any(python_dir.glob("python*._pth"))

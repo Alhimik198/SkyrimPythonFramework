@@ -1,4 +1,4 @@
-# Implementation Status — Skyrim Python Framework (SPF)
+# Implementation Status — The Elder Python Scrolls (SPF)
 
 Status definitions per `consept.txt` Section 20:
 - `IMPLEMENTED` — Coded, built, and verified in tests.

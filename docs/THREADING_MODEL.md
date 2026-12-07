@@ -1,4 +1,4 @@
-# Threading Model — Skyrim Python Framework (SPF)
+# Threading Model — The Elder Python Scrolls (SPF)
 
 ## 1. Threads in the Process
 

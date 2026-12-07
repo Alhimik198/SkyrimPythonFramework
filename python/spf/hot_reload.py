@@ -15,6 +15,7 @@ from spf._backend import get_backend, module_owner_context
 from spf.behaviors import behavior_manager
 from spf.events import bus
 from spf.mechanics import registry
+from spf.module_settings import ModuleSettings
 from spf.tasks import task_runner
 from spf.timers import scheduler
 from spf.types import ModuleManifest
@@ -41,6 +42,11 @@ class ModuleManager:
     def __init__(self, scripts_dir: Path) -> None:
         self.scripts_dir = Path(scripts_dir)
         self.modules: dict[str, LoadedModuleState] = {}
+        self.settings = ModuleSettings(self.scripts_dir.parent / "module_settings.json")
+
+    def read_manifest(self, manifest_path: Path) -> ModuleManifest:
+        """Manifest from disk with the user's Control Center overrides applied."""
+        return self.settings.apply(ModuleManifest.from_file(manifest_path))
 
     def discover_manifests(self) -> list[tuple[Path, ModuleManifest]]:
         if not self.scripts_dir.is_dir():
@@ -49,7 +55,7 @@ class ModuleManager:
         found: list[tuple[Path, ModuleManifest]] = []
         for manifest_path in sorted(self.scripts_dir.glob("*/spf_module.json")):
             try:
-                manifest = ModuleManifest.from_file(manifest_path)
+                manifest = self.read_manifest(manifest_path)
                 found.append((manifest_path.parent, manifest))
             except Exception as exc:  # noqa: BLE001
                 backend = get_backend()
@@ -321,7 +327,7 @@ class ModuleManager:
                 continue
 
             try:
-                manifest = ModuleManifest.from_file(manifest_path)
+                manifest = self.read_manifest(manifest_path)
             except Exception as exc:  # noqa: BLE001
                 backend = get_backend()
                 msg = f"Failed to parse module manifest '{manifest_path}': {exc}"
@@ -447,11 +453,37 @@ class ModuleManager:
                 "version": st.manifest.version,
                 "load_count": st.load_count,
                 "enabled": st.manifest.enabled,
+                "active": st.py_module is not None,
+                "category": self.settings.category_of(st.manifest),
+                "description": st.manifest.description,
                 "quarantined": st.quarantined,
                 "last_error": st.last_error or "",
             }
             for st in self.modules.values()
         ]
+
+    def set_module_enabled(self, mod_id: str, enabled: bool) -> bool:
+        """Control Center toggle: persist the choice and load / unload the module now."""
+        state = self.modules.get(mod_id)
+        if state is None:
+            return False
+        self.settings.set_enabled(mod_id, enabled)
+        manifest_path = state.module_dir / "spf_module.json"
+        try:
+            manifest = self.read_manifest(manifest_path)
+        except Exception as exc:  # noqa: BLE001
+            get_backend().log_error(f"[Modules] cannot read manifest of '{mod_id}': {exc}")
+            return False
+        if enabled:
+            if state.py_module is not None:
+                return True
+            ok = self.load_module(state.module_dir, manifest)
+            get_backend().log_info(f"Module '{mod_id}' enabled from Control Center (loaded={ok})")
+            return ok
+        self.unload_module(mod_id)
+        self._record_disabled_state(state.module_dir, manifest)
+        get_backend().log_info(f"Module '{mod_id}' disabled from Control Center")
+        return True
 
     def shutdown(self) -> None:
         for mod_id in list(self.modules.keys()):

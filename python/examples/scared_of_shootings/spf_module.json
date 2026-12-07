@@ -4,7 +4,8 @@
   "version": "1.0.0",
   "entry": "main.py",
   "trust_level": "standard",
-  "enabled": true,
+  "enabled": false,
   "reloadable": true,
-  "description": "Pure-Python ESP-free port of Scared of Shootings: NPCs react with warnings, weapon draws, fleeing, or assault alarms when aimed at with a drawn bow."
+  "description": "Pure-Python ESP-free port of Scared of Shootings: NPCs react with warnings, weapon draws, fleeing, or assault alarms when aimed at with a drawn bow.",
+  "category": "Геймплей"
 }

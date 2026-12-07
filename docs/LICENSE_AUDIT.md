@@ -1,4 +1,4 @@
-# License Audit — Skyrim Python Framework (SPF)
+# License Audit — The Elder Python Scrolls (SPF)
 
 All runtime dependencies, dev tools, and conceptual reference repositories have been audited for license compatibility with an MIT-licensed SPF distribution.
 
@@ -6,7 +6,7 @@ All runtime dependencies, dev tools, and conceptual reference repositories have 
 
 | Component | License | Commercial / Distribution Terms | Action Required |
 |---|---|---|---|
-| **Skyrim Python Framework** | MIT | Permissive | Include `LICENSE` |
+| **The Elder Python Scrolls** | MIT | Permissive | Include `LICENSE` |
 | **CommonLibSSE-NG** (`alandtse`) | MIT | Permissive | Retain MIT notice in source/binary attributions |
 | **CPython 3.13** | PSF-2.0 | Permissive; compatible with GPL/MIT/proprietary | Include PSF-2.0 attribution if redistributing `python313.dll` + `python313.zip` |
 | **pybind11** (`3.0.0`) | BSD-3-Clause | Permissive; no binary advertisement clause | Include copyright notice in `THIRD_PARTY_LICENSES` when packaging |
