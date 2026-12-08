@@ -91,6 +91,21 @@ namespace SPF::Runtime
 					m.active = item.value("active", m.enabled && !m.quarantined);
 					m.category = item.value("category", "");
 					m.description = item.value("description", "");
+					m.path = item.value("path", "");
+					m.entry = item.value("entry", "main.py");
+					if (const auto it = item.find("hotkeys"); it != item.end() && it->is_array()) {
+						for (const auto& h : *it) {
+							if (!h.is_object()) continue;
+							RuntimeModuleHotkey hk;
+							hk.orig = h.value("orig", "");
+							hk.vk = h.value("vk", 0u);
+							hk.shift = h.value("shift", false);
+							hk.ctrl = h.value("ctrl", false);
+							hk.alt = h.value("alt", false);
+							hk.remapped = h.value("remapped", false);
+							m.hotkeys.push_back(std::move(hk));
+						}
+					}
 					mods.push_back(std::move(m));
 				}
 			}

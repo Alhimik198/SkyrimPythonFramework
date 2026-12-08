@@ -8,6 +8,7 @@ struct ID3D11Device;
 struct ID3D11DeviceContext;
 struct ID3D11RenderTargetView;
 struct ImGuiContext;
+struct ImFont;
 
 namespace SPF::UI
 {
@@ -108,6 +109,7 @@ namespace SPF::UI
 			bool a_gamePaused);
 		void DrawOverviewTab();
 		void DrawModulesTab();
+		void DrawLanguageSelector();
 		void DrawMcmTab();
 		void DrawEventsTab();
 		void DrawDiagnosticsTab();
@@ -138,6 +140,8 @@ namespace SPF::UI
 		std::uint32_t           cachedRtvW_{ 0 };
 		std::uint32_t           cachedRtvH_{ 0 };
 		bool                    wasInteractiveOnFrame_{ false };
+		::ImFont*               monoFont_{ nullptr };
+		std::atomic<bool>       textInputActive_{ false };
 		std::string             selectedMcmId_;
 
 		std::uintptr_t endFrameSite_{ 0 };

@@ -1,4 +1,4 @@
-﻿# Changelog
+# Changelog
 
 
 ## Unreleased — The Elder Python Scrolls
@@ -7,7 +7,17 @@
 - Control Center modules tab: per-module enable checkbox (applied instantly, saved in
   `module_settings.json`, overrides the manifest), user categories (add / rename / reorder /
   delete, Enable all / Disable all per category), filter and sort. Manifests may suggest a
-  `"category"`. Two default categories: "Геймплей", "Тесты и отладка".
+  `"category"`. Two default categories: "Gameplay", "Tests & Debug".
+- Control Center is translatable: English by default, Russian included, language picker in the
+  window corner (saved in `ui_settings.json`). Translations live in `lang/<code>.json`;
+  `lang/en.json` is the template, `python -m tools.extract_ui_strings` refreshes it.
+- Module hotkeys can be changed in the Modules tab (click a combo): the remap is saved in
+  `module_settings.json` (`"hotkeys": {"118:S": "119:C"}`), applied by `on_hotkey` and the module
+  reloads. Remapped combos are marked with `*`; "Reset to default" restores the script's key.
+- Built-in script editor (Edit button): module files list, Ctrl+S save with `.bak` backup and
+  atomic write, hot reload picks the change up, unsaved-changes guard; Esc no longer closes the
+  panel or reverts the text while typing.
+- Old Russian default category names are migrated to English.
 - Modules load as packages: `from . import helpers` works and helper modules are private per module.
 - Optional `[Forms] persistent_clones`; clones use reserved FormIDs FF3E0000-FF3FFFFF.
 - Example/test modules are disabled by default (except `hello_player`); release includes `examples/`.

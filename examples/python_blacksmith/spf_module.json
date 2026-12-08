@@ -7,5 +7,5 @@
   "enabled": false,
   "reloadable": true,
   "description": "Shift+F11: forge an upgraded Iron Sword clone; Ctrl+F11: form journal stats.",
-  "category": "Геймплей"
+  "category": "Gameplay"
 }

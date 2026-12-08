@@ -7,5 +7,5 @@
   "enabled": false,
   "reloadable": true,
   "description": "Shift+F7: clone one item of every type and give it to the player; Ctrl+F7: equip the cloned gear.",
-  "category": "Тесты и отладка"
+  "category": "Tests & Debug"
 }

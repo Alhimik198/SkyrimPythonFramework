@@ -7,5 +7,5 @@
   "enabled": false,
   "reloadable": true,
   "description": "Demonstrates StateMachine, StackCounter, and native pre-damage rules.",
-  "category": "Геймплей"
+  "category": "Gameplay"
 }

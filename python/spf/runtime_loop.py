@@ -17,6 +17,7 @@ from spf.behaviors import behavior_manager
 from spf.events import bus
 from spf.hot_reload import ModuleManager
 from spf.mechanics import registry
+from spf.module_settings import combo_key
 from spf.tasks import task_runner
 from spf.timers import scheduler
 from spf.types import EventContext
@@ -49,6 +50,19 @@ def _handle_control_event(event: EventContext) -> bool:
         mod_id = str(event.payload.get("module_id", ""))
         if _manager is not None and mod_id:
             _manager.set_module_enabled(mod_id, bool(event.payload.get("enable", True)))
+            bus._sync_subscriptions()
+            _publish_state_snapshot()
+        return True
+
+    if event.name == "_spf_module_hotkey":
+        if _manager is not None:
+            p = event.payload
+            new = None
+            if not p.get("reset") and int(p.get("vk", 0) or 0) > 0:
+                new = combo_key(
+                    int(p["vk"]), bool(p.get("shift")), bool(p.get("ctrl")), bool(p.get("alt"))
+                )
+            _manager.set_module_hotkey(str(p.get("module_id", "")), str(p.get("orig", "")), new)
             bus._sync_subscriptions()
             _publish_state_snapshot()
         return True

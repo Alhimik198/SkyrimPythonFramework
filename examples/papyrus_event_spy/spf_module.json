@@ -7,5 +7,5 @@
   "enabled": false,
   "reloadable": true,
   "description": "Shift+F12: HUD with live Papyrus VM events (wildcard listener).",
-  "category": "Тесты и отладка"
+  "category": "Tests & Debug"
 }

@@ -7,5 +7,5 @@
   "enabled": true,
   "reloadable": true,
   "description": "Greets the player when a save loads and tracks load count per save.",
-  "category": "Геймплей"
+  "category": "Gameplay"
 }

@@ -63,3 +63,64 @@ def test_toggle_and_categories_persist(tmp_path, isolated_spf_runtime) -> None:
     assert bus.subscriber_count("ping_alpha") == 1
     assert bus.subscriber_count("ping_beta") == 0
     runtime_loop.shutdown()
+
+
+def test_legacy_russian_categories_are_migrated(tmp_path):
+    import json
+
+    from spf.module_settings import ModuleSettings
+
+    path = tmp_path / "module_settings.json"
+    path.write_text(
+        json.dumps(
+            {
+                "categories": ["Геймплей", "Mine"],
+                "modules": {"a": {"category": "Тесты и отладка"}, "b": {"category": "Геймплей"}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    st = ModuleSettings(path)
+    assert st.categories == ["Gameplay", "Mine"]
+    assert st.modules["b"]["category"] == "Gameplay"
+    assert json.loads(path.read_text(encoding="utf-8"))["categories"][0] == "Gameplay"
+
+
+def test_hotkey_remap_applies_to_on_hotkey(tmp_path):
+    from spf import events, module_settings
+    from spf._backend import get_backend
+    from spf.module_settings import ModuleSettings, combo_key, parse_combo_key
+
+    assert parse_combo_key(combo_key(0x76, True, False, True)) == (0x76, True, False, True)
+    assert parse_combo_key("x:S") is None
+
+    st = ModuleSettings(tmp_path / "module_settings.json")
+    orig, new = combo_key(0x76, True, False, False), combo_key(0x77, False, True, False)
+    st.set_hotkey("mod_hk", orig, new)
+    old = module_settings.active_settings
+    module_settings.active_settings = st
+    try:
+        events.on_hotkey("F7", shift=True, owner="mod_hk")(lambda ev: None)
+        regs = events.module_hotkeys("mod_hk")
+        assert regs and regs[0]["vk"] == 0x77 and regs[0]["ctrl"] and regs[0]["remapped"]
+        assert regs[0]["orig"] == "118:S"
+        assert (0x77, False, True, False, "mod_hk") in get_backend().registered_hotkey_owners
+    finally:
+        module_settings.active_settings = old
+        events.forget_hotkeys("mod_hk")
+        events.bus.clear_owner("mod_hk")
+        get_backend().clear_hotkeys_for_owner("mod_hk")
+
+    st.set_hotkey("mod_hk", "118:S", None)
+    assert "hotkeys" not in st.modules["mod_hk"]
+
+
+def test_legacy_manifest_category_maps_to_english(tmp_path):
+    from spf.module_settings import ModuleSettings
+    from spf.types import ModuleManifest
+
+    st = ModuleSettings(tmp_path / "module_settings.json")
+    man = ModuleManifest.from_dict({"id": "m", "category": "Геймплей"})
+    st.apply(man)
+    assert "Геймплей" not in st.categories
+    assert st.category_of(man) == "Gameplay"

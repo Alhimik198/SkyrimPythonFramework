@@ -86,6 +86,8 @@ set(CORE_SOURCES
     src/Runtime/PythonRuntime.cpp
     src/Runtime/RuntimeTelemetry.cpp
     src/UI/ControlCenter.cpp
+    src/UI/Localization.cpp
+    src/UI/ScriptEditor.cpp
     src/UI/CustomUiManager.cpp
     src/main.cpp
 )

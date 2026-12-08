@@ -13,6 +13,16 @@ namespace SPF::Runtime
 		std::string   payloadPreview;
 	};
 
+	struct RuntimeModuleHotkey
+	{
+		std::string   orig;  // "vk:SCA" as written by the script (module_settings.json key)
+		std::uint32_t vk{ 0 };
+		bool          shift{ false };
+		bool          ctrl{ false };
+		bool          alt{ false };
+		bool          remapped{ false };
+	};
+
 	struct RuntimeModuleSummary
 	{
 		std::string id;
@@ -32,6 +42,9 @@ namespace SPF::Runtime
 		bool        active{ false };
 		std::string category;
 		std::string description;
+		std::string path;   // module folder (UTF-8)
+		std::string entry;  // entry file name, e.g. main.py
+		std::vector<RuntimeModuleHotkey> hotkeys;
 	};
 
 	struct RuntimeMechanicSummary

@@ -9,6 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from spf import module_settings
 from spf._backend import get_backend, get_current_owner, safe_call
 from spf.types import EventContext
 
@@ -259,6 +260,21 @@ def off(callback_or_id: EventHandler | int) -> int:
     return bus.unsubscribe(callback_or_id)
 
 
+# owner -> hotkeys the module registered (original combo + the effective one after user remap).
+_hotkey_registry: dict[str, list[dict[str, Any]]] = {}
+
+
+def module_hotkeys(owner: str) -> list[dict[str, Any]]:
+    return list(_hotkey_registry.get(owner, ()))
+
+
+def forget_hotkeys(owner: str | None = None) -> None:
+    if owner is None:
+        _hotkey_registry.clear()
+    else:
+        _hotkey_registry.pop(owner, None)
+
+
 def on_hotkey(
     key: str | int,
     *,
@@ -275,7 +291,25 @@ def on_hotkey(
     req_ctrl = bool(ctrl)
     req_alt = bool(alt)
     resolved_owner = owner if owner is not None else (get_current_owner() or "")
+    orig = module_settings.combo_key(vk, req_shift, req_ctrl, req_alt)
+    settings = module_settings.active_settings
+    remap = settings.hotkey_override(resolved_owner, orig) if settings and resolved_owner else None
+    parsed = module_settings.parse_combo_key(remap) if remap else None
+    if parsed is not None:
+        vk, req_shift, req_ctrl, req_alt = parsed
     get_backend().register_hotkey(vk, req_shift, req_ctrl, req_alt, resolved_owner)
+    if resolved_owner:
+        entry = {
+            "orig": orig,
+            "vk": vk,
+            "shift": req_shift,
+            "ctrl": req_ctrl,
+            "alt": req_alt,
+            "remapped": parsed is not None,
+        }
+        owned = _hotkey_registry.setdefault(resolved_owner, [])
+        if entry not in owned:
+            owned.append(entry)
 
     def _matches(ev: EventContext) -> bool:
         return (

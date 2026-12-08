@@ -315,6 +315,7 @@ def _c(_ev): ...
 - Shift+F5 занят Control Center (меняется в INI).
 - Список занятых сочетаний: Control Center → «Modules & Mechanics» → «Registered Hotkeys», или `spf.list_registered_hotkeys()`.
 - В обработчик приходит событие `key_down`, в `payload`: `vk`, `scan_code`, `key`, `shift`, `ctrl`, `alt`.
+- Игрок может сменить сочетание прямо в Control Center: клик по клавише в колонке «Hotkeys». Переназначение сохраняется в `module_settings.json` и подставляется в `on_hotkey` при загрузке модуля, поэтому код скрипта не меняется. В `payload` тогда приходит уже новая клавиша, так что не сравнивайте `vk` вручную, полагайтесь на декоратор.
 
 ---
 

@@ -7,5 +7,5 @@
   "enabled": false,
   "reloadable": true,
   "description": "Triggers an adrenaline surge healing burst when the player drops below 25% HP on hit.",
-  "category": "Геймплей"
+  "category": "Gameplay"
 }

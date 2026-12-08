@@ -7,5 +7,5 @@
   "enabled": false,
   "reloadable": true,
   "description": "Ctrl+F10: endless loop interrupted by the watchdog; quarantined after 3 tries.",
-  "category": "Тесты и отладка"
+  "category": "Tests & Debug"
 }

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import CodeType, ModuleType
 
-from spf import exports, guard, sandbox
+from spf import events, exports, guard, module_settings, sandbox
 from spf._backend import get_backend, module_owner_context
 from spf.behaviors import behavior_manager
 from spf.events import bus
@@ -43,6 +43,7 @@ class ModuleManager:
         self.scripts_dir = Path(scripts_dir)
         self.modules: dict[str, LoadedModuleState] = {}
         self.settings = ModuleSettings(self.scripts_dir.parent / "module_settings.json")
+        module_settings.active_settings = self.settings
 
     def read_manifest(self, manifest_path: Path) -> ModuleManifest:
         """Manifest from disk with the user's Control Center overrides applied."""
@@ -294,6 +295,7 @@ class ModuleManager:
         clear_hk = getattr(backend, "clear_hotkeys_for_owner", None)
         if callable(clear_hk):
             clear_hk(mod_id)
+        events.forget_hotkeys(mod_id)
         clear_rules = getattr(backend, "combat_clear_owner_rules", None)
         if callable(clear_rules):
             clear_rules(mod_id)
@@ -458,9 +460,25 @@ class ModuleManager:
                 "description": st.manifest.description,
                 "quarantined": st.quarantined,
                 "last_error": st.last_error or "",
+                "hotkeys": events.module_hotkeys(st.manifest.id),
+                "path": str(st.module_dir),
+                "entry": st.manifest.entry,
             }
             for st in self.modules.values()
         ]
+
+    def set_module_hotkey(self, mod_id: str, orig: str, new: str | None) -> bool:
+        """Control Center remap: persist it and reload the module so on_hotkey re-registers."""
+        state = self.modules.get(mod_id)
+        if state is None or module_settings.parse_combo_key(orig) is None:
+            return False
+        if new is not None and module_settings.parse_combo_key(new) is None:
+            return False
+        self.settings.set_hotkey(mod_id, orig, new)
+        get_backend().log_info(f"[Modules] hotkey {orig} of '{mod_id}' -> {new or 'default'}")
+        if state.py_module is None:
+            return True
+        return self.reload_module(mod_id, cascade=False)
 
     def set_module_enabled(self, mod_id: str, enabled: bool) -> bool:
         """Control Center toggle: persist the choice and load / unload the module now."""
@@ -493,3 +511,4 @@ class ModuleManager:
         behavior_manager.clear_all()
         ui_manager.clear_all()
         get_backend().clear_registered_hotkeys()
+        events.forget_hotkeys()

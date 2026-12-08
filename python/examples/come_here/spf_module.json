@@ -7,5 +7,5 @@
   "enabled": false,
   "reloadable": true,
   "description": "Makes the NPC under the crosshair walk over to the player on Shift+F9.",
-  "category": "Геймплей"
+  "category": "Gameplay"
 }

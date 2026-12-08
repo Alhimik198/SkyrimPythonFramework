@@ -7,5 +7,5 @@
   "enabled": false,
   "reloadable": true,
   "description": "Shift+F10: kill 3 enemies in 60 s (async/await, HUD countdown, save storage).",
-  "category": "Геймплей"
+  "category": "Gameplay"
 }

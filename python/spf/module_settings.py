@@ -23,7 +23,9 @@ from typing import Any
 from spf._backend import get_backend
 from spf.types import ModuleManifest
 
-DEFAULT_CATEGORIES = ("Геймплей", "Тесты и отладка")
+DEFAULT_CATEGORIES = ("Gameplay", "Tests & Debug")
+# Pre-release builds shipped Russian default names; rename them once on load.
+_LEGACY_NAMES = {"Геймплей": "Gameplay", "Тесты и отладка": "Tests & Debug"}
 UNCATEGORIZED = ""
 _MAX_NAME = 48
 
@@ -58,7 +60,18 @@ class ModuleSettings:
             if isinstance(mods, dict)
             else {}
         )
-        if not self.path.is_file():
+        migrated = False
+        for old, new in _LEGACY_NAMES.items():
+            if old in self.categories:
+                migrated = True
+                if new in self.categories:
+                    self.categories.remove(old)
+                else:
+                    self.categories[self.categories.index(old)] = new
+                for entry in self.modules.values():
+                    if entry.get("category") == old:
+                        entry["category"] = new
+        if migrated or not self.path.is_file():
             self.save()
 
     def save(self) -> None:
@@ -74,8 +87,9 @@ class ModuleSettings:
     # -- queries -----------------------------------------------------------------------
     def apply(self, manifest: ModuleManifest) -> ModuleManifest:
         """Manifest with the user's enabled override applied; registers manifest categories."""
-        if manifest.category and manifest.category not in self.categories:
-            self.categories.append(manifest.category)
+        suggested = _LEGACY_NAMES.get(manifest.category, manifest.category)
+        if suggested and suggested not in self.categories:
+            self.categories.append(suggested)
             self.save()
         entry = self.modules.get(manifest.id, {})
         if "enabled" in entry:
@@ -86,10 +100,18 @@ class ModuleSettings:
         cat = self.modules.get(manifest.id, {}).get("category")
         if isinstance(cat, str):
             return cat if cat in self.categories else UNCATEGORIZED
-        return manifest.category if manifest.category in self.categories else UNCATEGORIZED
+        suggested = _LEGACY_NAMES.get(manifest.category, manifest.category)
+        return suggested if suggested in self.categories else UNCATEGORIZED
 
     def is_overridden(self, mod_id: str) -> bool:
         return "enabled" in self.modules.get(mod_id, {})
+
+    def hotkey_override(self, mod_id: str, orig: str) -> str | None:
+        hk = self.modules.get(mod_id, {}).get("hotkeys")
+        if isinstance(hk, dict):
+            val = hk.get(orig)
+            return val if isinstance(val, str) else None
+        return None
 
     # -- edits -------------------------------------------------------------------------
     def set_enabled(self, mod_id: str, enabled: bool) -> None:
@@ -101,6 +123,21 @@ class ModuleSettings:
         if category and category not in self.categories:
             return
         self.modules.setdefault(mod_id, {})["category"] = category
+        self.save()
+
+    def set_hotkey(self, mod_id: str, orig: str, new: str | None) -> None:
+        """Remap a module hotkey (``combo_key`` strings); ``None`` or ``orig`` resets it."""
+        entry = self.modules.setdefault(mod_id, {})
+        hk = entry.get("hotkeys")
+        hk = dict(hk) if isinstance(hk, dict) else {}
+        if new is None or new == orig:
+            hk.pop(orig, None)
+        else:
+            hk[orig] = new
+        if hk:
+            entry["hotkeys"] = hk
+        else:
+            entry.pop("hotkeys", None)
         self.save()
 
     def add_category(self, name: str) -> bool:
@@ -142,3 +179,24 @@ class ModuleSettings:
         self.categories.insert(j, self.categories.pop(i))
         self.save()
         return True
+
+
+def combo_key(vk: int, shift: bool, ctrl: bool, alt: bool) -> str:
+    """Stable text form of a hotkey combo used in ``module_settings.json``: ``"118:SCA"``."""
+    mods = ("S" if shift else "") + ("C" if ctrl else "") + ("A" if alt else "")
+    return f"{int(vk)}:{mods}"
+
+
+def parse_combo_key(text: str) -> tuple[int, bool, bool, bool] | None:
+    vk_s, _, mods = str(text).partition(":")
+    try:
+        vk = int(vk_s)
+    except ValueError:
+        return None
+    if not 0 < vk < 256:
+        return None
+    return vk, "S" in mods, "C" in mods, "A" in mods
+
+
+# The settings of the running HotReloadManager; ``on_hotkey`` consults it for user remaps.
+active_settings: ModuleSettings | None = None

@@ -189,6 +189,8 @@ def build_release_package(
     shutil.copy2(ini_file, skse_plugins / ini_file.name)
     stage_spf_layout(spf_dir, embed_python, with_examples=with_examples)
     shutil.copy2(core_dll, spf_dir / core_dll.name)
+    if (root / "lang").is_dir():
+        shutil.copytree(root / "lang", spf_dir / "lang", dirs_exist_ok=True)
     # Examples ship disabled (except the harmless greeting): installing SPF as a dependency
     # must not change gameplay. Users enable them in the Control Center or the manifest.
     for manifest_file in (spf_dir / "scripts").glob("*/spf_module.json"):
