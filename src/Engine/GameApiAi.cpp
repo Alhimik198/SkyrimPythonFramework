@@ -716,7 +716,9 @@ namespace SPF::Engine
 			[a_actorId]() {
 				if (auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
 					actor && !actor->IsDeleted() && !actor->IsDead()) {
-					actor->KillImmediate();
+					// KillImmediate only flips the death state (body freezes standing); KillImpl is
+					// Papyrus Actor.Kill(): death event, ragdoll, normal corpse.
+					actor->KillImpl(nullptr, 0.0f, true, true);
 				}
 			});
 	}
