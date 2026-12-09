@@ -1091,9 +1091,26 @@ namespace SPF::Engine
 				auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
 				auto* form = ObjectHandle::ResolveFormByIdOnGameThread(a_itemId);
 				auto* bound = form ? form->As<RE::TESBoundObject>() : nullptr;
-				if (eq && actor && bound) {
-					eq->EquipObject(actor, bound, nullptr, a_count, nullptr, true, a_force, !a_silent, false);
+				if (!eq || !actor || !bound || actor->IsDead() || !bound->IsInventoryObject()) {
+					return;
 				}
+				// Vanilla Papyrus Actor.EquipItem auto-adds missing items and equips the full
+				// stack of Ammo when a_count == 1.
+				auto counts = actor->GetInventoryCounts([bound](RE::TESBoundObject& a_obj) {
+					return &a_obj == bound;
+				});
+				std::int32_t have = counts.contains(bound) ? counts[bound] : 0;
+				const auto   addCount = static_cast<std::int32_t>(
+                    std::min<std::uint32_t>(a_count, static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max())));
+				if (have <= 0 && addCount > 0) {
+					actor->AddObjectToContainer(bound, nullptr, addCount, nullptr);
+					have = addCount;
+				}
+				std::uint32_t equipCount = a_count;
+				if (bound->Is(RE::FormType::Ammo) && a_count == 1 && have > 1) {
+					equipCount = static_cast<std::uint32_t>(have);
+				}
+				eq->EquipObject(actor, bound, nullptr, equipCount, nullptr, true, a_force, !a_silent, false);
 			});
 	}
 
@@ -1112,9 +1129,22 @@ namespace SPF::Engine
 				auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
 				auto* form = ObjectHandle::ResolveFormByIdOnGameThread(a_itemId);
 				auto* bound = form ? form->As<RE::TESBoundObject>() : nullptr;
-				if (eq && actor && bound) {
-					eq->UnequipObject(actor, bound, nullptr, a_count, nullptr, true, a_force, !a_silent, false, nullptr);
+				if (!eq || !actor || !bound || actor->IsDead() || !bound->IsInventoryObject()) {
+					return;
 				}
+				// Vanilla Papyrus Actor.UnequipItem strips ExtraCannotWear so force-equipped items
+				// can be unequipped cleanly.
+				auto inv = actor->GetInventory([bound](RE::TESBoundObject& a_obj) {
+					return &a_obj == bound;
+				});
+				if (auto it = inv.find(bound); it != inv.end() && it->second.second && it->second.second->extraLists) {
+					for (auto* xList : *it->second.second->extraLists) {
+						if (xList) {
+							xList->RemoveByType(RE::ExtraDataType::kCannotWear);
+						}
+					}
+				}
+				eq->UnequipObject(actor, bound, nullptr, a_count, nullptr, true, a_force, !a_silent, false, nullptr);
 			});
 	}
 
