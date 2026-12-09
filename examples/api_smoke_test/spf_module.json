@@ -1,0 +1,11 @@
+{
+  "id": "api_smoke_test",
+  "name": "API Smoke Test",
+  "version": "0.1.0",
+  "entry": "main.py",
+  "trust_level": "standard",
+  "enabled": false,
+  "reloadable": true,
+  "description": "Shift+F9: runs sequential GameApi audit checks on the nearest non-essential NPC and logs before/after state.",
+  "category": "Tests & Debug"
+}
