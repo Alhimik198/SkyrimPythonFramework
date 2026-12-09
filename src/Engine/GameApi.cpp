@@ -822,7 +822,8 @@ namespace SPF::Engine
 			[a_formId, avEnum, a_amount]() {
 				if (auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_formId); actor) {
 					if (auto* owner = actor->AsActorValueOwner(); owner) {
-						owner->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kTemporary, avEnum, a_amount);
+						// Vanilla Papyrus Actor.ModActorValue modifies kPermanent (edx=0), not kTemporary.
+						owner->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kPermanent, avEnum, a_amount);
 					}
 				}
 			});
