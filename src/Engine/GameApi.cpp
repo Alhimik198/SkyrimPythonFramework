@@ -318,6 +318,49 @@ namespace SPF::Engine
 			static REL::Relocation<func_t> func{ RELOCATION_ID(56227, 56626) };
 			func(a_refr, a_targetHandle, a_cell, a_worldspace, a_pos, a_angle);
 		}
+
+		// Vanilla ActorBase.SetEssential / SetProtected enforce mutual exclusion between the two
+		// flags, update save change flags via SetFlagBit, and should not overwrite shared templates
+		// when called on a non-unique Actor reference.
+		void ApplyActorProtectionFlag(RE::FormID a_actorOrNpcId, bool a_isEssentialFlag, bool a_value)
+		{
+			const auto actorTargetBit = a_isEssentialFlag
+				? RE::Actor::BOOL_FLAGS::kEssential
+				: RE::Actor::BOOL_FLAGS::kProtected;
+			const auto actorOppBit = a_isEssentialFlag
+				? RE::Actor::BOOL_FLAGS::kProtected
+				: RE::Actor::BOOL_FLAGS::kEssential;
+			const auto baseTargetFlag = a_isEssentialFlag
+				? RE::ACTOR_BASE_DATA::Flag::kEssential
+				: RE::ACTOR_BASE_DATA::Flag::kProtected;
+			const auto baseOppFlag = a_isEssentialFlag
+				? RE::ACTOR_BASE_DATA::Flag::kProtected
+				: RE::ACTOR_BASE_DATA::Flag::kEssential;
+
+			RE::TESNPC* npcToUpdate = nullptr;
+			if (auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorOrNpcId); actor) {
+				auto& flags = actor->GetActorRuntimeData().boolFlags;
+				if (a_value) {
+					flags.set(actorTargetBit);
+					flags.reset(actorOppBit);
+				} else {
+					flags.reset(actorTargetBit);
+				}
+				if (auto* baseNpc = actor->GetActorBase(); baseNpc && baseNpc->IsUnique()) {
+					npcToUpdate = baseNpc;
+				}
+			} else {
+				auto* form = ObjectHandle::ResolveFormByIdOnGameThread(a_actorOrNpcId);
+				npcToUpdate = (form && !form->IsDeleted()) ? form->As<RE::TESNPC>() : nullptr;
+			}
+
+			if (npcToUpdate) {
+				npcToUpdate->SetFlagBit(baseTargetFlag, a_value, true);
+				if (a_value) {
+					npcToUpdate->SetFlagBit(baseOppFlag, false, true);
+				}
+			}
+		}
 	}
 
 	namespace
@@ -1625,8 +1668,9 @@ namespace SPF::Engine
 		return GameThreadDispatcher::GetSingleton()->PostMutation(
 			"EvaluatePackage",
 			[a_actorId, a_immediate, a_resetAI]() {
+				// Vanilla Actor.EvaluatePackage skips disabled actors (flags & 0x820).
 				if (auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
-					actor && !actor->IsDeleted()) {
+					actor && !actor->IsDeleted() && !actor->IsDisabled()) {
 					actor->EvaluatePackage(a_immediate, a_resetAI);
 				}
 			});
@@ -1640,9 +1684,16 @@ namespace SPF::Engine
 			[a_actorId, a_targetId]() {
 				auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
 				auto* target = ObjectHandle::ResolveActorByIdOnGameThread(a_targetId);
-				if (actor && target && !actor->IsDeleted() && !target->IsDeleted()) {
-					actor->StartCombat(target);
+				// Vanilla Actor.StartCombat refuses player caster, dead/disabled actors, and actors
+				// without an active AIProcess.
+				if (!actor || !target || actor->IsDeleted() || target->IsDeleted() ||
+					actor->IsPlayerRef() || actor->IsDead() || target->IsDead() ||
+					actor->IsDisabled() || target->IsDisabled() ||
+					!actor->GetActorRuntimeData().currentProcess ||
+					!target->GetActorRuntimeData().currentProcess) {
+					return;
 				}
+				actor->StartCombat(target);
 			});
 	}
 
@@ -1654,6 +1705,10 @@ namespace SPF::Engine
 			[a_actorId]() {
 				if (auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
 					actor && !actor->IsDeleted()) {
+					// Vanilla Actor.StopCombat sets CombatController::stoppedCombat before StopCombat().
+					if (auto* cc = actor->GetActorRuntimeData().combatController; cc) {
+						cc->stoppedCombat = true;
+					}
 					actor->StopCombat();
 				}
 			});
@@ -1679,7 +1734,8 @@ namespace SPF::Engine
 			"StopQuest",
 			[a_questId]() {
 				auto* form = ObjectHandle::ResolveFormByIdOnGameThread(a_questId);
-				if (auto* quest = form ? form->As<RE::TESQuest>() : nullptr; quest) {
+				// Only queue shutdown for quests that are actually enabled/running.
+				if (auto* quest = form ? form->As<RE::TESQuest>() : nullptr; quest && quest->IsEnabled()) {
 					quest->Stop();
 					if (auto* st = RE::BGSStoryTeller::GetSingleton(); st) {
 						st->BeginShutDownQuest(quest);
@@ -1949,7 +2005,9 @@ namespace SPF::Engine
 		return GameThreadDispatcher::GetSingleton()->PostMutation(
 			"SetActivationBlocked",
 			[a_refId, a_blocked]() {
-				if (auto* refr = ObjectHandle::ResolveRefrByIdOnGameThread(a_refId); refr) {
+				if (auto* refr = ObjectHandle::ResolveRefrByIdOnGameThread(a_refId); refr && !refr->IsDeleted()) {
+					// Vanilla ObjectReference.BlockActivation adds kGameOnlyExtra so blocked state saves.
+					refr->AddChange(RE::TESObjectREFR::ChangeFlags::kGameOnlyExtra);
 					refr->SetActivationBlocked(a_blocked);
 				}
 			});
@@ -1961,25 +2019,7 @@ namespace SPF::Engine
 		return GameThreadDispatcher::GetSingleton()->PostMutation(
 			"SetEssential",
 			[a_actorOrNpcId, a_essential]() {
-				RE::TESNPC* npc = nullptr;
-				if (auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorOrNpcId); actor) {
-					if (a_essential) {
-						actor->GetActorRuntimeData().boolFlags.set(RE::Actor::BOOL_FLAGS::kEssential);
-					} else {
-						actor->GetActorRuntimeData().boolFlags.reset(RE::Actor::BOOL_FLAGS::kEssential);
-					}
-					npc = actor->GetActorBase();
-				} else {
-					npc = RE::TESForm::LookupByID<RE::TESNPC>(a_actorOrNpcId);
-				}
-				if (npc) {
-					if (a_essential) {
-						npc->actorData.actorBaseFlags.set(RE::ACTOR_BASE_DATA::Flag::kEssential);
-					} else {
-						npc->actorData.actorBaseFlags.reset(RE::ACTOR_BASE_DATA::Flag::kEssential);
-					}
-					npc->AddChange(RE::TESNPC::ChangeFlags::kBaseData);
-				}
+				ApplyActorProtectionFlag(a_actorOrNpcId, true, a_essential);
 			});
 	}
 
@@ -1989,25 +2029,7 @@ namespace SPF::Engine
 		return GameThreadDispatcher::GetSingleton()->PostMutation(
 			"SetProtected",
 			[a_actorOrNpcId, a_protected]() {
-				RE::TESNPC* npc = nullptr;
-				if (auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorOrNpcId); actor) {
-					if (a_protected) {
-						actor->GetActorRuntimeData().boolFlags.set(RE::Actor::BOOL_FLAGS::kProtected);
-					} else {
-						actor->GetActorRuntimeData().boolFlags.reset(RE::Actor::BOOL_FLAGS::kProtected);
-					}
-					npc = actor->GetActorBase();
-				} else {
-					npc = RE::TESForm::LookupByID<RE::TESNPC>(a_actorOrNpcId);
-				}
-				if (npc) {
-					if (a_protected) {
-						npc->actorData.actorBaseFlags.set(RE::ACTOR_BASE_DATA::Flag::kProtected);
-					} else {
-						npc->actorData.actorBaseFlags.reset(RE::ACTOR_BASE_DATA::Flag::kProtected);
-					}
-					npc->AddChange(RE::TESNPC::ChangeFlags::kBaseData);
-				}
+				ApplyActorProtectionFlag(a_actorOrNpcId, false, a_protected);
 			});
 	}
 
