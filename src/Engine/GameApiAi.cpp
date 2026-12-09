@@ -1,3 +1,4 @@
+#include "Core/SessionManager.h"
 #include "Engine/GameApi.h"
 #include "Engine/GameThreadDispatcher.h"
 #include "Engine/ObjectHandle.h"
@@ -7,6 +8,10 @@ namespace SPF::Engine
 {
 	namespace
 	{
+		// Game-thread-only cache of original collision layers before SetRefCollision(false).
+		std::uint64_t                                 g_savedCollisionGen{ 0 };
+		std::unordered_map<RE::FormID, RE::COL_LAYER> g_savedCollisionLayers;
+
 		RE::HighProcessData::HEAD_TRACK_TYPE ClampHeadTrackType(std::uint32_t a_type) noexcept
 		{
 			constexpr std::uint32_t kMaxType =
@@ -342,7 +347,7 @@ namespace SPF::Engine
 			[a_actorId, a_packageId]() {
 				auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
 				auto* pkg = RE::TESForm::LookupByID<RE::TESPackage>(a_packageId);
-				if (actor && pkg && !actor->IsDeleted()) {
+				if (actor && pkg && !actor->IsDeleted() && !actor->IsDead() && !actor->IsDisabled()) {
 					if (auto* proc = actor->GetActorRuntimeData().currentProcess; proc) {
 						proc->SetRunOncePackage(pkg, actor);
 						actor->EvaluatePackage(true, false);
@@ -363,7 +368,7 @@ namespace SPF::Engine
 			[a_actorId, a_packageId, a_tempPackage, a_allowFromFurniture]() {
 				auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
 				auto* pkg = RE::TESForm::LookupByID<RE::TESPackage>(a_packageId);
-				if (actor && pkg && !actor->IsDeleted()) {
+				if (actor && pkg && !actor->IsDeleted() && !actor->IsDead() && !actor->IsDisabled()) {
 					// Static ESM/ESP packages MUST pass createdPackage=false so the engine never frees them.
 					actor->PutCreatedPackage(pkg, a_tempPackage, false, a_allowFromFurniture);
 					actor->EvaluatePackage(true, false);
@@ -422,7 +427,8 @@ namespace SPF::Engine
 			[a_actorId, a_x, a_y, a_z]() {
 				auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
 				if (!actor || actor->IsDeleted()) return;
-				if (auto* proc = actor->GetActorRuntimeData().currentProcess; proc) {
+				// Headtrack state lives on HighProcessData; low/middle AI process crashes if null.
+				if (auto* proc = actor->GetActorRuntimeData().currentProcess; proc && proc->high) {
 					RE::NiPoint3 pos{ a_x, a_y, a_z };
 					proc->SetHeadtrackTarget(actor, pos);
 				}
@@ -450,7 +456,7 @@ namespace SPF::Engine
 			"DrawWeapon",
 			[a_actorId, a_draw]() {
 				if (auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
-					actor && !actor->IsDeleted() && !actor->IsDead()) {
+					actor && !actor->IsDeleted() && !actor->IsDead() && actor->Is3DLoaded()) {
 					actor->DrawWeaponMagicHands(a_draw);
 				}
 			});
@@ -467,9 +473,21 @@ namespace SPF::Engine
 				auto& flags = actor->GetActorRuntimeData().boolFlags;
 				if (a_dontMove) {
 					flags.set(RE::Actor::BOOL_FLAGS::kMovementBlocked);
-					actor->StopMoving(0.0f);
 				} else {
 					flags.reset(RE::Actor::BOOL_FLAGS::kMovementBlocked);
+				}
+				// Vanilla Papyrus Actor.SetDontMove sets lifeState to kRestrained + StopMoving(1.0f)
+				// and restores kAlive on release (in addition to kMovementBlocked).
+				if (!actor->IsPlayerRef() && !actor->IsDead()) {
+					if (const auto* state = actor->AsActorState(); state) {
+						const auto life = state->GetLifeState();
+						if (a_dontMove && life == RE::ACTOR_LIFE_STATE::kAlive) {
+							actor->SetLifeState(RE::ACTOR_LIFE_STATE::kRestrained);
+							actor->StopMoving(1.0f);
+						} else if (!a_dontMove && life == RE::ACTOR_LIFE_STATE::kRestrained) {
+							actor->SetLifeState(RE::ACTOR_LIFE_STATE::kAlive);
+						}
+					}
 				}
 			});
 	}
@@ -508,11 +526,23 @@ namespace SPF::Engine
 			[a_actorId, a_teammate]() {
 				auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
 				if (!actor || actor->IsDeleted()) return;
-				auto& bits = actor->GetActorRuntimeData().boolBits;
+				auto&      bits = actor->GetActorRuntimeData().boolBits;
+				const bool wasTeammate = bits.all(RE::Actor::BOOL_BITS::kPlayerTeammate);
 				if (a_teammate) {
 					bits.set(RE::Actor::BOOL_BITS::kPlayerTeammate);
 				} else {
 					bits.reset(RE::Actor::BOOL_BITS::kPlayerTeammate);
+				}
+				// Keep PlayerCharacter::teammateCount in sync so follower-dependent checks/UI match vanilla.
+				if (wasTeammate != a_teammate) {
+					if (auto* pc = RE::PlayerCharacter::GetSingleton(); pc) {
+						auto& count = pc->GetInfoRuntimeData().teammateCount;
+						if (a_teammate) {
+							++count;
+						} else if (count > 0) {
+							--count;
+						}
+					}
 				}
 			});
 	}
@@ -556,8 +586,15 @@ namespace SPF::Engine
 		return GameThreadDispatcher::GetSingleton()->PostMutation(
 			"SetAlpha",
 			[a_actorId, clamped]() {
-				if (auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
-					actor && !actor->IsDeleted()) {
+				auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
+				if (!actor || actor->IsDeleted()) return;
+				// Vanilla Actor.SetAlpha writes scriptAlpha (clamped + 2.0f for instant no-fade) to
+				// HighProcessData::unk2C8 and calls UpdateAlpha(), otherwise raw SetAlpha() is
+				// overwritten on the next update.
+				if (auto* proc = actor->GetActorRuntimeData().currentProcess; proc && proc->high) {
+					*reinterpret_cast<float*>(&proc->high->unk2C8) = clamped + 2.0f;
+					actor->UpdateAlpha();
+				} else {
 					actor->SetAlpha(clamped);
 				}
 			});
@@ -571,7 +608,7 @@ namespace SPF::Engine
 			"SetExpression",
 			[a_actorId, a_idx, clamped]() {
 				auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
-				if (!actor || actor->IsDeleted()) return;
+				if (!actor || actor->IsDeleted() || !actor->Is3DLoaded()) return;
 				if (auto* fg = actor->GetFaceGenAnimationData(); fg) {
 					fg->SetExpressionOverride(a_idx, clamped);
 				}
@@ -602,7 +639,8 @@ namespace SPF::Engine
 				auto* target = a_targetRefId != 0
 					? ObjectHandle::ResolveRefrByIdOnGameThread(a_targetRefId)
 					: actor;
-				if (!actor || !idle || actor->IsDeleted()) return;
+				if (!actor || !idle || actor->IsDeleted() || actor->IsDead() || !actor->Is3DLoaded()) return;
+				if (a_targetRefId != 0 && !target) return;
 				if (auto* proc = actor->GetActorRuntimeData().currentProcess; proc) {
 					proc->PlayIdle(actor, idle, target);
 				}
@@ -660,7 +698,7 @@ namespace SPF::Engine
 			"KnockExplosion",
 			[a_actorId, a_x, a_y, a_z, a_magnitude]() {
 				auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
-				if (!actor || actor->IsDeleted()) return;
+				if (!actor || actor->IsDeleted() || actor->IsDead() || !actor->Is3DLoaded()) return;
 				if (auto* proc = actor->GetActorRuntimeData().currentProcess; proc) {
 					const RE::NiPoint3 loc{ a_x, a_y, a_z };
 					proc->KnockExplosion(actor, loc, a_magnitude);
@@ -675,7 +713,7 @@ namespace SPF::Engine
 			"KnockParalyze",
 			[a_actorId]() {
 				auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
-				if (!actor || actor->IsDeleted()) return;
+				if (!actor || actor->IsDeleted() || actor->IsDead() || !actor->Is3DLoaded()) return;
 				if (auto* proc = actor->GetActorRuntimeData().currentProcess; proc) {
 					proc->KnockParalyze(actor);
 				}
@@ -700,7 +738,7 @@ namespace SPF::Engine
 				auto* src = a_sourceRefId != 0
 					? ObjectHandle::ResolveRefrByIdOnGameThread(a_sourceRefId)
 					: actor;
-				if (!actor || actor->IsDeleted()) return;
+				if (!actor || actor->IsDeleted() || (a_sourceRefId != 0 && !src)) return;
 				if (auto* proc = actor->GetActorRuntimeData().currentProcess; proc) {
 					const RE::NiPoint3 loc{ a_x, a_y, a_z };
 					proc->SetActorsDetectionEvent(actor, loc, a_soundLevel, src);
@@ -848,13 +886,13 @@ namespace SPF::Engine
 
 	bool GameApi::SetDefaultOutfit(RE::FormID a_actorId, RE::FormID a_outfitId, bool a_update3d)
 	{
-		if (a_actorId == 0 || a_outfitId == 0) return false;
+		if (a_actorId == 0 || a_actorId == 0x14 || a_outfitId == 0) return false;
 		return GameThreadDispatcher::GetSingleton()->PostMutation(
 			"SetDefaultOutfit",
 			[a_actorId, a_outfitId, a_update3d]() {
 				auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
 				auto* outfit = RE::TESForm::LookupByID<RE::BGSOutfit>(a_outfitId);
-				if (actor && outfit && !actor->IsDeleted()) {
+				if (actor && outfit && !actor->IsDeleted() && !actor->IsPlayerRef() && !actor->IsDead()) {
 					actor->SetDefaultOutfit(outfit, a_update3d);
 				}
 			});
@@ -862,12 +900,12 @@ namespace SPF::Engine
 
 	bool GameApi::ResetInventory(RE::FormID a_actorId, bool a_leveledOnly)
 	{
-		if (a_actorId == 0) return false;
+		if (a_actorId == 0 || a_actorId == 0x14) return false;
 		return GameThreadDispatcher::GetSingleton()->PostMutation(
 			"ResetInventory",
 			[a_actorId, a_leveledOnly]() {
 				if (auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
-					actor && !actor->IsDeleted()) {
+					actor && !actor->IsDeleted() && !actor->IsPlayerRef()) {
 					actor->ResetInventory(a_leveledOnly);
 				}
 			});
@@ -1086,8 +1124,13 @@ namespace SPF::Engine
 			[a_refId, a_locked, a_lockLevel]() {
 				auto* refr = ObjectHandle::ResolveRefrByIdOnGameThread(a_refId);
 				if (!refr || refr->IsDeleted()) return;
+				// Vanilla ObjectReference.Lock snaps open doors/containers shut before locking,
+				// attaches ExtraLock when setting a level on an unlocked ref, and updates player crosshairs.
+				if (a_locked) {
+					RE::BGSOpenCloseForm::SetOpenState(refr, false, true);
+				}
 				auto* lock = refr->GetLock();
-				if (!lock && a_locked) {
+				if (!lock && (a_locked || (a_lockLevel >= 0 && a_lockLevel <= 255))) {
 					lock = refr->AddLock();
 				}
 				if (lock) {
@@ -1096,6 +1139,9 @@ namespace SPF::Engine
 					}
 					lock->SetLocked(a_locked);
 					refr->AddLockChange();
+					if (auto* pc = RE::PlayerCharacter::GetSingleton(); pc) {
+						pc->UpdateCrosshairs();
+					}
 				}
 			});
 	}
@@ -1122,9 +1168,39 @@ namespace SPF::Engine
 		return GameThreadDispatcher::GetSingleton()->PostMutation(
 			"SetRefCollision",
 			[a_refId, a_enabled]() {
-				if (auto* refr = ObjectHandle::ResolveRefrByIdOnGameThread(a_refId);
-					refr && !refr->IsDeleted()) {
-					refr->SetCollision(a_enabled);
+				auto* refr = ObjectHandle::ResolveRefrByIdOnGameThread(a_refId);
+				if (!refr || refr->IsDeleted()) return;
+				// RecordFlags::kCollisionsDisabled alone does not update already-loaded 3D/Havok.
+				refr->SetCollision(a_enabled);
+
+				const auto gen = Core::SessionManager::GetSingleton()->Generation();
+				if (g_savedCollisionGen != gen) {
+					g_savedCollisionGen = gen;
+					g_savedCollisionLayers.clear();
+				}
+
+				if (auto* actor = refr->As<RE::Actor>(); actor) {
+					if (auto* ctrl = actor->GetCharController(); ctrl) {
+						if (a_enabled) {
+							ctrl->flags.reset(RE::CHARACTER_FLAGS::kNoCharacterCollisions);
+						} else {
+							ctrl->flags.set(RE::CHARACTER_FLAGS::kNoCharacterCollisions);
+						}
+					}
+				} else if (auto* root = refr->Get3D(); root) {
+					if (!a_enabled) {
+						const auto cur = root->GetCollisionLayer();
+						if (cur != RE::COL_LAYER::kNonCollidable && cur != RE::COL_LAYER::kUnidentified) {
+							g_savedCollisionLayers[a_refId] = cur;
+						}
+						root->SetCollisionLayer(RE::COL_LAYER::kNonCollidable);
+					} else if (const auto it = g_savedCollisionLayers.find(a_refId);
+						it != g_savedCollisionLayers.end()) {
+						root->SetCollisionLayer(it->second);
+						g_savedCollisionLayers.erase(it);
+					} else if (root->GetCollisionLayer() == RE::COL_LAYER::kNonCollidable) {
+						root->SetCollisionLayer(RE::COL_LAYER::kStatic);
+					}
 				}
 			});
 	}
@@ -1176,7 +1252,7 @@ namespace SPF::Engine
 			[a_refId, a_shaderId, a_duration]() {
 				auto* refr = ObjectHandle::ResolveRefrByIdOnGameThread(a_refId);
 				auto* shader = RE::TESForm::LookupByID<RE::TESEffectShader>(a_shaderId);
-				if (refr && shader && !refr->IsDeleted()) {
+				if (refr && shader && !refr->IsDeleted() && refr->Is3DLoaded()) {
 					refr->ApplyEffectShader(shader, a_duration);
 				}
 			});
@@ -1190,7 +1266,7 @@ namespace SPF::Engine
 			[a_refId, a_artId, a_duration]() {
 				auto* refr = ObjectHandle::ResolveRefrByIdOnGameThread(a_refId);
 				auto* art = RE::TESForm::LookupByID<RE::BGSArtObject>(a_artId);
-				if (refr && art && !refr->IsDeleted()) {
+				if (refr && art && !refr->IsDeleted() && refr->Is3DLoaded()) {
 					refr->ApplyArtObject(art, a_duration);
 				}
 			});
@@ -1238,8 +1314,12 @@ namespace SPF::Engine
 	bool GameApi::AddSkillExperience(std::string a_skillName, float a_amount)
 	{
 		const auto avOpt = ParseActorValueName(a_skillName);
-		if (!avOpt || !std::isfinite(a_amount)) return false;
+		if (!avOpt || !std::isfinite(a_amount) || a_amount <= 0.0f) return false;
 		const auto skill = *avOpt;
+		// Reject non-skill actor values (e.g. Health) upfront instead of silently succeeding.
+		if (skill < RE::ActorValue::kOneHanded || skill > RE::ActorValue::kEnchanting) {
+			return false;
+		}
 		return GameThreadDispatcher::GetSingleton()->PostMutation(
 			"AddSkillExperience",
 			[skill, a_amount]() {
