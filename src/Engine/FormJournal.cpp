@@ -93,32 +93,149 @@ namespace SPF::Engine
 			a_dup->SetFormID(id, false);
 		}
 
-		void FixupWeaponClone(RE::TESForm* a_dup, RE::TESForm* a_tmpl)
+		template <class... Comps, class Form>
+		void CopyComponents(Form* a_dst, Form* a_src)
 		{
-			auto* d = a_dup ? a_dup->As<RE::TESObjectWEAP>() : nullptr;
-			auto* t = a_tmpl ? a_tmpl->As<RE::TESObjectWEAP>() : nullptr;
-			if (!d || !t || d == t) return;
-			auto* ownRanged = d->weaponData.rangedData;  // keep per-form allocation; never share pointers
-			d->weaponData = t->weaponData;
-			d->weaponData.rangedData = ownRanged;
-			if (ownRanged && t->weaponData.rangedData) *ownRanged = *t->weaponData.rangedData;
-			else if (!ownRanged) d->weaponData.rangedData = t->weaponData.rangedData;  // template data is never freed
-			d->criticalData = t->criticalData;
-			d->SetModel(t->GetModel());
-			d->SetEquipSlot(t->GetEquipSlot());
-			d->firstPersonModelObject = t->firstPersonModelObject;
-			d->impactDataSet = t->impactDataSet;
-			d->attackSound = t->attackSound;
-			d->attackSound2D = t->attackSound2D;
-			d->attackLoopSound = t->attackLoopSound;
-			d->attackFailSound = t->attackFailSound;
-			d->idleSound = t->idleSound;
-			d->equipSound = t->equipSound;
-			d->unequipSound = t->unequipSound;
-			d->pickupSound = t->pickupSound;
-			d->putdownSound = t->putdownSound;
-			d->embeddedNode = t->embeddedNode;
-			d->soundLevel = t->soundLevel;
+			(static_cast<Comps*>(a_dst)->CopyComponent(static_cast<Comps*>(a_src)), ...);
+		}
+
+		// TESForm::Copy (0x195370) is an empty no-op on WEAP/AMMO/BOOK/MISC/LIGH, so
+		// CreateDuplicateForm leaves components and type-specific data uncopied. Copy all
+		// BaseFormComponents (via virtual CopyComponent) and record data from the template.
+		void FixupClonedForm(RE::TESForm* a_dup, RE::TESForm* a_tmpl)
+		{
+			if (!a_dup || !a_tmpl || a_dup == a_tmpl) return;
+
+			if (auto* d = a_dup->As<RE::TESObjectWEAP>(); d) {
+				auto* t = a_tmpl->As<RE::TESObjectWEAP>();
+				if (!t) return;
+				d->boundData = t->boundData;
+				CopyComponents<
+					RE::TESFullName,
+					RE::TESModelTextureSwap,
+					RE::TESIcon,
+					RE::TESEnchantableForm,
+					RE::TESValueForm,
+					RE::TESWeightForm,
+					RE::TESAttackDamageForm,
+					RE::BGSDestructibleObjectForm,
+					RE::BGSEquipType,
+					RE::BGSMessageIcon,
+					RE::BGSPickupPutdownSounds,
+					RE::BGSBlockBashData,
+					RE::BGSKeywordForm,
+					RE::TESDescription>(d, t);
+				auto* ownRanged = d->weaponData.rangedData;  // keep per-form allocation; never share pointers
+				d->weaponData = t->weaponData;
+				d->weaponData.rangedData = ownRanged;
+				if (ownRanged && t->weaponData.rangedData) *ownRanged = *t->weaponData.rangedData;
+				else if (!ownRanged) d->weaponData.rangedData = t->weaponData.rangedData;  // template data is never freed
+				d->criticalData = t->criticalData;
+				if (!d->scopeArt) d->scopeArt = t->scopeArt;
+				d->firstPersonModelObject = t->firstPersonModelObject;
+				d->impactDataSet = t->impactDataSet;
+				d->attackSound = t->attackSound;
+				d->attackSound2D = t->attackSound2D;
+				d->attackLoopSound = t->attackLoopSound;
+				d->attackFailSound = t->attackFailSound;
+				d->idleSound = t->idleSound;
+				d->equipSound = t->equipSound;
+				d->unequipSound = t->unequipSound;
+				d->templateWeapon = t->templateWeapon;
+				d->embeddedNode = t->embeddedNode;
+				d->soundLevel = t->soundLevel;
+				return;
+			}
+
+			if (auto* d = a_dup->As<RE::TESAmmo>(); d) {
+				auto* t = a_tmpl->As<RE::TESAmmo>();
+				if (!t) return;
+				d->boundData = t->boundData;
+				CopyComponents<
+					RE::TESFullName,
+					RE::TESModelTextureSwap,
+					RE::TESIcon,
+					RE::BGSMessageIcon,
+					RE::TESValueForm
+#if defined(EXCLUSIVE_SKYRIM_FLAT)
+					,
+					RE::TESWeightForm
+#endif
+					>(d, t);
+				if (auto* dst = d->AsDestructibleObjectForm(); dst && t->AsDestructibleObjectForm()) {
+					dst->CopyComponent(t->AsDestructibleObjectForm());
+				}
+				if (auto* dst = d->AsPickupPutdownSoundsForm(); dst && t->AsPickupPutdownSoundsForm()) {
+					dst->CopyComponent(t->AsPickupPutdownSoundsForm());
+				}
+				if (auto* dst = d->AsDescriptionForm(); dst && t->AsDescriptionForm()) {
+					dst->CopyComponent(t->AsDescriptionForm());
+				}
+				if (auto* dst = d->AsKeywordForm(); dst && t->AsKeywordForm()) {
+					dst->CopyComponent(t->AsKeywordForm());
+				}
+				d->GetRuntimeData().data = t->GetRuntimeData().data;
+				d->GetRuntimeData().shortDesc = t->GetRuntimeData().shortDesc;
+				return;
+			}
+
+			if (auto* d = a_dup->As<RE::TESObjectBOOK>(); d) {
+				auto* t = a_tmpl->As<RE::TESObjectBOOK>();
+				if (!t) return;
+				d->boundData = t->boundData;
+				CopyComponents<
+					RE::TESFullName,
+					RE::TESModelTextureSwap,
+					RE::TESIcon,
+					RE::TESValueForm,
+					RE::TESWeightForm,
+					RE::TESDescription,
+					RE::BGSDestructibleObjectForm,
+					RE::BGSMessageIcon,
+					RE::BGSPickupPutdownSounds,
+					RE::BGSKeywordForm>(d, t);
+				d->data = t->data;
+				d->inventoryModel = t->inventoryModel;
+				d->itemCardDescription.CopyComponent(&t->itemCardDescription);
+				return;
+			}
+
+			if (auto* d = a_dup->As<RE::TESObjectMISC>(); d) {
+				auto* t = a_tmpl->As<RE::TESObjectMISC>();
+				if (!t) return;
+				d->boundData = t->boundData;
+				CopyComponents<
+					RE::TESFullName,
+					RE::TESModelTextureSwap,
+					RE::TESIcon,
+					RE::TESValueForm,
+					RE::TESWeightForm,
+					RE::BGSDestructibleObjectForm,
+					RE::BGSMessageIcon,
+					RE::BGSPickupPutdownSounds,
+					RE::BGSKeywordForm>(d, t);
+				return;
+			}
+
+			if (auto* d = a_dup->As<RE::TESObjectLIGH>(); d) {
+				auto* t = a_tmpl->As<RE::TESObjectLIGH>();
+				if (!t) return;
+				d->boundData = t->boundData;
+				CopyComponents<
+					RE::TESFullName,
+					RE::TESModelTextureSwap,
+					RE::TESIcon,
+					RE::BGSMessageIcon,
+					RE::TESWeightForm,
+					RE::TESValueForm,
+					RE::BGSDestructibleObjectForm,
+					RE::BGSEquipType>(d, t);
+				d->data = t->data;
+				d->fade = t->fade;
+				d->sound = t->sound;
+				d->emittanceColor = t->emittanceColor;
+				d->lensFlare = t->lensFlare;
+			}
 		}
 	}
 
@@ -150,7 +267,7 @@ namespace SPF::Engine
 				MoveToCloneRange(dup);
 				clonePool_[poolKey] = dup->GetFormID();
 			}
-			FixupWeaponClone(dup, tmpl);
+			FixupClonedForm(dup, tmpl);
 			const auto editorId = a_op.value("editor_id", "");
 			if (!editorId.empty() && RE::TESForm::LookupByEditorID(editorId) == nullptr) {
 				dup->SetFormEditorID(editorId.c_str());
@@ -513,7 +630,7 @@ namespace SPF::Engine
 				++skipped;
 				continue;
 			}
-			FixupWeaponClone(dup, tmpl);
+			FixupClonedForm(dup, tmpl);
 			clonePool_[poolKey] = want;
 			early[key] = want;
 			++restored;
