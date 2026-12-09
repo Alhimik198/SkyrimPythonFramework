@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import importlib.util
 import sys
@@ -283,6 +284,12 @@ class ModuleManager:
                 continue
             if path.startswith(root + "\\") or path.startswith(root + "/"):
                 sys.modules.pop(key, None)
+        # Clear cached .pyc files for local helpers so same-second + same-size edits on Windows
+        # never reload stale bytecode (matches main.py's pre-compiled AST guarantee).
+        with contextlib.suppress(OSError):
+            for pyc in module_dir.rglob("__pycache__/*.pyc"):
+                with contextlib.suppress(OSError):
+                    pyc.unlink(missing_ok=True)
 
     def _cleanup_module_runtime(self, mod_id: str, py_name: str) -> None:
         registry.deactivate_owner(mod_id)
