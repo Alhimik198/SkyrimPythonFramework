@@ -1290,8 +1290,35 @@ namespace SPF::Engine
 			[a_anchorId, a_baseFormId, a_forcePersist, a_initiallyDisabled]() -> NearbyRefSnapshot {
 				auto* anchor = ObjectHandle::ResolveRefrByIdOnGameThread(a_anchorId);
 				auto* baseForm = ObjectHandle::ResolveFormByIdOnGameThread(a_baseFormId);
-				auto* boundObj = baseForm ? baseForm->As<RE::TESBoundObject>() : nullptr;
-				if (!anchor || !boundObj) {
+				if (!anchor || (!anchor->GetParentCell() && !anchor->GetWorldspace()) || !baseForm || baseForm->IsDeleted()) {
+					return NearbyRefSnapshot{};
+				}
+				// Vanilla ObjectReference.PlaceAtMe resolves TESLevCharacter/TESLevItem lists
+				// before spawning and skips Disable() on Hazards.
+				RE::TESBoundObject* boundObj = nullptr;
+				RE::TESLeveledList* lvl = nullptr;
+				if (auto* lnpc = baseForm->As<RE::TESLevCharacter>(); lnpc) {
+					lvl = lnpc;
+				} else if (auto* litem = baseForm->As<RE::TESLevItem>(); litem) {
+					lvl = litem;
+				}
+				if (lvl) {
+					std::uint16_t level = 1;
+					if (auto* pc = RE::PlayerCharacter::GetSingleton(); pc) {
+						level = pc->GetLevel();
+					}
+					RE::BSScrapArray<RE::CALCED_OBJECT> calced;
+					lvl->CalculateCurrentFormList(level, 1, calced, 0, true);
+					for (const auto& obj : calced) {
+						if (auto* b = obj.form ? obj.form->As<RE::TESBoundObject>() : nullptr; b && !b->IsDeleted()) {
+							boundObj = b;
+							break;
+						}
+					}
+				} else {
+					boundObj = baseForm->As<RE::TESBoundObject>();
+				}
+				if (!boundObj) {
 					return NearbyRefSnapshot{};
 				}
 				auto spawned = anchor->PlaceObjectAtMe(boundObj, a_forcePersist);
@@ -1299,7 +1326,10 @@ namespace SPF::Engine
 					return NearbyRefSnapshot{};
 				}
 				if (a_initiallyDisabled) {
-					spawned->Disable();
+					const auto* spawnedBase = spawned->GetBaseObject();
+					if (!spawnedBase || !spawnedBase->Is(RE::FormType::Hazard)) {
+						spawned->Disable();
+					}
 				}
 				float dist = 0.0f;
 				if (const auto* player = RE::PlayerCharacter::GetSingleton(); player) {
