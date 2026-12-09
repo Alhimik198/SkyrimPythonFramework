@@ -230,7 +230,8 @@ namespace
 						SPF::Engine::EventBridge::GetSingleton()->EmitLifecycleEvent(
 							"game_loaded",
 							nlohmann::json{ { "success", success } });
-					});
+					},
+					false);
 				break;
 			}
 

@@ -60,6 +60,10 @@ namespace SPF::Engine
 
 	bool GameThreadDispatcher::PostMutation(std::string a_tag, std::function<void()> a_fn, bool a_sessionBound)
 	{
+		// Reject game-world mutations outside an active game session (main menu / loading screen).
+		if (a_sessionBound && !Core::SessionManager::GetSingleton()->IsInGame()) {
+			return false;
+		}
 		const auto gen = a_sessionBound ? Core::SessionManager::GetSingleton()->Generation() : 0;
 		return EnqueueTask(gen, a_sessionBound, std::move(a_tag), std::move(a_fn));
 	}
@@ -120,8 +124,9 @@ namespace SPF::Engine
 				moreLeft = !queue_.empty();
 			}
 
-			const auto currentGen = Core::SessionManager::GetSingleton()->Generation();
-			if (task.sessionBound && task.sessionGen != currentGen) {
+			const auto* session = Core::SessionManager::GetSingleton();
+			const auto  currentGen = session->Generation();
+			if (task.sessionBound && (!session->IsInGame() || task.sessionGen != currentGen)) {
 				continue;
 			}
 
