@@ -1198,9 +1198,10 @@ namespace SPF::Engine
 						it != g_savedCollisionLayers.end()) {
 						root->SetCollisionLayer(it->second);
 						g_savedCollisionLayers.erase(it);
-					} else if (root->GetCollisionLayer() == RE::COL_LAYER::kNonCollidable) {
-						root->SetCollisionLayer(RE::COL_LAYER::kStatic);
 					}
+					// No cached layer (e.g. disabled in an earlier session): leave the 3D as is.
+					// Guessing kStatic would break clutter/props; the original layer comes back
+					// from the NIF when the 3D reloads.
 				}
 			});
 	}
