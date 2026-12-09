@@ -1042,9 +1042,15 @@ namespace SPF::Engine
 				auto* targetRef = a_targetId != 0
 					? ObjectHandle::ResolveRefrByIdOnGameThread(a_targetId)
 					: static_cast<RE::TESObjectREFR*>(caster);
-				if (!caster || !magicItem) return;
+				// Vanilla Spell.Cast refuses unresolved explicit targets, permanent spells
+				// (abilities/diseases/addictions), and unloaded/detached cells.
+				if (!caster || !magicItem || magicItem->IsPermanent()) return;
+				if (a_targetId != 0 && !targetRef) return;
+				auto* cell = caster->GetParentCell();
+				if (!cell || !cell->IsAttached()) return;
 
 				if (auto* mc = caster->GetMagicCaster(RE::MagicSystem::CastingSource::kInstant); mc) {
+					mc->InterruptCast(false);
 					mc->CastSpellImmediate(
 						magicItem,
 						false,
@@ -1067,7 +1073,9 @@ namespace SPF::Engine
 				auto* spellForm = ObjectHandle::ResolveFormByIdOnGameThread(a_spellId);
 				auto* magicItem = spellForm ? spellForm->As<RE::MagicItem>() : nullptr;
 				auto* caster = a_casterId != 0 ? ObjectHandle::ResolveActorByIdOnGameThread(a_casterId) : nullptr;
-				if (!actor || !magicItem) return;
+				// In MagicTarget::DispelEffect, an empty casterHandle acts as a wildcard matching
+				// all casters; abort if an explicit a_casterId failed to resolve.
+				if (!actor || !magicItem || (a_casterId != 0 && !caster)) return;
 
 				if (auto* mt = actor->AsMagicTarget(); mt) {
 					auto casterHandle = caster ? caster->GetHandle() : RE::ActorHandle{};
