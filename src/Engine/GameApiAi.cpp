@@ -729,9 +729,12 @@ namespace SPF::Engine
 		return GameThreadDispatcher::GetSingleton()->PostMutation(
 			"ResurrectActor",
 			[a_actorId, a_resetInventory, a_attach3d]() {
-				if (auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
-					actor && !actor->IsDeleted()) {
-					actor->Resurrect(a_resetInventory, a_attach3d);
+				auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
+				// Vanilla Resurrect ignores living actors, editor StartsDead corpses (bit 9),
+				// and passes attach3d only when 3D is currently loaded.
+				if (actor && !actor->IsDeleted() && actor->IsDead() &&
+					(actor->formFlags & RE::Actor::RecordFlags::kStartsDead) == 0) {
+					actor->Resurrect(a_resetInventory, a_attach3d && (actor->Get3D() != nullptr));
 				}
 			});
 	}
@@ -744,8 +747,28 @@ namespace SPF::Engine
 			[a_actorId, a_perkId, a_rank]() {
 				auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
 				auto* perk = RE::TESForm::LookupByID<RE::BGSPerk>(a_perkId);
-				if (actor && perk && !actor->IsDeleted()) {
+				if (!actor || !perk || actor->IsDeleted()) return;
+				if (actor->IsPlayerRef()) {
 					actor->AddPerk(perk, a_rank);
+					return;
+				}
+				// Character::AddPerk is an empty no-op in Skyrim; follow po3_PapyrusExtender
+				// by updating the NPC base perk array and applying perk entries manually.
+				auto* npc = actor->GetActorBase();
+				if (!npc) return;
+				const auto rank = static_cast<std::int8_t>(std::clamp<std::uint32_t>(a_rank == 0 ? 1u : a_rank, 1u, 127u));
+				if (npc->AddPerk(perk, rank)) {
+					for (const auto& entry : perk->perkEntries) {
+						if (entry) {
+							entry->ApplyPerkEntry(actor);
+						}
+					}
+					actor->OnArmorActorValueChanged();
+					if (auto* invChanges = actor->GetInventoryChanges(); invChanges) {
+						invChanges->armorWeight = invChanges->totalWeight;
+						invChanges->totalWeight = -1.0f;
+						actor->GetActorRuntimeData().equippedWeight = -1.0f;
+					}
 				}
 			});
 	}
@@ -758,8 +781,26 @@ namespace SPF::Engine
 			[a_actorId, a_perkId]() {
 				auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
 				auto* perk = RE::TESForm::LookupByID<RE::BGSPerk>(a_perkId);
-				if (actor && perk && !actor->IsDeleted()) {
+				if (!actor || !perk || actor->IsDeleted()) return;
+				if (actor->IsPlayerRef()) {
 					actor->RemovePerk(perk);
+					return;
+				}
+				// Character::RemovePerk is an empty no-op in Skyrim; mirror AddPerk cleanup.
+				auto* npc = actor->GetActorBase();
+				if (!npc) return;
+				if (npc->RemovePerk(perk)) {
+					for (const auto& entry : perk->perkEntries) {
+						if (entry) {
+							entry->RemovePerkEntry(actor);
+						}
+					}
+					actor->OnArmorActorValueChanged();
+					if (auto* invChanges = actor->GetInventoryChanges(); invChanges) {
+						invChanges->armorWeight = invChanges->totalWeight;
+						invChanges->totalWeight = -1.0f;
+						actor->GetActorRuntimeData().equippedWeight = -1.0f;
+					}
 				}
 			});
 	}
@@ -786,8 +827,21 @@ namespace SPF::Engine
 			[a_actorId, a_wordId]() {
 				auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
 				auto* word = RE::TESForm::LookupByID<RE::TESWordOfPower>(a_wordId);
-				if (actor && word && !actor->IsDeleted()) {
-					actor->UnlockWord(word);
+				// Vanilla Game.UnlockWord only operates on the player and additionally marks the
+				// word known and unlocks matching TESShout entries so the word is actually usable.
+				if (!actor || !word || actor->IsDeleted() || !actor->IsPlayerRef()) return;
+				actor->UnlockWord(word);
+				word->SetPlayerKnows(true);
+				if (auto* dh = RE::TESDataHandler::GetSingleton(); dh) {
+					for (auto* shout : dh->GetFormArray<RE::TESShout>()) {
+						if (!shout) continue;
+						for (const auto& var : shout->variations) {
+							if (var.word == word) {
+								actor->AddShout(shout);
+								break;
+							}
+						}
+					}
 				}
 			});
 	}
@@ -1171,7 +1225,12 @@ namespace SPF::Engine
 					return;
 				}
 				if (auto* audio = RE::BSAudioManager::GetSingleton(); audio) {
-					audio->Play(a_soundFormId);
+					// BSAudioManager::Play(FormID) only accepts BGSSoundDescriptorForm (SNDR); resolve
+					// TESSound (SOUN) wrappers to their underlying descriptor so both work globally.
+					auto*      form = ObjectHandle::ResolveFormByIdOnGameThread(a_soundFormId);
+					auto*      snd = (form && !form->IsDeleted()) ? form->As<RE::TESSound>() : nullptr;
+					RE::FormID playId = (snd && snd->descriptor) ? snd->descriptor->GetFormID() : a_soundFormId;
+					audio->Play(playId);
 				}
 			});
 	}
