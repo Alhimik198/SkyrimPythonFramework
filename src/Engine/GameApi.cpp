@@ -169,6 +169,119 @@ namespace SPF::Engine
 			std::vector<ActiveEffectSnapshot>& out_;
 			std::size_t                        limit_;
 		};
+
+		// Vanilla Papyrus AddItem/RemoveItem emit player HUD notices via sAddItemtoInventory /
+		// sRemoveItemfromInventory when silent == false.
+		void NotifyPlayerInventoryChange(
+			RE::TESObjectREFR*  a_refr,
+			RE::TESBoundObject* a_item,
+			std::int32_t        a_count,
+			bool                a_added,
+			bool                a_silent)
+		{
+			if (a_silent || !a_refr || !a_refr->IsPlayerRef() || !a_item || a_count <= 0) {
+				return;
+			}
+			const char* rawName = a_item->GetName();
+			if (!rawName || !*rawName) {
+				return;
+			}
+			const char* gmstKey = a_added ? "sAddItemtoInventory" : "sRemoveItemfromInventory";
+			const char* verb = a_added ? "Added" : "Removed";
+			if (auto* gmst = RE::GameSettingCollection::GetSingleton(); gmst) {
+				if (const auto* setting = gmst->GetSetting(gmstKey); setting) {
+					if (const char* s = setting->GetString(); s && *s) {
+						verb = s;
+					}
+				}
+			}
+			const std::string msg = a_count > 1
+				? std::format("{} ({}) {}", rawName, a_count, verb)
+				: std::format("{} {}", rawName, verb);
+			RE::SendHUDMessage::ShowHUDMessage(msg.c_str());
+		}
+
+		// Vanilla ObjectReference.AddItem validates IsInventoryObject(), expands FormLists recursively,
+		// and rolls TESLevItem leveled lists via CalculateCurrentFormList instead of inserting raw LVLI forms.
+		void AddBoundOrLeveledItem(
+			RE::TESObjectREFR* a_refr,
+			RE::TESForm*       a_form,
+			std::int32_t       a_count,
+			bool               a_silent,
+			int                a_depth = 0)
+		{
+			if (!a_refr || !a_form || a_form->IsDeleted() || a_count <= 0 || a_depth > 4) {
+				return;
+			}
+			if (auto* flist = a_form->As<RE::BGSListForm>(); flist) {
+				flist->ForEachForm([&](RE::TESForm* a_entry) {
+					if (a_entry) {
+						AddBoundOrLeveledItem(a_refr, a_entry, a_count, a_silent, a_depth + 1);
+					}
+					return RE::BSContainer::ForEachResult::kContinue;
+				});
+				return;
+			}
+			if (auto* lvli = a_form->As<RE::TESLevItem>(); lvli) {
+				std::uint16_t level = 1;
+				if (auto* pc = RE::PlayerCharacter::GetSingleton(); pc) {
+					level = pc->GetLevel();
+				}
+				const auto clampedCount = static_cast<std::int16_t>(std::clamp<std::int32_t>(a_count, 1, 32767));
+				RE::BSScrapArray<RE::CALCED_OBJECT> calced;
+				lvli->CalculateCurrentFormList(level, clampedCount, calced, 0, true);
+				for (const auto& obj : calced) {
+					auto* bound = obj.form ? obj.form->As<RE::TESBoundObject>() : nullptr;
+					if (bound && !bound->IsDeleted() && bound->IsInventoryObject() && obj.count > 0) {
+						const auto resolvedCount = static_cast<std::int32_t>(obj.count);
+						a_refr->AddObjectToContainer(bound, nullptr, resolvedCount, nullptr);
+						NotifyPlayerInventoryChange(a_refr, bound, resolvedCount, true, a_silent);
+					}
+				}
+				return;
+			}
+			if (auto* bound = a_form->As<RE::TESBoundObject>(); bound && bound->IsInventoryObject()) {
+				a_refr->AddObjectToContainer(bound, nullptr, a_count, nullptr);
+				NotifyPlayerInventoryChange(a_refr, bound, a_count, true, a_silent);
+			}
+		}
+
+		// Vanilla ObjectReference.RemoveItem validates IsInventoryObject(), expands FormLists,
+		// and clamps against the current inventory count so HUD notifications never misreport 0-count removals.
+		void RemoveBoundOrListItem(
+			RE::TESObjectREFR* a_refr,
+			RE::TESForm*       a_form,
+			std::int32_t       a_count,
+			bool               a_silent,
+			int                a_depth = 0)
+		{
+			if (!a_refr || !a_form || a_form->IsDeleted() || a_count <= 0 || a_depth > 4) {
+				return;
+			}
+			if (auto* flist = a_form->As<RE::BGSListForm>(); flist) {
+				flist->ForEachForm([&](RE::TESForm* a_entry) {
+					if (a_entry) {
+						RemoveBoundOrListItem(a_refr, a_entry, a_count, a_silent, a_depth + 1);
+					}
+					return RE::BSContainer::ForEachResult::kContinue;
+				});
+				return;
+			}
+			auto* bound = a_form->As<RE::TESBoundObject>();
+			if (!bound || !bound->IsInventoryObject()) {
+				return;
+			}
+			auto counts = a_refr->GetInventoryCounts([bound](RE::TESBoundObject& a_obj) {
+				return &a_obj == bound;
+			});
+			const std::int32_t have = counts.contains(bound) ? counts[bound] : 0;
+			const std::int32_t toRemove = std::min(have, a_count);
+			if (toRemove <= 0) {
+				return;
+			}
+			a_refr->RemoveItem(bound, toRemove, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+			NotifyPlayerInventoryChange(a_refr, bound, toRemove, false, a_silent);
+		}
 	}
 
 	namespace
@@ -851,32 +964,30 @@ namespace SPF::Engine
 			false);
 	}
 
-	bool GameApi::AddItem(RE::FormID a_actorId, RE::FormID a_itemId, std::int32_t a_count, bool)
+	bool GameApi::AddItem(RE::FormID a_actorId, RE::FormID a_itemId, std::int32_t a_count, bool a_silent)
 	{
 		if (a_count <= 0 || a_itemId == 0) return false;
 		return GameThreadDispatcher::GetSingleton()->PostMutation(
 			"AddItem",
-			[a_actorId, a_itemId, a_count]() {
+			[a_actorId, a_itemId, a_count, a_silent]() {
 				auto* refr = ObjectHandle::ResolveRefrByIdOnGameThread(a_actorId);
 				auto* form = ObjectHandle::ResolveFormByIdOnGameThread(a_itemId);
-				auto* bound = form ? form->As<RE::TESBoundObject>() : nullptr;
-				if (refr && bound) {
-					refr->AddObjectToContainer(bound, nullptr, a_count, nullptr);
+				if (refr && form) {
+					AddBoundOrLeveledItem(refr, form, a_count, a_silent);
 				}
 			});
 	}
 
-	bool GameApi::RemoveItem(RE::FormID a_actorId, RE::FormID a_itemId, std::int32_t a_count, bool)
+	bool GameApi::RemoveItem(RE::FormID a_actorId, RE::FormID a_itemId, std::int32_t a_count, bool a_silent)
 	{
 		if (a_count <= 0 || a_itemId == 0) return false;
 		return GameThreadDispatcher::GetSingleton()->PostMutation(
 			"RemoveItem",
-			[a_actorId, a_itemId, a_count]() {
+			[a_actorId, a_itemId, a_count, a_silent]() {
 				auto* refr = ObjectHandle::ResolveRefrByIdOnGameThread(a_actorId);
 				auto* form = ObjectHandle::ResolveFormByIdOnGameThread(a_itemId);
-				auto* bound = form ? form->As<RE::TESBoundObject>() : nullptr;
-				if (refr && bound) {
-					refr->RemoveItem(bound, a_count, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+				if (refr && form) {
+					RemoveBoundOrListItem(refr, form, a_count, a_silent);
 				}
 			});
 	}
