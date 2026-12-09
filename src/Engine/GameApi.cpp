@@ -282,6 +282,42 @@ namespace SPF::Engine
 			a_refr->RemoveItem(bound, toRemove, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
 			NotifyPlayerInventoryChange(a_refr, bound, toRemove, false, a_silent);
 		}
+
+		// Vanilla Papyrus SetPosition/SetAngle/MoveTo require CanBeMoved() and reject dead Player.
+		bool CanMoveReference(RE::TESObjectREFR* a_refr)
+		{
+			if (!a_refr || a_refr->IsDeleted() || !a_refr->CanBeMoved()) {
+				return false;
+			}
+			if (a_refr->IsPlayerRef()) {
+				if (const auto* pc = a_refr->As<RE::Actor>(); pc && pc->IsDead()) {
+					return false;
+				}
+			}
+			return true;
+		}
+
+		// Invokes TESObjectREFR::MoveTo_Impl (private in CommonLibSSE-NG TESObjectREFR.h; same SE+AE
+		// relocation ID used in TESObjectREFR.cpp:1129) so 3D, Havok, heading, camera, and cell
+		// transitions are updated atomically like vanilla Papyrus SetPosition/SetAngle/MoveTo.
+		void MoveRefToImpl(
+			RE::TESObjectREFR*         a_refr,
+			const RE::ObjectRefHandle& a_targetHandle,
+			RE::TESObjectCELL*         a_cell,
+			RE::TESWorldSpace*         a_worldspace,
+			const RE::NiPoint3&        a_pos,
+			const RE::NiPoint3&        a_angle)
+		{
+			using func_t = void (*)(
+				RE::TESObjectREFR*,
+				const RE::ObjectRefHandle&,
+				RE::TESObjectCELL*,
+				RE::TESWorldSpace*,
+				const RE::NiPoint3&,
+				const RE::NiPoint3&);
+			static REL::Relocation<func_t> func{ RELOCATION_ID(56227, 56626) };
+			func(a_refr, a_targetHandle, a_cell, a_worldspace, a_pos, a_angle);
+		}
 	}
 
 	namespace
@@ -1441,16 +1477,14 @@ namespace SPF::Engine
 			"SetPosition",
 			[a_refId, a_x, a_y, a_z]() {
 				auto* refr = ObjectHandle::ResolveRefrByIdOnGameThread(a_refId);
-				if (!refr || refr->IsDeleted()) return;
-				const RE::NiPoint3 pos{ a_x, a_y, a_z };
-				if (auto* actor = refr->As<RE::Actor>(); actor) {
-					actor->SetPosition(pos, true);
-				} else {
-					refr->SetPosition(pos);
-					if (refr->Get3D()) {
-						refr->MoveHavok(true);
-					}
-				}
+				if (!CanMoveReference(refr)) return;
+				MoveRefToImpl(
+					refr,
+					RE::ObjectRefHandle{},
+					refr->GetParentCell(),
+					refr->GetWorldspace(),
+					RE::NiPoint3{ a_x, a_y, a_z },
+					refr->data.angle);
 			});
 	}
 
@@ -1462,10 +1496,17 @@ namespace SPF::Engine
 		return GameThreadDispatcher::GetSingleton()->PostMutation(
 			"SetAngle",
 			[a_refId, a_x, a_y, a_z]() {
-				if (auto* refr = ObjectHandle::ResolveRefrByIdOnGameThread(a_refId);
-					refr && !refr->IsDeleted()) {
-					refr->SetAngle(RE::NiPoint3{ a_x, a_y, a_z });
-				}
+				auto* refr = ObjectHandle::ResolveRefrByIdOnGameThread(a_refId);
+				if (!CanMoveReference(refr)) return;
+				// Angles stay in radians (SPF contract), routed through MoveTo_Impl so 3D, Havok,
+				// actor heading, and player camera rotate cleanly.
+				MoveRefToImpl(
+					refr,
+					RE::ObjectRefHandle{},
+					refr->GetParentCell(),
+					refr->GetWorldspace(),
+					refr->GetPosition(),
+					RE::NiPoint3{ a_x, a_y, a_z });
 			});
 	}
 
@@ -1485,16 +1526,15 @@ namespace SPF::Engine
 			[a_refId, a_targetRefId, a_offsetX, a_offsetY, a_offsetZ]() {
 				auto* refr = ObjectHandle::ResolveRefrByIdOnGameThread(a_refId);
 				auto* target = ObjectHandle::ResolveRefrByIdOnGameThread(a_targetRefId);
-				if (!refr || !target || refr->IsDeleted() || target->IsDeleted()) return;
-				refr->MoveTo(target);
-				if (a_offsetX != 0.0f || a_offsetY != 0.0f || a_offsetZ != 0.0f) {
-					const auto pos = target->GetPosition() + RE::NiPoint3{ a_offsetX, a_offsetY, a_offsetZ };
-					if (auto* actor = refr->As<RE::Actor>(); actor) {
-						actor->SetPosition(pos, true);
-					} else {
-						refr->SetPosition(pos);
-					}
-				}
+				if (!CanMoveReference(refr) || !target || target->IsDeleted()) return;
+				const auto pos = target->GetPosition() + RE::NiPoint3{ a_offsetX, a_offsetY, a_offsetZ };
+				MoveRefToImpl(
+					refr,
+					target->GetHandle(),
+					target->GetParentCell(),
+					target->GetWorldspace(),
+					pos,
+					target->data.angle);
 			});
 	}
 
