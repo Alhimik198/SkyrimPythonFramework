@@ -6,6 +6,15 @@
 - Python modules moved to `Data/PythonScripts/<module>/` (was `SKSE/Plugins/SkyrimPythonFramework/scripts`),
   so a script mod is just `MyMod/PythonScripts/my_module/`. `module_settings.json` stays in the plugin folder.
 - `kill_actor` uses `KillImpl` (ragdoll, death event) instead of `KillImmediate` (body froze standing).
+- Full `GameApi` / `FormJournal` / `GameThreadDispatcher` audit fixes aligning engine calls with vanilla Papyrus / SKSE / `po3_PapyrusExtender`:
+  - `ModActorValue` modifies `kPermanent`; `AddItem`/`RemoveItem` honor `silent` HUD messages, `IsInventoryObject()`, `TESLevItem`, and `BGSListForm`; `EquipItem`/`UnequipItem` add missing items, equip full ammo stacks, check `!IsDead()`/`IsInventoryObject()`, and strip `kCannotWear`.
+  - `CastSpell`/`DispelSpell` guard unresolved target/caster handles, permanent spells, and detached cells, calling `InterruptCast(false)` before `CastSpellImmediate`.
+  - `SetPosition`/`SetAngle`/`MoveTo` route through atomic `MoveTo_Impl` with `CanBeMoved()` and dead-player guards; `PlaceAtMe` validates parent cell/worldspace and resolves `TESLevCharacter`/`TESLevItem`.
+  - `SetActivationBlocked` sets `kGameOnlyExtra`; `SetEssential`/`SetProtected` enforce mutual exclusion, use `SetFlagBit`, and only mutate shared base `TESNPC` when unique; `StartCombat`/`StopCombat`/`EvaluatePackage`/`StopQuest` add vanilla checks and `stoppedCombat`.
+  - NPC support for `AddPerk`/`RemovePerk` (`TESNPC` + `perkEntries`), full player `UnlockWord` (`SetPlayerKnows(true)` + matching shouts), `ResurrectActor` `StartsDead`/`Get3D()` guards, `TESSound` resolution in `PlaySound`, `SetDontMove` (`kRestrained`/`kAlive` + `StopMoving`), `SetPlayerTeammate` (`teammateCount`), `SetAlpha` (`HighProcessData` + `UpdateAlpha`), `SetLock` (`SetOpenState` + `AddLock` + `UpdateCrosshairs`), live `SetRefCollision` (character controller / collision layer), `AddSkillExperience` skill-range validation, and 3D/dead/player guards across `GameApiAi`.
+  - `FormJournal`: generalized `FixupClonedForm` across `WEAP`/`AMMO`/`BOOK`/`MISC`/`LIGH` (`CopyComponent` + type data) in both `Apply` and `PreloadClonesFromCosave`.
+  - `GameThreadDispatcher`: reject/skip `sessionBound` tasks outside an active game session (`EmitGameLoaded` runs non-session-bound).
+- Added disabled-by-default `examples/api_smoke_test` module (`Shift+F9`, `Tests & Debug`) for in-game verification of `GameApi` fixes.
 - Display name is now **The Elder Python Scrolls** (DLL, folder and `spf` package names unchanged).
 - Control Center modules tab: per-module enable checkbox (applied instantly, saved in
   `module_settings.json`, overrides the manifest), user categories (add / rename / reorder /
