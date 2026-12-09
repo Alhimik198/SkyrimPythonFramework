@@ -279,7 +279,7 @@ sys.stderr = _SpfLogStream(_spf_native.log_error)
 			py::module_ runtimeLoop = py::module_::import("spf.runtime_loop");
 			py::object  pyMonotonic = py::module_::import("time").attr("monotonic");
 			const std::string scriptsDirUtf8 = Core::Paths::PathToUtf8(Core::Paths::GetScriptsDir());
-			runtimeLoop.attr("bootstrap")(scriptsDirUtf8);
+			runtimeLoop.attr("bootstrap")(scriptsDirUtf8, Core::Paths::PathToUtf8(Core::Paths::GetDataRootDir()));
 
 			ready_.store(true, std::memory_order_release);
 			logger::info("PythonRuntime ready; scripts directory: '{}'", scriptsDirUtf8);

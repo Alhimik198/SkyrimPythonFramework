@@ -67,7 +67,7 @@ def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> Non
 
     # Test MO2 mod deployment preserving custom scripts + setting python_home
     mo2_mod = tmp_path / "mo2_mods" / "SkyrimPythonFramework"
-    custom_dir = mo2_mod / "SKSE" / "Plugins" / "SkyrimPythonFramework" / "scripts" / "user_custom"
+    custom_dir = mo2_mod / "PythonScripts" / "user_custom"
     custom_dir.mkdir(parents=True)
     (custom_dir / "main.py").write_text("keep = True\n", encoding="utf-8")
 
@@ -83,14 +83,8 @@ def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> Non
         mo2_mod / "SKSE" / "Plugins" / "SkyrimPythonFramework.ini"
     ).read_text(encoding="utf-8")
     ls_manifest = json.loads(
-        (
-            mo2_mod
-            / "SKSE"
-            / "Plugins"
-            / "SkyrimPythonFramework"
-            / "scripts"
-            / "last_stand_mechanic"
-            / "spf_module.json"
-        ).read_text(encoding="utf-8")
+        (mo2_mod / "PythonScripts" / "last_stand_mechanic" / "spf_module.json").read_text(
+            encoding="utf-8"
+        )
     )
     assert ls_manifest["enabled"] is False

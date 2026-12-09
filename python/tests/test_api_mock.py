@@ -231,5 +231,6 @@ def test_typings_examples_and_staging_tool(tmp_path) -> None:
     staged_py = out_spf / "python"
     assert (staged_py / "Lib" / "os.pyc").is_file()
     assert not list(staged_py.glob("*.zip")) and not (staged_py / "python.exe").exists()
-    assert (out_spf / "scripts" / "hello_player" / "main.py").is_file()
-    assert (out_spf / "scripts" / "last_stand_mechanic" / "main.py").is_file()
+    modules_dir = out_spf.parent.parent.parent / "PythonScripts"
+    assert (modules_dir / "hello_player" / "main.py").is_file()
+    assert (modules_dir / "last_stand_mechanic" / "main.py").is_file()

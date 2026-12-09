@@ -3,6 +3,9 @@
 
 ## Unreleased — The Elder Python Scrolls
 
+- Python modules moved to `Data/PythonScripts/<module>/` (was `SKSE/Plugins/SkyrimPythonFramework/scripts`),
+  so a script mod is just `MyMod/PythonScripts/my_module/`. `module_settings.json` stays in the plugin folder.
+- `kill_actor` uses `KillImpl` (ragdoll, death event) instead of `KillImmediate` (body froze standing).
 - Display name is now **The Elder Python Scrolls** (DLL, folder and `spf` package names unchanged).
 - Control Center modules tab: per-module enable checkbox (applied instantly, saved in
   `module_settings.json`, overrides the manifest), user categories (add / rename / reorder /

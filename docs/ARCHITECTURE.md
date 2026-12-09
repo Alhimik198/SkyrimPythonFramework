@@ -8,7 +8,7 @@ SPF separates **external authoring** (Cursor / VS Code / Pyright / pytest) from 
   External Python Development (Cursor / VS Code + typings/spf/*.pyi)
                      │
                      ▼  (Ctrl+S to scripts/)
-      Data/SKSE/Plugins/SkyrimPythonFramework/scripts/
+      Data/PythonScripts/
                      │
                      ▼
      FileWatcher (ReadDirectoryChangesW + 500 ms mtime polling + debounce)

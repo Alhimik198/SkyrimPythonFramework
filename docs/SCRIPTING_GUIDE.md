@@ -36,7 +36,7 @@
 
 ## 1. Быстрый старт
 
-Модули лежат в `Data/SKSE/Plugins/SkyrimPythonFramework/scripts/<id модуля>/`. Если моды ставятся через MO2, удобнее сделать свой мод с такой же структурой.
+Модули лежат в `Data/PythonScripts/<id модуля>/` (по аналогии с `Data/Scripts` у Papyrus). Мод со скриптом для MO2 выглядит так: `MyMod/PythonScripts/my_module/main.py`. Сколько бы таких модов ни было, MO2 сольёт их в одну папку.
 
 Создайте папку `scripts/my_first/` и положите в неё два файла.
 
@@ -1103,7 +1103,7 @@ my_module._ouch(ev)
 |---|---|---|
 | `[Runtime] enabled` | `true` | Включить SPF. |
 | `python_home` | пусто | Путь к интерпретатору. Пусто — встроенный. Относительный путь ищется от папки игры, затем от `Data`. |
-| `scripts_dir` | пусто | Папка модулей. Пусто — `SKSE/Plugins/SkyrimPythonFramework/scripts`. |
+| `scripts_dir` | пусто | Папка модулей. Пусто — `Data/PythonScripts`. Относительный путь считается от `Data`. |
 | `hot_reload` | `true` | Горячая перезагрузка. |
 | `debounce_ms` | `250` | Задержка перед перезагрузкой. |
 | `write_bytecode` | `false` | Писать `__pycache__`. |

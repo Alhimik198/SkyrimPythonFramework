@@ -74,12 +74,13 @@ namespace SPF::Core
 			if (!customWide.empty()) {
 				std::filesystem::path custom(customWide);
 				if (custom.is_relative()) {
-					custom = GetDataRootDir() / custom;
+					custom = GetGameDataDir() / custom;
 				}
 				return custom.lexically_normal();
 			}
 		}
-		return GetDataRootDir() / L"scripts";
+		// Data/PythonScripts/<module>/ - one short folder that every MO2 mod can add modules to.
+		return GetGameDataDir() / L"PythonScripts";
 	}
 
 	std::filesystem::path Paths::GetLibDir()

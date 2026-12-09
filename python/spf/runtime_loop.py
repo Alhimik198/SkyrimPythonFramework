@@ -173,14 +173,18 @@ def _run_repl(code: str) -> None:
         report("info", f">>> {code}")
 
 
-def bootstrap(scripts_dir: str) -> None:
-    """Discover and load all enabled SPF modules from `scripts_dir`."""
+def bootstrap(scripts_dir: str, settings_dir: str = "") -> None:
+    """Discover and load all enabled SPF modules from `scripts_dir`.
+
+    ``settings_dir`` holds ``module_settings.json`` (the plugin data folder); by default the
+    parent of ``scripts_dir``.
+    """
     global _manager, _last_state_pub_sec
     path = Path(scripts_dir)
     path.mkdir(parents=True, exist_ok=True)
     guard.configure()
     sandbox.install()
-    _manager = ModuleManager(path)
+    _manager = ModuleManager(path, settings_dir=Path(settings_dir) if settings_dir else None)
     loaded = _manager.load_all()
     bus._sync_subscriptions()
     _last_state_pub_sec = -1.0

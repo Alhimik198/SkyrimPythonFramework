@@ -39,10 +39,11 @@ class ModuleManager:
 
     NAMESPACE_PREFIX = "spf_mods"
 
-    def __init__(self, scripts_dir: Path) -> None:
+    def __init__(self, scripts_dir: Path, *, settings_dir: Path | None = None) -> None:
         self.scripts_dir = Path(scripts_dir)
         self.modules: dict[str, LoadedModuleState] = {}
-        self.settings = ModuleSettings(self.scripts_dir.parent / "module_settings.json")
+        settings_root = Path(settings_dir) if settings_dir else self.scripts_dir.parent
+        self.settings = ModuleSettings(settings_root / "module_settings.json")
         module_settings.active_settings = self.settings
 
     def read_manifest(self, manifest_path: Path) -> ModuleManifest:

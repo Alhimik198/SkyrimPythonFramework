@@ -85,6 +85,7 @@ def stage_spf_layout(
     embed_source: Path | None = None,
     *,
     with_examples: bool = False,
+    scripts_dir: Path | None = None,
 ) -> dict[str, str | bool]:
     """Build Data/SKSE/Plugins/SkyrimPythonFramework layout using pathlib.Path."""
     root = _repo_root()
@@ -92,7 +93,9 @@ def stage_spf_layout(
 
     python_dir = target_spf_dir / "python"
     lib_dir = target_spf_dir / "lib"
-    scripts_dir = target_spf_dir / "scripts"
+    # Modules live in Data/PythonScripts; target_spf_dir is Data/SKSE/Plugins/SkyrimPythonFramework.
+    if scripts_dir is None:
+        scripts_dir = target_spf_dir.parent.parent.parent / "PythonScripts"
     storage_dir = target_spf_dir / "storage"
 
     if embed_source is not None:
@@ -114,6 +117,7 @@ def stage_spf_layout(
     has_pth = any(python_dir.glob("python*._pth"))
     return {
         "spf_dir": str(target_spf_dir),
+        "scripts_dir": str(scripts_dir),
         "python_dir": str(python_dir),
         "has_python313_dll": has_dll,
         "has_blocking_pth": has_pth,

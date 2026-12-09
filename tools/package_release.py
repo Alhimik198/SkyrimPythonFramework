@@ -60,7 +60,7 @@ def deploy_to_mo2_mod(
 
     dst_skse = mod_dir / "SKSE" / "Plugins"
     dst_spf = dst_skse / "SkyrimPythonFramework"
-    dst_scripts = dst_spf / "scripts"
+    dst_scripts = mod_dir / "PythonScripts"
     dst_src_scripts = mod_dir / "Source" / "Scripts"
     dst_skse.mkdir(parents=True, exist_ok=True)
     dst_spf.mkdir(parents=True, exist_ok=True)
@@ -85,11 +85,10 @@ def deploy_to_mo2_mod(
             ini_text,
             count=1,
         )
-    target_scripts_dir = (
-        scripts_dir
-        if scripts_dir is not None
-        else (None if use_vfs_scripts_dir else str(dst_scripts))
-    )
+    # Default (empty INI value) is Data/PythonScripts through the MO2 VFS; only an explicit
+    # scripts_dir is written. use_vfs_scripts_dir is kept for old callers.
+    del use_vfs_scripts_dir
+    target_scripts_dir = scripts_dir
     if target_scripts_dir is not None:
         ini_text = re.sub(
             r"(?m)^scripts_dir\s*=.*$",
@@ -99,7 +98,7 @@ def deploy_to_mo2_mod(
         )
     dst_ini.write_text(ini_text, encoding="utf-8")
 
-    # Replace lib/spf cleanly while preserving user custom scripts in scripts/.
+    # Replace lib/spf cleanly while preserving user modules in PythonScripts/.
     dst_lib_spf = dst_spf / "lib" / "spf"
     if dst_lib_spf.exists():
         shutil.rmtree(dst_lib_spf)
@@ -109,7 +108,7 @@ def deploy_to_mo2_mod(
     if src_python.is_dir():
         shutil.copytree(src_python, dst_spf / "python", dirs_exist_ok=True)
 
-    src_scripts = src_spf / "scripts"
+    src_scripts = stage_dir / "PythonScripts"
     if src_scripts.is_dir():
         for entry in src_scripts.iterdir():
             if entry.is_dir():
@@ -193,7 +192,7 @@ def build_release_package(
         shutil.copytree(root / "lang", spf_dir / "lang", dirs_exist_ok=True)
     # Examples ship disabled (except the harmless greeting): installing SPF as a dependency
     # must not change gameplay. Users enable them in the Control Center or the manifest.
-    for manifest_file in (spf_dir / "scripts").glob("*/spf_module.json"):
+    for manifest_file in (stage_dir / "PythonScripts").glob("*/spf_module.json"):
         data = json.loads(manifest_file.read_text(encoding="utf-8"))
         if data.get("id") != "hello_player" and data.get("enabled", True):
             data["enabled"] = False
@@ -305,7 +304,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--no-examples",
         action="store_true",
-        help="Exclude example script modules from scripts/",
+        help="Exclude example script modules from PythonScripts/",
     )
     parser.add_argument(
         "--deploy-mod-dir",
