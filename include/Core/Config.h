@@ -41,11 +41,18 @@ namespace SPF::Core
 
 		void          Load();
 		RuntimeConfig Get() const;
+		// Values from the INI alone, without the ui_settings.json panel-hotkey override.
+		RuntimeConfig ReadIniOnly() const;
+		// Changes the Control Center hotkey now. a_persist=true saves it to ui_settings.json,
+		// false removes the saved override (the INI value applies again on next start).
+		void SetUiToggle(std::uint32_t a_vk, bool a_shift, bool a_ctrl, bool a_alt, bool a_persist);
+		static std::filesystem::path UiSettingsPath();
 
 	private:
 		ConfigManager() = default;
 
 		mutable std::mutex mutex_;
 		RuntimeConfig      config_{};
+		RuntimeConfig      iniConfig_{};
 	};
 }

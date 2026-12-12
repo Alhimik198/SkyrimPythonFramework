@@ -2,6 +2,8 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- Control Center hotkey can be changed in the panel (Registered Hotkeys → Change); saved to
+  `ui_settings.json`, overrides `toggle_vk` from the INI. "Reset to default" returns to the INI value.
 
 - Python modules moved to `Data/PythonScripts/<module>/` (was `SKSE/Plugins/SkyrimPythonFramework/scripts`),
   so a script mod is just `MyMod/PythonScripts/my_module/`. `module_settings.json` stays in the plugin folder.

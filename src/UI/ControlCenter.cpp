@@ -1490,13 +1490,63 @@ namespace SPF::UI
 				ImGui::TableNextColumn();
 				ImGui::TextUnformatted(combo.c_str());
 				ImGui::TableNextColumn();
-				ImGui::TextUnformatted(T("Control Center (INI)"));
+				ImGui::TextUnformatted(T("Control Center"));
 				ImGui::TableNextColumn();
 				ImGui::Text(T("0x%02X"), cfg.uiToggleVk);
 				ImGui::TableNextColumn();
 				ImGui::TextColored(
 					conflict ? ImVec4(0.95f, 0.50f, 0.25f, 1.0f) : ImVec4(0.4f, 0.9f, 0.4f, 1.0f),
 					conflict ? T("Conflict!") : T("Active"));
+				ImGui::SameLine();
+				static int  panelKeyIndex = 0;
+				static bool panelShift = false, panelCtrl = false, panelAlt = false;
+				if (ImGui::SmallButton(T("Change##panel_hotkey"))) {
+					panelKeyIndex = 0;
+					for (int ki = 0; ki < static_cast<int>(kEditableKeys.size()); ++ki) {
+						if (kEditableKeys[ki] == cfg.uiToggleVk) panelKeyIndex = ki;
+					}
+					panelShift = cfg.uiToggleShift;
+					panelCtrl = cfg.uiToggleCtrl;
+					panelAlt = cfg.uiToggleAlt;
+					ImGui::OpenPopup("spf_panel_hotkey");
+				}
+				if (ImGui::BeginPopup("spf_panel_hotkey")) {
+					ImGui::TextUnformatted(T("Control Center hotkey"));
+					ImGui::SetNextItemWidth(140.0f);
+					const auto preview = FormatCombo(kEditableKeys[panelKeyIndex], false, false, false);
+					if (ImGui::BeginCombo("##panel_key", preview.c_str(), ImGuiComboFlags_HeightLarge)) {
+						for (int ki = 0; ki < static_cast<int>(kEditableKeys.size()); ++ki) {
+							const auto name = FormatCombo(kEditableKeys[ki], false, false, false);
+							if (ImGui::Selectable(name.c_str(), ki == panelKeyIndex)) panelKeyIndex = ki;
+						}
+						ImGui::EndCombo();
+					}
+					ImGui::Checkbox("Shift##panel", &panelShift);
+					ImGui::SameLine();
+					ImGui::Checkbox("Ctrl##panel", &panelCtrl);
+					ImGui::SameLine();
+					ImGui::Checkbox("Alt##panel", &panelAlt);
+					const auto vk = kEditableKeys[panelKeyIndex];
+					const bool same = vk == cfg.uiToggleVk && panelShift == cfg.uiToggleShift &&
+					                  panelCtrl == cfg.uiToggleCtrl && panelAlt == cfg.uiToggleAlt;
+					if (!same && countMatches(vk, panelShift, panelCtrl, panelAlt) > 0) {
+						ImGui::TextColored(ImVec4(0.95f, 0.50f, 0.25f, 1.0f), "%s", T("Already used by another hotkey!"));
+					}
+					if (ImGui::Button(T("Apply"))) {
+						Core::ConfigManager::GetSingleton()->SetUiToggle(vk, panelShift, panelCtrl, panelAlt, true);
+						ImGui::CloseCurrentPopup();
+					}
+					ImGui::SameLine();
+					if (ImGui::Button(T("Reset to default"))) {
+						const auto ini = Core::ConfigManager::GetSingleton()->ReadIniOnly();
+						Core::ConfigManager::GetSingleton()->SetUiToggle(ini.uiToggleVk, ini.uiToggleShift, ini.uiToggleCtrl, ini.uiToggleAlt, false);
+						ImGui::CloseCurrentPopup();
+					}
+					ImGui::SameLine();
+					if (ImGui::Button(T("Cancel"))) ImGui::CloseCurrentPopup();
+					ImGui::TextDisabled("%s", T("Saved to ui_settings.json; overrides toggle_vk in the INI."));
+					ImGui::EndPopup();
+				}
 			}
 
 			for (const auto& hk : hotkeys) {

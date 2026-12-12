@@ -2,6 +2,9 @@
 #include "Core/Paths.h"
 #include "Core/StringUtils.h"
 
+#include <fstream>
+#include <nlohmann/json.hpp>
+
 namespace SPF::Core
 {
 	namespace
@@ -121,9 +124,64 @@ namespace SPF::Core
 			}
 		}
 
+		const RuntimeConfig iniOnly = loaded;
+		// A panel hotkey chosen in the Control Center (ui_settings.json) overrides the INI.
+		{
+			std::ifstream in(UiSettingsPath(), std::ios::binary);
+			const auto    j = in ? nlohmann::json::parse(in, nullptr, false) : nlohmann::json{};
+			if (j.is_object() && j.contains("panel_hotkey") && j["panel_hotkey"].is_object()) {
+				const auto& hk = j["panel_hotkey"];
+				const auto  vk = hk.value("vk", 0u);
+				if (vk >= 0x08 && vk <= 0xFE) {
+					loaded.uiToggleVk = vk;
+					loaded.uiToggleShift = hk.value("shift", false);
+					loaded.uiToggleCtrl = hk.value("ctrl", false);
+					loaded.uiToggleAlt = hk.value("alt", false);
+					logger::info("[Config] Panel hotkey overridden from ui_settings.json (vk=0x{:02X}).", vk);
+				}
+			}
+		}
+
 		std::scoped_lock lk(mutex_);
 		config_ = std::move(loaded);
+		iniConfig_ = iniOnly;
 		logger::info("[Config] Loaded '{}'.", Paths::PathToUtf8(path));
+	}
+
+	std::filesystem::path ConfigManager::UiSettingsPath()
+	{
+		return Paths::GetDataRootDir() / L"ui_settings.json";
+	}
+
+	void ConfigManager::SetUiToggle(std::uint32_t a_vk, bool a_shift, bool a_ctrl, bool a_alt, bool a_persist)
+	{
+		{
+			std::scoped_lock lk(mutex_);
+			config_.uiToggleVk = a_vk;
+			config_.uiToggleShift = a_shift;
+			config_.uiToggleCtrl = a_ctrl;
+			config_.uiToggleAlt = a_alt;
+		}
+		const auto     path = UiSettingsPath();
+		nlohmann::json j;
+		if (std::ifstream in(path, std::ios::binary); in) j = nlohmann::json::parse(in, nullptr, false);
+		if (!j.is_object()) j = nlohmann::json::object();
+		if (a_persist) {
+			j["panel_hotkey"] = { { "vk", a_vk }, { "shift", a_shift }, { "ctrl", a_ctrl }, { "alt", a_alt } };
+		} else {
+			j.erase("panel_hotkey");
+		}
+		std::error_code ec;
+		std::filesystem::create_directories(path.parent_path(), ec);
+		std::ofstream out(path, std::ios::binary | std::ios::trunc);
+		out << j.dump(2);
+		logger::info("[Config] Panel hotkey set to vk=0x{:02X} S={} C={} A={}{}.", a_vk, a_shift, a_ctrl, a_alt,
+			a_persist ? "" : " (INI default)");
+	}
+
+	RuntimeConfig ConfigManager::ReadIniOnly() const
+	{
+		return iniConfig_;
 	}
 
 	RuntimeConfig ConfigManager::Get() const
