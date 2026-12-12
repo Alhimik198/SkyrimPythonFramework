@@ -827,6 +827,7 @@ namespace SPF::UI
 	bool ControlCenter::InitImGui()
 	{
 		if (imguiInitialized_.load(std::memory_order_acquire)) return true;
+		if (imguiInitFailed_) return false;
 
 		auto* data = RE::BSGraphics::Renderer::GetRendererDataSingleton();
 		if (!data) return false;
@@ -834,7 +835,7 @@ namespace SPF::UI
 		device_ = reinterpret_cast<ID3D11Device*>(data->forwarder);
 		context_ = reinterpret_cast<ID3D11DeviceContext*>(data->context);
 		hwnd_ = reinterpret_cast<HWND>(data->renderWindows[0].hWnd);
-		if (!device_ || !context_ || !hwnd_) return false;
+		if (!device_ || !context_ || !hwnd_ || !::IsWindow(hwnd_)) return false;
 
 		AttachWindowHook();
 
@@ -873,8 +874,15 @@ namespace SPF::UI
 			style.ScaleAllSizes(scale);
 		}
 
-		if (!ImGui_ImplWin32_Init(hwnd_) || !ImGui_ImplDX11_Init(device_, context_)) {
-			logger::error("[UI::ControlCenter] ImGui Win32/DX11 backend init failed.");
+		const bool win32Ok = ImGui_ImplWin32_Init(hwnd_);
+		if (!win32Ok || !ImGui_ImplDX11_Init(device_, context_)) {
+			// Do not leak a context per frame and do not retry forever: disable the overlay.
+			logger::error("[UI::ControlCenter] ImGui Win32/DX11 backend init failed; overlay disabled.");
+			if (win32Ok) ImGui_ImplWin32_Shutdown();
+			ImGui::DestroyContext(imguiContext_);
+			imguiContext_ = nullptr;
+			monoFont_ = nullptr;
+			imguiInitFailed_ = true;
 			return false;
 		}
 
@@ -2267,8 +2275,8 @@ namespace SPF::UI
 
 		if (self->HasInteractiveUiOpen()) {
 			if (a_msg == WM_MOUSEWHEEL) {
-				const float delta = static_cast<float>(GET_WHEEL_DELTA_WPARAM(a_wParam)) / static_cast<float>(WHEEL_DELTA);
-				self->AddMouseWheel(delta);
+				// The wheel already reaches ImGui through the game's DirectInput queue
+				// (ProcessInputQueueHook / safety sink); adding it here scrolled twice per notch.
 				return TRUE;
 			}
 			if (self->imguiInitialized_.load(std::memory_order_acquire)) {

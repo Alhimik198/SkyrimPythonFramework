@@ -1,4 +1,4 @@
-﻿#include "Core/StringUtils.h"
+#include "Core/StringUtils.h"
 #include "Engine/GameApi.h"
 #include "Engine/FormJournal.h"
 #include "Engine/GameThreadDispatcher.h"

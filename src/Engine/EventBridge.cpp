@@ -20,6 +20,26 @@ namespace SPF::Engine
 			return a_ptr ? a_ptr->GetFormID() : 0;
 		}
 
+		// Some plugins (e.g. dMenu 1.0 "dmenu_updateSettings") send ModCallbackEvent with only the
+		// first 16 bytes initialised, so `sender` may be stack garbage. Read it defensively.
+		RE::FormID ReadFormIdSeh(const RE::TESForm* a_form) noexcept
+		{
+			__try {
+				return a_form->GetFormID();
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return 0;
+			}
+		}
+
+		RE::FormID SafeFormId(const RE::TESForm* a_form) noexcept
+		{
+			const auto addr = reinterpret_cast<std::uintptr_t>(a_form);
+			if (addr < 0x10000 || (addr & 0x7u) != 0) return 0;
+			const auto fid = ReadFormIdSeh(a_form);
+			if (fid == 0 || RE::TESForm::LookupByID(fid) != a_form) return 0;
+			return fid;
+		}
+
 		const char* ActionTypeName(SKSE::ActionEvent::Type a_type) noexcept
 		{
 			switch (a_type) {
@@ -496,8 +516,8 @@ namespace SPF::Engine
 			nlohmann::json{
 				{ "event_name", std::string(a_event->eventName.c_str()) },
 				{ "str_arg", std::string(a_event->strArg.c_str()) },
-				{ "num_arg", a_event->numArg },
-				{ "sender_form_id", a_event->sender ? a_event->sender->GetFormID() : 0 }
+				{ "num_arg", std::isfinite(a_event->numArg) ? a_event->numArg : 0.0f },
+				{ "sender_form_id", SafeFormId(a_event->sender) }
 			}
 		});
 		return RE::BSEventNotifyControl::kContinue;

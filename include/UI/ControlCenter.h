@@ -153,6 +153,7 @@ namespace SPF::UI
 		std::atomic<bool>          inputHookInstalled_{ false };
 		std::atomic<bool>          fallbackSinkInstalled_{ false };
 		std::atomic<bool>          imguiInitialized_{ false };
+		bool                       imguiInitFailed_{ false };
 		std::atomic<bool>          panelOpen_{ false };
 		std::atomic<float>         pendingWheel_{ 0.0f };
 		std::atomic<int>           inQueueHookDepth_{ 0 };
