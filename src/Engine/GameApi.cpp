@@ -733,6 +733,7 @@ namespace SPF::Engine
 				if (!tes || !origin) return out;
 
 				const auto originPos = origin->GetPosition();
+				std::vector<std::pair<float, RE::TESObjectREFR*>> hits;
 				tes->ForEachReferenceInRange(origin, radius, [&](RE::TESObjectREFR* a_ref) {
 					if (!a_ref || a_ref == origin || a_ref->IsDeleted()) {
 						return RE::BSContainer::ForEachResult::kContinue;
@@ -748,19 +749,19 @@ namespace SPF::Engine
 						return RE::BSContainer::ForEachResult::kContinue;
 					}
 
-					out.push_back(BuildNearbyRefSnapshot(a_ref, dist));
-
-					if (out.size() >= maxResults * 4) {
-						return RE::BSContainer::ForEachResult::kStop;
-					}
+					// No early stop: the engine visits refs in arbitrary order, so stopping after N hits
+					// could drop the nearest ones. Collect cheap (distance, ref) pairs, build snapshots
+					// only for the nearest maxResults below.
+					hits.emplace_back(dist, a_ref);
 					return RE::BSContainer::ForEachResult::kContinue;
 				});
 
-				std::sort(out.begin(), out.end(), [](const NearbyRefSnapshot& a, const NearbyRefSnapshot& b) {
-					return a.distance < b.distance;
-				});
-				if (out.size() > maxResults) {
-					out.resize(maxResults);
+				const auto byDist = [](const auto& a, const auto& b) { return a.first < b.first; };
+				const std::size_t keep = std::min(hits.size(), maxResults);
+				std::partial_sort(hits.begin(), hits.begin() + keep, hits.end(), byDist);
+				out.reserve(keep);
+				for (std::size_t i = 0; i < keep; ++i) {
+					out.push_back(BuildNearbyRefSnapshot(hits[i].second, hits[i].first));
 				}
 				return out;
 			});
@@ -1839,12 +1840,14 @@ namespace SPF::Engine
 				out.name = id.name;
 
 				RE::TESForm* inspectForm = form;
+				out.baseFormType = id.formType;
 				if (auto* refr = form->AsReference(); refr) {
 					if (const char* disp = refr->GetDisplayFullName(); disp && *disp) {
 						out.name = disp;
 					}
 					if (auto* baseObj = refr->GetBaseObject(); baseObj) {
 						inspectForm = baseObj;
+						out.baseFormType = static_cast<std::uint8_t>(baseObj->GetFormType());
 					}
 				}
 

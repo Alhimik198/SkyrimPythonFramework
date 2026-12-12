@@ -2,6 +2,9 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- `spf.off`/`bus.unsubscribe` now remove bound methods; behaviours with `form_types` match placed
+  items by their base type (`FormDetailsSnapshot.base_form_type`); `get_references_in_range` scans
+  the whole radius before taking the nearest N (it used to stop early and could miss the nearest).
 - UI: re-rendering a window no longer adds duplicate `ui_action` listeners (one click ran its
   callback many times). `NearbyRefSnapshot.base_form_type` gives the base object type (ALCH, INGR...).
 - Control Center hotkey can be changed in the panel (Registered Hotkeys → Change); saved to

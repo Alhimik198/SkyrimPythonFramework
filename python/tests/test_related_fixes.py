@@ -1,0 +1,52 @@
+"""Regressions: unsubscribing bound methods, behaviour form_types on placed references."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+from spf import behaviors
+from spf.events import bus
+from spf.types import FormDetailsSnapshot
+
+ALCH = 46
+REFR = 61
+
+
+class _Listener:
+    def __init__(self) -> None:
+        self.hits = 0
+
+    def on_event(self, _ev: object) -> None:
+        self.hits += 1
+
+
+def test_unsubscribe_bound_method() -> None:
+    listener = _Listener()
+    bus.subscribe("test_bound_unsub", listener.on_event)
+    assert bus.unsubscribe(listener.on_event) == 1
+    assert "test_bound_unsub" not in bus._listeners
+
+
+def test_form_details_base_type_defaults_to_form_type() -> None:
+    snap = FormDetailsSnapshot.from_dict({"valid": True, "form_id": 1, "form_type": ALCH})
+    assert snap.base_form_type == ALCH
+
+
+def _registration(form_types: set[int]) -> SimpleNamespace:
+    return SimpleNamespace(
+        has_static_filter=False,
+        keywords_lower=(),
+        form_types=form_types,
+        predicate=None,
+    )
+
+
+def test_behavior_form_types_match_base_of_reference(monkeypatch) -> None:
+    mgr = behaviors.BehaviorManager()
+    details = FormDetailsSnapshot.from_dict(
+        {"valid": True, "form_id": 0x1234, "form_type": REFR, "base_form_type": ALCH}
+    )
+    monkeypatch.setattr(mgr, "_get_details_cached", lambda _fid: details)
+    assert mgr._matches(_registration({ALCH}), 0x1234, SimpleNamespace(payload={}))
+    assert mgr._matches(_registration({REFR}), 0x1234, SimpleNamespace(payload={}))
+    assert not mgr._matches(_registration({41}), 0x1234, SimpleNamespace(payload={}))

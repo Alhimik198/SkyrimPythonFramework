@@ -111,7 +111,9 @@ class EventBus:
             if isinstance(callback_or_id, int):
                 after = [s for s in before if s.sub_id != callback_or_id]
             else:
-                after = [s for s in before if s.callback is not callback_or_id]
+                after = [
+                    s for s in before if s.callback != callback_or_id
+                ]  # == so bound methods match
             removed += len(before) - len(after)
             if after:
                 self._listeners[name] = after

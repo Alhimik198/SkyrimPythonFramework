@@ -166,6 +166,7 @@ namespace SPF::Engine
 		std::string                  pluginName;
 		std::string                  stableKey;
 		std::uint8_t                 formType{ 0 };
+		std::uint8_t                 baseFormType{ 0 };  // for references: type of the base object, else = formType
 		std::string                  editorId;
 		std::string                  name;
 		std::int32_t                 value{ 0 };

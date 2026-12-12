@@ -297,6 +297,7 @@ namespace
 		d["plugin_name"] = a_d.pluginName;
 		d["stable_key"] = a_d.stableKey;
 		d["form_type"] = a_d.formType;
+		d["base_form_type"] = a_d.baseFormType;
 		d["editor_id"] = a_d.editorId;
 		d["name"] = a_d.name;
 		d["value"] = a_d.value;

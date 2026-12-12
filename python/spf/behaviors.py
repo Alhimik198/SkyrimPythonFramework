@@ -319,7 +319,10 @@ class BehaviorManager:
             details = self._get_details_cached(form_id)
             if details is None:
                 return False
-            if reg.form_types and details.form_type not in reg.form_types:
+            # A placed item is a REFR: accept the reference type or its base object type.
+            if reg.form_types and not (
+                {details.form_type, details.base_form_type} & reg.form_types
+            ):
                 return False
             if reg.keywords_lower:
                 det_kws = {kw.lower() for kw in details.keywords}

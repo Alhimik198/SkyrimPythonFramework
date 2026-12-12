@@ -394,6 +394,8 @@ class FormDetailsSnapshot:
     form_type: int
     editor_id: str
     name: str
+    # For references: type of the base object (ALCH, WEAP...); otherwise equals form_type.
+    base_form_type: int = 0
     value: int = 0
     weight: float = 0.0
     keywords: tuple[str, ...] = ()
@@ -419,6 +421,7 @@ class FormDetailsSnapshot:
             plugin_name=str(data.get("plugin_name", "")),
             stable_key=str(data.get("stable_key", "")),
             form_type=int(data.get("form_type", 0)),
+            base_form_type=int(data.get("base_form_type", data.get("form_type", 0))),
             editor_id=str(data.get("editor_id", "")),
             name=str(data.get("name", "")),
             value=int(data.get("value", 0)),
