@@ -130,6 +130,7 @@ namespace SPF::Engine
 		Vec3         pos{};
 		RE::FormID   baseFormId{ 0 };
 		std::string  baseEditorId;
+		std::uint8_t baseFormType{ 0 };  // type of the base object (ALCH, INGR, WEAP...); formType is the REFR/ACHR itself
 		bool         isDisabled{ false };
 		bool         isLocked{ false };
 		bool         is3dLoaded{ false };

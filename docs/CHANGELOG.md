@@ -2,6 +2,8 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- UI: re-rendering a window no longer adds duplicate `ui_action` listeners (one click ran its
+  callback many times). `NearbyRefSnapshot.base_form_type` gives the base object type (ALCH, INGR...).
 - Control Center hotkey can be changed in the panel (Registered Hotkeys → Change); saved to
   `ui_settings.json`, overrides `toggle_vk` from the INI. "Reset to default" returns to the INI value.
 

@@ -526,10 +526,10 @@ class UiManager:
 
     def _ensure_listening(self) -> None:
         action_subs = bus._listeners.get("ui_action", ())
-        if not any(s.callback is self._on_ui_action for s in action_subs):
+        if not any(s.callback == self._on_ui_action for s in action_subs):
             bus.subscribe("ui_action", self._on_ui_action, owner="__spf_ui_internal__")
         close_subs = bus._listeners.get("ui_window_closed", ())
-        if not any(s.callback is self._on_window_closed for s in close_subs):
+        if not any(s.callback == self._on_window_closed for s in close_subs):
             bus.subscribe("ui_window_closed", self._on_window_closed, owner="__spf_ui_internal__")
 
     def _register_surface(self, surface: UiSurface) -> None:

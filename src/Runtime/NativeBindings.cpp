@@ -162,6 +162,7 @@ namespace
 		d["pos"] = Vec3ToDict(a_r.pos);
 		d["base_form_id"] = a_r.baseFormId;
 		d["base_editor_id"] = a_r.baseEditorId;
+		d["base_form_type"] = a_r.baseFormType;
 		d["is_disabled"] = a_r.isDisabled;
 		d["is_locked"] = a_r.isLocked;
 		d["is_3d_loaded"] = a_r.is3dLoaded;

@@ -99,6 +99,7 @@ namespace SPF::Engine
 
 			if (const auto* base = a_ref->GetBaseObject(); base) {
 				snap.baseFormId = base->GetFormID();
+				snap.baseFormType = static_cast<std::uint8_t>(base->GetFormType());
 				if (const char* bed = base->GetFormEditorID(); bed) {
 					snap.baseEditorId = bed;
 				}

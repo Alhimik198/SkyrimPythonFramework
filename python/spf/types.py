@@ -298,6 +298,8 @@ class NearbyRefSnapshot:
     pos: Vec3
     base_form_id: int = 0
     base_editor_id: str = ""
+    # Type of the base object (46 = ALCH, 30 = INGR, 41 = WEAP...). form_type is the reference.
+    base_form_type: int = 0
     is_disabled: bool = False
     is_locked: bool = False
     is_3d_loaded: bool = False
@@ -316,6 +318,7 @@ class NearbyRefSnapshot:
             pos=Vec3.from_dict(data.get("pos")),
             base_form_id=int(data.get("base_form_id", 0)),
             base_editor_id=str(data.get("base_editor_id", "")),
+            base_form_type=int(data.get("base_form_type", 0)),
             is_disabled=bool(data.get("is_disabled", False)),
             is_locked=bool(data.get("is_locked", False)),
             is_3d_loaded=bool(data.get("is_3d_loaded", False)),

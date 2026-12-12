@@ -417,7 +417,7 @@
   - `from_dict(data: 'dict[str, Any]') -> 'NativeCommandSpec'`
 - **class `NativePluginSpec`** — NativePluginSpec(id: 'str', version: 'str', commands: 'tuple[NativeCommandSpec, ...]')
   - `from_dict(data: 'dict[str, Any]') -> 'NativePluginSpec'`
-- **class `NearbyRefSnapshot`** — NearbyRefSnapshot(form_id: 'int', stable_key: 'str', name: 'str', editor_id: 'str', form_type: 'int', is_actor: 'bool', is_dead: 'bool', distance: 'float', pos: 'Vec3', base_form_id: 'int' = 0, base_editor_id: 'str' = '', is_disabled: 'bool' = False, is_locked: 'bool' = False, is_3d_loaded: 'bool' = False)
+- **class `NearbyRefSnapshot`** — NearbyRefSnapshot(form_id: 'int', stable_key: 'str', name: 'str', editor_id: 'str', form_type: 'int', is_actor: 'bool', is_dead: 'bool', distance: 'float', pos: 'Vec3', base_form_id: 'int' = 0, base_editor_id: 'str' = '', base_form_type: 'int' = 0, is_disabled: 'bool' = False, is_locked: 'bool' = False, is_3d_loaded: 'bool' = False)
   - `from_dict(data: 'dict[str, Any]') -> 'NearbyRefSnapshot'`
 - **class `OptionalPluginStatus`** — OptionalPluginStatus(name: 'str', dll_name: 'str', loaded: 'bool')
   - `from_dict(data: 'dict[str, Any]') -> 'OptionalPluginStatus'`
