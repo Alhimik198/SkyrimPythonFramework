@@ -83,7 +83,8 @@ namespace SPF::UI
 			if (spec.maxVal < spec.minVal) {
 				std::swap(spec.minVal, spec.maxVal);
 			}
-			spec.width = std::max(0.0f, FiniteOr(a_w, "width", 0.0f));
+			// Negative sizes keep ImGui semantics (-1 = stretch to the right edge).
+			spec.width = std::clamp(FiniteOr(a_w, "width", 0.0f), -4096.0f, 4096.0f);
 			spec.height = std::max(0.0f, FiniteOr(a_w, "height", 0.0f));
 			if (a_w.contains("default_open") && a_w["default_open"].is_boolean()) {
 				spec.defaultOpen = a_w["default_open"].get<bool>();

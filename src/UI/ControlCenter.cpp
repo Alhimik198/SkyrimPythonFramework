@@ -2152,7 +2152,7 @@ namespace SPF::UI
 			ImGui::SetNextWindowBgAlpha(w.bgAlpha);
 
 			bool openFlag = true;
-			const std::string titleWithId = std::format("{}##SPFWIN_{}", w.title, w.id);
+			const std::string titleWithId = std::format("{}###SPFWIN_{}", w.title, w.id);  // ### keeps the window id when the title changes
 			if (ImGui::Begin(titleWithId.c_str(), &openFlag)) {
 				DrawCustomWidgets(w, true);
 			}
