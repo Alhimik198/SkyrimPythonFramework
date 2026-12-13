@@ -376,6 +376,58 @@ namespace SPF::Engine
 			});
 	}
 
+	bool GameApi::TravelToRef(RE::FormID a_actorId, RE::FormID a_targetId, float a_radius, std::uint8_t a_speed)
+	{
+		if (a_actorId == 0 || a_targetId == 0 || !std::isfinite(a_radius)) return false;
+		const auto radius = static_cast<std::uint32_t>(std::clamp(a_radius, 16.0f, 4096.0f));
+		const auto speed = std::min<std::uint8_t>(a_speed, 3);
+		return GameThreadDispatcher::GetSingleton()->PostMutation(
+			"TravelToRef",
+			[a_actorId, a_targetId, radius, speed]() {
+				auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
+				auto* target = ObjectHandle::ResolveRefrByIdOnGameThread(a_targetId);
+				if (!actor || !target || actor->IsDeleted() || actor->IsDead() || actor->IsDisabled() ||
+					target->IsDeleted() || actor->IsPlayerRef()) {
+					return;
+				}
+				auto* pkg = RE::TESPackage::CreatePackage(RE::PACKAGE_TYPE::kTravel);
+				if (!pkg) {
+					SKSE::log::warn("[GameApi] TravelToRef: CreatePackage(kTravel) returned null");
+					return;
+				}
+				if (!pkg->packLoc) {
+					// The engine allocates package parts on its heap; do the same so it can free them.
+					auto* loc = RE::malloc<RE::PackageLocation>();
+					if (!loc) return;
+					std::memset(static_cast<void*>(loc), 0, sizeof(RE::PackageLocation));
+					if (!SKSE::stl::emplace_vtable(loc)) { RE::free(loc); return; }
+					pkg->packLoc = loc;
+				}
+				pkg->packLoc->locType = RE::PackageLocation::Type::kNearReference;
+				pkg->packLoc->rad = radius;
+				std::construct_at(&pkg->packLoc->data.refHandle, target->GetHandle());
+				pkg->packData.packFlags.set(RE::PACKAGE_DATA::GeneralFlag::kCreated,
+					RE::PACKAGE_DATA::GeneralFlag::kPreferredSpeed);
+				pkg->packData.maxSpeed = static_cast<RE::PACKAGE_DATA::PreferredSpeed>(speed);
+				// temp + created: the engine owns and frees it when the package ends or is replaced.
+				actor->PutCreatedPackage(pkg, true, true, true);
+				actor->EvaluatePackage(true, false);
+			});
+	}
+
+	bool GameApi::ClearTravelPackage(RE::FormID a_actorId)
+	{
+		if (a_actorId == 0) return false;
+		return GameThreadDispatcher::GetSingleton()->PostMutation(
+			"ClearTravelPackage",
+			[a_actorId]() {
+				if (auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
+					actor && !actor->IsDeleted() && !actor->IsPlayerRef()) {
+					actor->EvaluatePackage(true, true);  // resetAI drops the temp package
+				}
+			});
+	}
+
 	bool GameApi::EndInterruptPackage(RE::FormID a_actorId, bool a_skipDialogue)
 	{
 		if (a_actorId == 0) return false;

@@ -143,6 +143,14 @@ class InMemoryAiMixin:
             "put_created_package", actor_id, package_id, temp_package, allow_from_furniture
         )
 
+    def travel_to_ref(
+        self, actor_id: int, target_id: int, radius: float = 64.0, speed: int = 0
+    ) -> bool:
+        return self._record_ai("travel_to_ref", actor_id, target_id, radius, speed)
+
+    def clear_travel_package(self, actor_id: int) -> bool:
+        return self._record_ai("clear_travel_package", actor_id)
+
     def end_interrupt_package(self, actor_id: int, skip_dialogue: bool = False) -> bool:
         return self._record_ai("end_interrupt_package", actor_id, skip_dialogue)
 

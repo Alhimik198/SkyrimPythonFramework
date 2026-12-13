@@ -197,6 +197,9 @@ namespace SPF::Runtime
 		a_m.def("put_created_package", &SPF::Engine::GameApi::PutCreatedPackage,
 			py::arg("actor_id"), py::arg("package_id"),
 			py::arg("temp_package") = true, py::arg("allow_from_furniture") = true);
+		a_m.def("travel_to_ref", &SPF::Engine::GameApi::TravelToRef,
+			py::arg("actor_id"), py::arg("target_id"), py::arg("radius") = 64.0f, py::arg("speed") = 0);
+		a_m.def("clear_travel_package", &SPF::Engine::GameApi::ClearTravelPackage, py::arg("actor_id"));
 		a_m.def("end_interrupt_package", &SPF::Engine::GameApi::EndInterruptPackage,
 			py::arg("actor_id"), py::arg("skip_dialogue") = false);
 		a_m.def("stop_alarm_on_actor", &SPF::Engine::GameApi::StopAlarmOnActor,

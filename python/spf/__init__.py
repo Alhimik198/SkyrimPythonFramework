@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from spf import papyrus
 from spf.actor_ai import (
+    TRAVEL_FAST_WALK,
+    TRAVEL_JOG,
+    TRAVEL_RUN,
+    TRAVEL_WALK,
     activate_ref,
     add_form_to_list,
     add_perk,
@@ -17,6 +21,7 @@ from spf.actor_ai import (
     clear_headtrack_target,
     clear_look_at,
     clear_quest_alias,
+    clear_travel_package,
     create_detection_event,
     draw_weapon,
     enable_ai,
@@ -77,6 +82,7 @@ from spf.actor_ai import (
     stop_alarm_on_actor,
     stop_current_idle,
     stop_moving,
+    travel_to_ref,
     trespass_alarm,
     unlock_word,
 )
@@ -513,6 +519,12 @@ __all__ = [
     "print_console",
     "probe_optional_skyrim_plugins",
     "put_created_package",
+    "travel_to_ref",
+    "clear_travel_package",
+    "TRAVEL_WALK",
+    "TRAVEL_JOG",
+    "TRAVEL_RUN",
+    "TRAVEL_FAST_WALK",
     "register_mechanic",
     "registry",
     "release_weather_override",

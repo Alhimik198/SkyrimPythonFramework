@@ -136,6 +136,28 @@ def put_created_package(
     )
 
 
+TRAVEL_WALK, TRAVEL_JOG, TRAVEL_RUN, TRAVEL_FAST_WALK = 0, 1, 2, 3
+
+
+def travel_to_ref(
+    actor_id: int, target_id: int, *, radius: float = 64.0, speed: int = TRAVEL_WALK
+) -> bool:
+    """Send an NPC to `target_id` with a runtime-created temp Travel package.
+
+    Unlike `Actor.PathToReference` it overrides the NPC's own schedule (sandbox, eating,
+    wandering) and gets them out of furniture, until they arrive within `radius` or
+    `clear_travel_package` is called. Arrival is not reported: poll the distance.
+    """
+    return bool(
+        get_backend().travel_to_ref(int(actor_id), int(target_id), float(radius), int(speed))
+    )
+
+
+def clear_travel_package(actor_id: int) -> bool:
+    """Drop a package from `travel_to_ref` and let the NPC return to its schedule."""
+    return bool(get_backend().clear_travel_package(int(actor_id)))
+
+
 def end_interrupt_package(actor_id: int, *, skip_dialogue: bool = False) -> bool:
     """Terminate an actor's active interrupt/flee package and resume normal AI."""
     return bool(get_backend().end_interrupt_package(int(actor_id), bool(skip_dialogue)))

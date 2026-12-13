@@ -471,6 +471,11 @@ namespace SPF::Engine
 			RE::FormID a_packageId,
 			bool       a_tempPackage = true,
 			bool       a_allowFromFurniture = true);
+		// Runtime-created temp Travel package to a reference: overrides the actor's own schedule
+		// (sandbox/eat/wander) until it arrives or ClearTravelPackage is called. speed: 0 walk,
+		// 1 jog, 2 run, 3 fast walk.
+		static bool TravelToRef(RE::FormID a_actorId, RE::FormID a_targetId, float a_radius = 64.0f, std::uint8_t a_speed = 0);
+		static bool ClearTravelPackage(RE::FormID a_actorId);
 		static bool EndInterruptPackage(RE::FormID a_actorId, bool a_skipDialogue = false);
 		static bool StopAlarmOnActor(RE::FormID a_actorId);
 		static bool SetHeadtrackTarget(RE::FormID a_actorId, RE::FormID a_targetRefId, std::uint32_t a_type = 2);

@@ -2,6 +2,10 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- `spf.travel_to_ref(actor, target, radius=, speed=)` / `spf.clear_travel_package(actor)`: a
+  runtime-created temp Travel package. Unlike `Actor.PathToReference` it overrides the NPC's own
+  schedule (sandbox/eat/wander) and gets them out of furniture.
+- AE 1.6.x: `get_actor_extended` no longer crashes (`Actor::IsInBleedout` has no AE address).
 - `spf.off`/`bus.unsubscribe` now remove bound methods; behaviours with `form_types` match placed
   items by their base type (`FormDetailsSnapshot.base_form_type`); `get_references_in_range` scans
   the whole radius before taking the nearest N (it used to stop early and could miss the nearest).

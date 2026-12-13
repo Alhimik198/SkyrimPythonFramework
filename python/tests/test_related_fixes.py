@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import spf
 from spf import behaviors
 from spf.events import bus
 from spf.types import FormDetailsSnapshot
@@ -50,3 +51,8 @@ def test_behavior_form_types_match_base_of_reference(monkeypatch) -> None:
     assert mgr._matches(_registration({ALCH}), 0x1234, SimpleNamespace(payload={}))
     assert mgr._matches(_registration({REFR}), 0x1234, SimpleNamespace(payload={}))
     assert not mgr._matches(_registration({41}), 0x1234, SimpleNamespace(payload={}))
+
+
+def test_travel_to_ref_is_exposed_and_recorded():
+    assert spf.travel_to_ref(0x501, 0x14, radius=100.0, speed=spf.TRAVEL_JOG) is True
+    assert spf.clear_travel_package(0x501) is True
