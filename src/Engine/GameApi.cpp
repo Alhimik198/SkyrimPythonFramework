@@ -580,7 +580,8 @@ namespace SPF::Engine
 				out.isBlocking = actor->IsBlocking();
 				out.isCasting = actor->IsCasting(nullptr);
 				out.isGhost = actor->IsGhost();
-				out.isInBleedout = actor->IsInBleedout();
+				// Actor::IsInBleedout has no AE address in CommonLib (RELOCATION_ID(48461, 0)) -> CTD on 1.6.x.
+				out.isInBleedout = actor->AsActorState()->GetLifeState() == RE::ACTOR_LIFE_STATE::kBleedout;
 				out.isOnMount = actor->IsOnMount();
 				out.isOverEncumbered = actor->IsOverEncumbered();
 				out.isStaggering = actor->IsStaggering();
