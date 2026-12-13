@@ -6,7 +6,7 @@ import json
 import re
 import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import Any
 
 from spf._backend import get_backend, get_current_owner, json_default
@@ -178,10 +178,23 @@ def get_references_in_range(
     max_results: int = 64,
     *,
     actors_only: bool = False,
+    base_form_types: Iterable[int] | None = None,
 ) -> list[NearbyRefSnapshot] | None:
-    raw = get_backend().get_references_in_range(
-        int(origin_id), float(radius), int(max_results), bool(actors_only)
-    )
+    """Nearest refs within `radius` (at most 256). `base_form_types` keeps only refs whose base
+    object has one of these types (46 ALCH, 32 MISC...); it filters before the cap, so use it in
+    busy cells instead of filtering a big list in Python."""
+    if base_form_types:
+        raw = get_backend().get_references_in_range(
+            int(origin_id),
+            float(radius),
+            int(max_results),
+            bool(actors_only),
+            [int(t) for t in base_form_types],
+        )
+    else:
+        raw = get_backend().get_references_in_range(
+            int(origin_id), float(radius), int(max_results), bool(actors_only)
+        )
     if raw is None:
         return None
     return [NearbyRefSnapshot.from_dict(item) for item in raw]

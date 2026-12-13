@@ -2,6 +2,8 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- `get_references_in_range(..., base_form_types=[...])` filters by base object type natively,
+  before the 256-result cap (in towns the nearest 256 refs are mostly statics, so items were missed).
 - `get_ref_details` adds `has_start_position`, `start_pos`, `start_angle` (radians): where the plugin
   placed the reference (ExtraStartingPosition). False for runtime-created refs.
 - `spf.travel_to_ref(actor, target, radius=, speed=)` / `spf.clear_travel_package(actor)`: a

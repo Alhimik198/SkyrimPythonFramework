@@ -321,7 +321,8 @@ namespace SPF::Engine
 			RE::FormID  a_originId,
 			float       a_radius,
 			std::size_t a_maxResults = 64,
-			bool        a_actorsOnly = false);
+			bool        a_actorsOnly = false,
+			std::vector<std::uint8_t> a_baseFormTypes = {});  // empty = any; else base object types
 		static std::optional<NearbyRefSnapshot>                  GetCrosshairRef();
 		static std::optional<float>                              GetGraphVariableFloat(RE::FormID a_actorId, std::string_view a_varName);
 		static std::optional<std::int32_t>                       GetGraphVariableInt(RE::FormID a_actorId, std::string_view a_varName);

@@ -66,3 +66,13 @@ def test_ref_details_start_position_parsed():
     )
     assert d.has_start_position and d.start_pos is not None and d.start_pos.z == 3
     assert RefDetailsSnapshot.from_dict({"valid": True}).start_pos is None
+
+
+def test_references_in_range_base_type_filter():
+    backend = spf.api.get_backend()
+    backend.nearby_refs = [
+        {"form_id": 1, "distance": 10.0, "form_type": 61, "base_form_type": 46},
+        {"form_id": 2, "distance": 5.0, "form_type": 61, "base_form_type": 24},
+    ]
+    refs = spf.get_references_in_range(0x14, 100.0, 10, base_form_types=[46])
+    assert [r.form_id for r in refs] == [1]

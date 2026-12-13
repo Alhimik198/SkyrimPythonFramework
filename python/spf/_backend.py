@@ -219,12 +219,16 @@ class InMemoryBackend(InMemoryAiMixin):
         radius: float = 1024.0,
         max_results: int = 64,
         actors_only: bool = False,
+        base_form_types: list[int] | None = None,
     ) -> list[dict[str, Any]] | None:
         del origin_id
+        types = set(base_form_types or ())
         filtered = [
             r
             for r in self.nearby_refs
-            if float(r.get("distance", 0.0)) <= radius and (not actors_only or r.get("is_actor"))
+            if float(r.get("distance", 0.0)) <= radius
+            and (not actors_only or r.get("is_actor"))
+            and (not types or int(r.get("base_form_type", r.get("form_type", 0))) in types)
         ]
         filtered.sort(key=lambda item: float(item.get("distance", 0.0)))
         return filtered[:max_results]

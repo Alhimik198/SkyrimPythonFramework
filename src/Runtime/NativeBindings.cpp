@@ -507,14 +507,15 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 		return res ? py::object(py::int_(*res)) : py::none();
 	}, py::arg("observer_id"), py::arg("target_id"));
 
-	m.def("get_references_in_range", [](std::uint32_t a_originId, float a_radius, std::size_t a_maxResults, bool a_actorsOnly) -> py::object {
+	m.def("get_references_in_range", [](std::uint32_t a_originId, float a_radius, std::size_t a_maxResults, bool a_actorsOnly, std::vector<std::uint8_t> a_baseFormTypes) -> py::object {
 		std::optional<std::vector<SPF::Engine::NearbyRefSnapshot>> refs;
 		{
 			SPF::Runtime::WorkerRelease release;
-			refs = SPF::Engine::GameApi::GetReferencesInRange(a_originId, a_radius, a_maxResults, a_actorsOnly);
+			refs = SPF::Engine::GameApi::GetReferencesInRange(a_originId, a_radius, a_maxResults, a_actorsOnly, std::move(a_baseFormTypes));
 		}
 		return refs ? py::object(NearbyRefsToList(*refs)) : py::none();
-	}, py::arg("origin_id"), py::arg("radius") = 1024.0f, py::arg("max_results") = 64, py::arg("actors_only") = false);
+	}, py::arg("origin_id"), py::arg("radius") = 1024.0f, py::arg("max_results") = 64, py::arg("actors_only") = false,
+		py::arg("base_form_types") = std::vector<std::uint8_t>{});
 
 	m.def("get_crosshair_ref", []() -> py::object {
 		std::optional<SPF::Engine::NearbyRefSnapshot> snap;
