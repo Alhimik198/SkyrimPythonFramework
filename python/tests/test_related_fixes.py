@@ -56,3 +56,13 @@ def test_behavior_form_types_match_base_of_reference(monkeypatch) -> None:
 def test_travel_to_ref_is_exposed_and_recorded():
     assert spf.travel_to_ref(0x501, 0x14, radius=100.0, speed=spf.TRAVEL_JOG) is True
     assert spf.clear_travel_package(0x501) is True
+
+
+def test_ref_details_start_position_parsed():
+    from spf.types import RefDetailsSnapshot
+
+    d = RefDetailsSnapshot.from_dict(
+        {"valid": True, "has_start_position": True, "start_pos": {"x": 1, "y": 2, "z": 3}}
+    )
+    assert d.has_start_position and d.start_pos is not None and d.start_pos.z == 3
+    assert RefDetailsSnapshot.from_dict({"valid": True}).start_pos is None

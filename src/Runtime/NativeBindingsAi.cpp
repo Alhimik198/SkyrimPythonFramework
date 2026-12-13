@@ -24,6 +24,9 @@ namespace
 		d["form_type"] = a_r.formType;
 		d["pos"] = SPF::Runtime::Vec3ToPyDict(a_r.pos);
 		d["angle"] = SPF::Runtime::Vec3ToPyDict(a_r.angle);
+		d["has_start_position"] = a_r.hasStartPosition;
+		d["start_pos"] = SPF::Runtime::Vec3ToPyDict(a_r.startPos);
+		d["start_angle"] = SPF::Runtime::Vec3ToPyDict(a_r.startAngle);
 		d["scale"] = a_r.scale;
 		d["cell_form_id"] = a_r.cellFormId;
 		d["worldspace_form_id"] = a_r.worldspaceFormId;

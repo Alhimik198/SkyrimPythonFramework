@@ -506,6 +506,11 @@ class RefDetailsSnapshot:
     is_off_limits: bool
     has_quest_object: bool
     is_activation_blocked: bool
+    # Where the plugin placed the reference (angles in radians); has_start_position is False for
+    # runtime-created refs (dropped by the player, spawned by scripts).
+    has_start_position: bool = False
+    start_pos: Vec3 | None = None
+    start_angle: Vec3 | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> RefDetailsSnapshot:
@@ -537,6 +542,9 @@ class RefDetailsSnapshot:
             is_off_limits=bool(data.get("is_off_limits", False)),
             has_quest_object=bool(data.get("has_quest_object", False)),
             is_activation_blocked=bool(data.get("is_activation_blocked", False)),
+            has_start_position=bool(data.get("has_start_position", False)),
+            start_pos=Vec3.from_dict(data["start_pos"]) if data.get("start_pos") else None,
+            start_angle=Vec3.from_dict(data["start_angle"]) if data.get("start_angle") else None,
         )
 
 

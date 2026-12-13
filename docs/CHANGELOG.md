@@ -2,6 +2,8 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- `get_ref_details` adds `has_start_position`, `start_pos`, `start_angle` (radians): where the plugin
+  placed the reference (ExtraStartingPosition). False for runtime-created refs.
 - `spf.travel_to_ref(actor, target, radius=, speed=)` / `spf.clear_travel_package(actor)`: a
   runtime-created temp Travel package. Unlike `Actor.PathToReference` it overrides the NPC's own
   schedule (sandbox/eat/wander) and gets them out of furniture.

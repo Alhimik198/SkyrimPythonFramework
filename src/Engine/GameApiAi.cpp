@@ -183,6 +183,12 @@ namespace SPF::Engine
 				out.pos = Vec3{ p.x, p.y, p.z };
 				const auto a = refr->GetAngle();
 				out.angle = Vec3{ a.x, a.y, a.z };
+				if (const auto* sp = refr->extraList.GetByType<RE::ExtraStartingPosition>(); sp) {
+					const auto& fp = sp->startPosition;
+					out.hasStartPosition = true;
+					out.startPos = Vec3{ fp.pos.x, fp.pos.y, fp.pos.z };
+					out.startAngle = Vec3{ fp.rot.x, fp.rot.y, fp.rot.z };
+				}
 				out.scale = refr->GetScale();
 
 				if (const auto* cell = refr->GetParentCell(); cell) {

@@ -215,6 +215,11 @@ namespace SPF::Engine
 		std::uint8_t formType{ 0 };
 		Vec3         pos{};
 		Vec3         angle{};
+		// Where the plugin placed it (ExtraStartingPosition); false for runtime-created refs or
+		// refs the engine keeps no start for.
+		bool         hasStartPosition{ false };
+		Vec3         startPos{};
+		Vec3         startAngle{};
 		float        scale{ 1.0f };
 		RE::FormID   cellFormId{ 0 };
 		RE::FormID   worldspaceFormId{ 0 };
