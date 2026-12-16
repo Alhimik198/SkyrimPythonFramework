@@ -19,6 +19,11 @@ namespace SPF::Engine
 		// Called once per frame from the frame hooks (any thread): queues one game-thread tick.
 		void OnFrame();
 
+		// Hooks Projectile::AddImpact (vfunc 0xBD) on every projectile class, so the impact
+		// is reported even when the projectile is deleted in the same frame (spell missiles).
+		void InstallImpactHooks();
+		void OnImpact(RE::Projectile* a_proj, RE::TESObjectREFR* a_ref, const RE::NiPoint3& a_loc);
+
 	private:
 		ProjectileWatcher() = default;
 
@@ -44,6 +49,7 @@ namespace SPF::Engine
 		std::atomic<bool> scheduled_{ false };
 		std::uint64_t     frame_{ 0 };
 		std::uint64_t     sessionGen_{ 0 };
-		std::unordered_map<const RE::Projectile*, Tracked> tracked_;  // game thread only
+		std::mutex        trackedLock_;  // AddImpact may run off the main thread
+		std::unordered_map<const RE::Projectile*, Tracked> tracked_;
 	};
 }

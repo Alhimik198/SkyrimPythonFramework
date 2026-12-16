@@ -3,6 +3,7 @@
 #include "Core/Paths.h"
 #include "Core/SessionManager.h"
 #include "Engine/CombatHook.h"
+#include "Engine/ProjectileWatcher.h"
 #include "Engine/CombatRuleEngine.h"
 #include "Engine/EventBridge.h"
 #include "Engine/FormJournal.h"
@@ -174,6 +175,7 @@ namespace
 				SPF::Engine::EventBridge::GetSingleton()->InstallSinks();
 				SPF::Engine::GameApi::BuildActorValueNameCache();
 				SPF::Papyrus::PapyrusEventHook::GetSingleton()->Install();
+				SPF::Engine::ProjectileWatcher::GetSingleton()->InstallImpactHooks();
 				SPF::UI::ControlCenter::GetSingleton()->VerifyHooksAtDataLoaded();
 				SPF::UI::ControlCenter::GetSingleton()->InstallFallbackInputSinkIfNeeded();
 				SPF::UI::SmfPanel::Register();
