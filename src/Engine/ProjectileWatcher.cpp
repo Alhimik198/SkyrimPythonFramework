@@ -55,6 +55,12 @@ namespace SPF::Engine
 		}
 		if (a_enabled) {
 			logger::info("[ProjectileWatcher] Enabled (per-frame projectile impact tracking).");
+		}
+	}
+
+	void ProjectileWatcher::OnFrame()
+	{
+		if (enabled_.load(std::memory_order_acquire)) {
 			Schedule();
 		}
 	}
@@ -69,8 +75,9 @@ namespace SPF::Engine
 			scheduled_.store(false, std::memory_order_release);
 			return;
 		}
-		// An SKSE task added while tasks run executes next frame: re-adding it from Tick()
-		// gives one tick per frame on the game thread, only while enabled.
+		// Never re-add from inside the task: SKSE drains its queue until empty, so a task
+		// that re-queues itself spins the main thread forever. OnFrame() (per-frame hooks)
+		// queues at most one tick at a time.
 		taskIfc->AddTask([]() {
 			auto* self = ProjectileWatcher::GetSingleton();
 			self->scheduled_.store(false, std::memory_order_release);
@@ -79,7 +86,6 @@ namespace SPF::Engine
 				return;
 			}
 			self->Tick();
-			self->Schedule();
 		});
 	}
 

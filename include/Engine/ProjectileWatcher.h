@@ -16,6 +16,9 @@ namespace SPF::Engine
 		// Called by EventBridge when the subscription mask changes.
 		void SetEnabled(bool a_enabled);
 
+		// Called once per frame from the frame hooks (any thread): queues one game-thread tick.
+		void OnFrame();
+
 	private:
 		ProjectileWatcher() = default;
 
