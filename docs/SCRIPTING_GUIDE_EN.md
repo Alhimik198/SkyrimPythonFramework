@@ -1,0 +1,1198 @@
+# SPF Scripting Guide
+
+*Also available in [Russian (Русская версия)](SCRIPTING_GUIDE.md).*
+
+This guide explains how to write modules for The Elder Python Scrolls: from your first script to mechanics, UI, Papyrus interop, and data persistence. The full list of functions with exact signatures is in [API_REFERENCE.md](API_REFERENCE.md) (generated from code). For an overview of how the framework works, see [MOD_DESCRIPTION.md](MOD_DESCRIPTION.md).
+
+Table of Contents:
+
+1. [Quick Start](#1-quick-start)
+2. [Module: Structure and Manifest](#2-module-structure-and-manifest)
+3. [Module and Game Lifecycle](#3-module-and-game-lifecycle)
+4. [The Core Rule: Threads and Time](#4-the-core-rule-threads-and-time)
+5. [Events](#5-events)
+6. [Hotkeys](#6-hotkeys)
+7. [Timers](#7-timers)
+8. [Async Tasks (async/await)](#8-async-tasks-asyncawait)
+9. [Reading Game State](#9-reading-game-state)
+10. [Modifying the World and Actors](#10-modifying-the-world-and-actors)
+11. [Forms: Lookup, Clones, Edits](#11-forms-lookup-clones-edits)
+12. [Data Storage](#12-data-storage)
+13. [Mechanics (Mechanic)](#13-mechanics-mechanic)
+14. [Form Behaviors (FormBehavior)](#14-form-behaviors-formbehavior)
+15. [Combat Damage Rules](#15-combat-damage-rules)
+16. [UI: HUD, Windows, MCM](#16-ui-hud-windows-mcm)
+17. [Papyrus: Calls, Events, Exports](#17-papyrus-calls-events-exports)
+18. [Batch Reads (Batch)](#18-batch-reads-batch)
+19. [Errors, Watchdog, Quarantine](#19-errors-watchdog-quarantine)
+20. [Security: trust_level](#20-security-trust_level)
+21. [Hot Reload](#21-hot-reload)
+22. [Debugging and Control Center](#22-debugging-and-control-center)
+23. [Developing Outside the Game: IDE, Tests](#23-developing-outside-the-game-ide-tests)
+24. [Performance](#24-performance)
+25. [Common Mistakes](#25-common-mistakes)
+26. [Event Reference](#26-event-reference)
+27. [INI Settings](#27-ini-settings)
+
+---
+
+## 1. Quick Start
+
+Modules live in `Data/PythonScripts/<module_id>/` (similar to Papyrus's `Data/Scripts`). In MO2, a script mod looks like `MyMod/PythonScripts/my_module/main.py`. No matter how many such mods are installed, MO2 merges them into one folder.
+
+Create a `scripts/my_first/` folder and put two files in it.
+
+`spf_module.json`:
+
+```json
+{
+  "id": "my_first",
+  "name": "My First Module",
+  "version": "0.1.0",
+  "entry": "main.py"
+}
+```
+
+`main.py`:
+
+```python
+import spf
+
+
+@spf.on("game_loaded")
+def _greet(ev: spf.EventContext) -> None:
+    player = spf.get_player()
+    if player is not None:
+        spf.show_notification(f"Hello, {player.name}! HP: {player.health:.0f}")
+
+
+@spf.on_hotkey("F6", shift=True)
+def _heal(_ev: spf.EventContext) -> None:
+    spf.restore_actor_value(spf.PLAYER_FORM_ID, "Health", 50)
+    spf.show_notification("+50 HP")
+
+
+def on_load() -> None:
+    spf.log_info("my_first loaded")
+```
+
+Launch the game and load a save: the greeting will appear, and Shift+F6 will heal the player. If the game is already running, save the file and the module will reload automatically (see [Section 21](#21-hot-reload)).
+
+You can verify that the module loaded in the Control Center (Shift+F5), on the "Modules & Mechanics" tab. Details are logged in `Documents/My Games/Skyrim Special Edition/SKSE/SkyrimPythonFramework.log`.
+
+---
+
+## 2. Module: Structure and Manifest
+
+```
+scripts/
+  my_mod/
+    spf_module.json     ← manifest (required)
+    main.py             ← entry point (filename set in "entry")
+    helpers.py          ← your helper files
+    data/…              ← any module data
+```
+
+Manifest fields:
+
+| Field | Required | Default | Description |
+|---|---|---|---|
+| `id` | yes | folder name | Unique module identifier. Used as resource owner, storage namespace, and Papyrus export prefix. ASCII letters, digits, and `_` only. |
+| `name` | no | | Human-readable name. |
+| `version` | no | | Module version (string). |
+| `entry` | yes | | Entry-point file path relative to the module folder. |
+| `trust_level` | no | `standard` | `standard`, `restricted`, or `trusted` (see [Section 20](#20-security-trust_level)). |
+| `enabled` | no | `true` | `false` prevents the module from loading. |
+| `reloadable` | no | `true` | Whether hot reload is allowed. |
+| `description` | no | | Description shown in the Control Center. |
+| `dependencies` | no | `[]` | List of module `id`s that must load first. |
+| `category` | no | | Default category in the Control Center (the user can reassign it). |
+
+**Helper files.** A module folder is a Python package. Import your own files using relative imports:
+
+```python
+from . import helpers                 # scripts/my_mod/helpers.py
+from .combat.rules import apply_rules # scripts/my_mod/combat/rules.py (subfolder needs __init__.py)
+```
+
+- These submodules belong exclusively to your module: `helpers.py` in two different modules will not collide.
+- Editing any file inside the module folder reloads the module together with all of its helper files.
+- The module's `trust_level` also applies to helper files.
+- Absolute imports (`import helpers`) also work (the module folder is temporarily added to `sys.path` during loading), but that puts the name into the shared namespace where it can collide with another module's file. Use relative imports.
+
+**Module name inside Python.** `main.py` is loaded as the package `spf_mods.<id>`, and helper files as `spf_mods.<id>.<name>`. Do not import other modules directly: use events ([5](#5-events)) or Papyrus exports ([17](#17-papyrus-calls-events-exports)) to communicate between modules.
+
+---
+
+## 3. Module and Game Lifecycle
+
+### Module Functions
+
+| Function in `main.py` | When it is called |
+|---|---|
+| `on_load()` | Right after the module code executes: on startup and on every module reload. |
+| `on_unload()` | Before unloading or reloading the module. Subscriptions, timers, and similar resources are cleaned up automatically; only release your own resources here (open files, external connections). |
+
+Both functions are optional.
+
+**Important:** modules are loaded during `data_loaded`, while the game is at the main menu. Neither the player nor the world exists yet in `on_load()`: `get_player()` returns `None`. Put anything that requires a loaded game inside a `game_loaded` or `new_game` handler.
+
+### Lifecycle Events
+
+| Event | When | Payload (`ev.payload`) |
+|---|---|---|
+| `data_loaded` | The game has loaded ESP/ESM plugins (main menu). Modules are usually loaded by then, so you rarely see this event in your own code. | — |
+| `game_pre_load` | Save loading has started. | — |
+| `game_loaded` | Save loaded, first frame in the world. The form journal has already been restored. | `success: bool` |
+| `new_game` | A new game has started. | — |
+| `game_saving` | Before writing a save. Last chance to put data into storage. | — |
+| `forms_restored` | Form journal applied after load (before `game_loaded`). | `applied`, `failed`, `clones` (clone key → FormID) |
+
+Typical pattern:
+
+```python
+import spf
+
+_state = spf.get_save_storage()
+
+
+@spf.on("game_loaded")
+def _on_loaded(ev: spf.EventContext) -> None:
+    if not ev.payload.get("success", True):
+        return
+    visits = int(_state.get("visits", 0)) + 1
+    _state.set("visits", visits)
+    spf.show_notification(f"Load #{visits} of this save")
+
+
+@spf.on("new_game")
+def _on_new_game(_ev: spf.EventContext) -> None:
+    spf.log_info("New game: save storage is empty")
+```
+
+### Sessions
+
+Every save load and every new game starts a new **session** (`ev.session_gen`, `spf.get_session_info()`). When the session changes, SPF:
+- discards queued game-thread tasks from the previous session that have not run yet;
+- cancels async tasks with `session_bound=True` (the default);
+- clears save storage (`get_save_storage()`) and swaps in the loaded save's data;
+- reverts form edits and applies the new save's form journal.
+
+Event subscriptions, timers, and hotkeys live for as long as the module is loaded, not for a single session. If a timer should only run in a loaded game, manage that yourself (see [Section 7](#7-timers)).
+
+---
+
+## 4. The Core Rule: Threads and Time
+
+This is the most important section. Understanding it prevents most issues.
+
+### Your Code Does Not Run on the Game Thread
+
+All handlers, timers, and coroutines execute on a **separate Python worker thread**. Therefore:
+
+- **A slow script does not drop FPS.** Even 50 ms of computation does not stall the game (though it stalls other modules—see below).
+- **Reading game state is a synchronous query.** `spf.get_player()` posts a task to the game thread and waits for the reply. Usually this takes less than one frame, but it is not free: dozens of back-to-back calls mean dozens of frames waiting. Use [Batch](#18-batch-reads-batch) for bulk reads.
+- **Reads can return `None`.** This happens on timeout (`sync_query_timeout_ms`, 750 ms), during a loading screen, or when the game window is minimized (the game thread is paused). **Always check the result for `None`.**
+- **Mutations execute asynchronously.** `spf.add_item(...)` queues an action and applies it on an upcoming frame. The function normally returns `True` when the action is accepted into the queue, not when it has finished executing. Reading the same value immediately after mutating it may still return the old value.
+
+### One Worker Thread for Everyone
+
+All modules share a single worker thread. While your handler is running, other modules wait. Rules that follow from this:
+
+- handlers must finish quickly. Split long work into steps with `await spf.sleep(...)` ([Section 8](#8-async-tasks-asyncawait));
+- never use `time.sleep()`: it freezes everyone. Use timers or `await spf.sleep()`;
+- threads (`threading`) are blocked at `standard` trust level, for good reason: the Skyrim engine is not thread-safe, and the entire SDK is designed for one worker thread;
+- a handler running longer than 2 seconds is interrupted by the watchdog ([Section 19](#19-errors-watchdog-quarantine)).
+
+### Pauses and Menus
+
+When the game is paused (menu or console open), timers and `spf.sleep()` with `pause_in_menus=True` (default) freeze. Events still arrive during pause: for example, `menu_open_close` fires right when paused. You can check the state with `spf.is_game_paused()`.
+
+---
+
+## 5. Events
+
+### Subscribing
+
+```python
+import spf
+
+
+@spf.on("actor_death")
+def _on_death(ev: spf.EventContext) -> None:
+    if ev.payload["killer_is_player"]:
+        spf.show_notification("Another enemy defeated")
+```
+
+Parameters of `spf.on(event_name, *, priority=0, once=False, owner=None, predicate=None, throttle_sec=0.0)`:
+
+| Parameter | Meaning |
+|---|---|
+| `priority` | Handlers with higher priority are called earlier. |
+| `once` | Call once and unsubscribe. |
+| `predicate` | Function `(ev) -> bool`. Handler runs only if it returns `True`. Handy for filtering. |
+| `throttle_sec` | Do not invoke more often than once per N seconds. Extra events are dropped, not queued. |
+| `owner` | Subscription owner. Defaults to the current module; usually omitted. |
+
+```python
+@spf.on(
+    "actor_hit",
+    predicate=lambda ev: ev.payload["target_is_player"] and ev.payload["is_power_attack"],
+    throttle_sec=1.0,
+)
+def _ouch(ev: spf.EventContext) -> None:
+    spf.show_notification("Power attack!")
+```
+
+### `EventContext` Object
+
+| Field | Type | Description |
+|---|---|---|
+| `name` | `str` | Event name. |
+| `source` | `str` | Source: `native` (game), `skse`, `input`, `papyrus`, `papyrus_vm`, `python`, `lifecycle`, etc. |
+| `timestamp_ms` | `int` | Timestamp when the event occurred. |
+| `session_gen` | `int` | Session generation in which the event occurred. |
+| `payload` | `dict` | Event data (see [Section 26](#26-event-reference)). |
+
+### Subscribing Without a Decorator & Unsubscribing
+
+```python
+from spf.events import bus
+
+sub_id = bus.subscribe("combat_state", handler, priority=5)
+spf.off(sub_id)       # by id
+spf.off(handler)      # or by function
+```
+
+A module's subscriptions are removed automatically on unload and reload, including those created inside handlers and timers.
+
+### Lazy Subscriptions
+
+The C++ event source is enabled only while at least one module is subscribed to it. Subscribe only to what you need: subscribing to `actor_hit` in a large battle produces hundreds of events per second.
+
+### Custom Events
+
+Modules can communicate via events:
+
+```python
+# module A
+spf.emit_event("quests.bounty_completed", {"target_id": 0x1A2B3, "reward": 500})
+
+# module B
+@spf.on("quests.bounty_completed")
+def _reward(ev: spf.EventContext) -> None:
+    spf.add_item(spf.PLAYER_FORM_ID, 0xF, ev.payload["reward"])   # 0xF is gold
+```
+
+Prefix event names with your module ID to avoid colliding with other modules.
+
+SKSE ModEvents (sent by Papyrus scripts via `SendModEvent`):
+
+```python
+@spf.on_mod_event("MyQuest_Started")
+def _on_mod(ev: spf.EventContext) -> None:
+    spf.log_info(f"str={ev.payload['str_arg']} num={ev.payload['num_arg']}")
+```
+
+To send a ModEvent back to Papyrus: `spf.send_mod_event(...)` (see the API reference for the signature).
+
+---
+
+## 6. Hotkeys
+
+```python
+@spf.on_hotkey("F7", shift=True)
+def _a(_ev): ...
+
+@spf.on_hotkey("K", ctrl=True, alt=True, throttle_sec=0.5)
+def _b(_ev): ...
+
+@spf.on_hotkey(0x2D)          # Win32 VK code (Insert here)
+def _c(_ev): ...
+```
+
+- Key names: `F1`…`F12`, `A`…`Z`, `0`…`9`, `ESC`, `SPACE`, `TAB`, `ENTER`, `INSERT`, `DELETE`, `HOME`, `END`. For other keys, pass the numeric VK code.
+- `throttle_sec` defaults to 0.25 s to protect against key repeat when holding a key down.
+- A registered combo is intercepted and **not passed to the game**. If you bind a key without modifiers (for example, plain `K`), its in-game action will stop working. Prefer Shift/Ctrl/Alt combos.
+- Shift+F5 is reserved by the Control Center (changeable in the UI: Modules tab → "Registered Hotkeys" → "Change", or `toggle_vk` in the INI).
+- To view taken combos: Control Center → "Modules & Mechanics" → "Registered Hotkeys", or call `spf.list_registered_hotkeys()`.
+- The handler receives a `key_down` event with `payload`: `vk`, `scan_code`, `key`, `shift`, `ctrl`, `alt`.
+- Players can rebind hotkeys directly in the Control Center by clicking a combo in the "Hotkeys" column. The override is saved to `module_settings.json` and applied by `on_hotkey` when the module loads, so script code needs no changes. `payload` receives the rebound key, so rely on the decorator instead of comparing `vk` manually.
+
+---
+
+## 7. Timers
+
+```python
+timer_id = spf.after(5.0, lambda: spf.show_notification("5 seconds elapsed"))
+tick_id = spf.every(1.0, _update)    # every second
+spf.cancel_timer(tick_id)
+```
+
+- The callback is invoked **with no arguments**.
+- `pause_in_menus=True` (default): time spent in menus and while paused does not count. Set `False` for wall-clock time.
+- Precision is roughly one worker-loop tick (~1 frame). Fine for gameplay logic, not for animations.
+- A module's timers are cancelled on unload, **not** when loading another save. If a timer only makes sense while a game is loaded, start it in `game_loaded` and cancel it in `game_pre_load`:
+
+```python
+_tick: int | None = None
+
+
+@spf.on("game_loaded")
+def _start(_ev) -> None:
+    global _tick
+    if _tick is None:
+        _tick = spf.every(2.0, _poll)
+
+
+@spf.on("game_pre_load")
+def _stop(_ev) -> None:
+    global _tick
+    if _tick is not None:
+        spf.cancel_timer(_tick)
+        _tick = None
+```
+
+---
+
+## 8. Async Tasks (async/await)
+
+Coroutines let you write multi-step sequences linearly without blocking the worker thread:
+
+```python
+@spf.async_task()
+async def countdown(seconds: int) -> None:
+    for i in range(seconds, 0, -1):
+        spf.show_notification(f"{i}…")
+        await spf.sleep(1.0)
+    spf.show_notification("Go!")
+
+
+@spf.on_hotkey("F8", shift=True)
+def _go(_ev) -> None:
+    countdown(3)          # returns AsyncTask immediately; coroutine runs in background
+```
+
+What you can `await`:
+
+| Expression | What it does |
+|---|---|
+| `await spf.sleep(sec, pause_in_menus=True)` | Non-blocking pause. |
+| `await spf.wait_for_event(name, predicate=None, timeout=None)` | Wait for an event; returns `None` on timeout. |
+| `await spf.call_papyrus_static(...)` / `call_papyrus_method(...)` | Result of a Papyrus call (see [Section 17](#17-papyrus-calls-events-exports)). |
+| `await spf.papyrus.script("X").Func(...)` | Same, via proxy. |
+
+```python
+@spf.async_task()
+async def wait_for_kill() -> None:
+    spf.show_notification("Kill someone within 30 seconds")
+    ev = await spf.wait_for_event(
+        "actor_death",
+        predicate=lambda e: e.payload["killer_is_player"],
+        timeout=30.0,
+    )
+    spf.show_notification("Made it!" if ev else "Time's up")
+```
+
+- `spf.spawn_task(coro, name="...", session_bound=True)` starts a coroutine without the decorator.
+- `AsyncTask.cancel()` cancels the task; `add_done_callback(fn)` calls `fn` when finished.
+- `session_bound=True` (default): the task is cancelled on save load or new game. Use `False` only if the task does not touch the game world.
+- Each coroutine step (the slice between `await`s) is monitored by the watchdog just like a regular handler. Keep computation between `await`s short.
+- Regular synchronous SPF functions (`get_player()`, etc.) can be called inside coroutines as usual.
+- This is **not** `asyncio`: it has its own event loop. `asyncio.sleep` and `asyncio`-based libraries do not work; use `spf.sleep` and `spf.wait_for_event`.
+
+---
+
+## 9. Reading Game State
+
+All read functions return **snapshots**: immutable dataclasses captured at the moment of the call, or `None`.
+
+### Player and Actors
+
+```python
+p = spf.get_player()                 # ActorSnapshot | None
+if p:
+    p.name, p.level, p.health, p.max_health, p.health_pct
+    p.magicka, p.stamina, p.pos.x, p.pos.y, p.pos.z
+    p.cell_name, p.worldspace_name, p.is_in_combat, p.is_sneaking
+    p.is_weapon_drawn, p.gold_count, p.is_dead
+
+npc = spf.get_actor(0x0001A694)          # any actor by reference FormID
+ext = spf.get_actor_extended(0x14)       # race, combat target, current AI package, effects…
+av = spf.get_actor_value(0x14, "OneHanded")   # ActorValueSnapshot(current, base, permanent, max)
+```
+
+`spf.PLAYER_FORM_ID` (`0x14`) is the player reference.
+
+### World & Surroundings
+
+```python
+w = spf.get_world()            # time of day, days passed, weather, cell, worldspace
+crosshair = spf.get_crosshair_ref()
+nearby = spf.get_references_in_range(spf.PLAYER_FORM_ID, radius=2048, actors_only=True) or []
+for ref in nearby:
+    print(ref.name, ref.distance, ref.is_dead)
+details = spf.get_ref_details(ref_id)     # position, angle, scale, owner, lock…
+spf.get_distance(ref_a_id, ref_b_id)         # second defaults to the player
+spf.has_line_of_sight(observer_id, target_id)
+```
+
+**Filtering by base form type.** In cities, the nearest 256 references are almost all statics, pushing the items you care about out of the result set. The `base_form_types` filter runs in the engine **before** the 256-entry cap, so in crowded cells use it instead of filtering a large list in Python:
+
+```python
+potions = spf.get_references_in_range(
+    spf.PLAYER_FORM_ID, radius=1500, base_form_types=[46, 32]   # 46 ALCH, 32 MISC
+) or []
+for ref in potions:
+    print(ref.name, ref.base_form_type, ref.distance)            # base_form_type is the base object type
+```
+
+**Where an object was originally placed.** `get_ref_details` also returns the position defined in the plugin (ESP/ESM):
+
+```python
+d = spf.get_ref_details(ref_id)
+if d and d.has_start_position:          # False for runtime-created objects
+    d.start_pos, d.start_angle          # Vec3; angles in radians
+```
+
+Handy for returning a moved item to its original spot. Items dropped by the player or spawned by scripts (FormID `0xFF…`) have no start position—leave those alone.
+
+### Camera and Projectiles
+
+```python
+cam = spf.get_camera()                  # CameraSnapshot | None
+if cam:
+    cam.pos, cam.forward, cam.first_person   # forward is the unit view vector
+
+for pr in spf.get_projectiles(shooter_id=spf.PLAYER_FORM_ID):   # 0 for all shooters
+    pr.kind          # missile, arrow, grenade, beam, flame, cone, barrier
+    pr.pos, pr.velocity, pr.living_time, pr.distance_moved
+    if pr.has_impact:
+        pr.impact_pos, pr.impact_ref_id     # impact_ref_id == 0 means terrain hit
+```
+
+`get_camera` is useful for raycasting where the player is looking: in third-person view, the character's facing direction differs from the camera's. Projectiles are polled rather than event-driven: to track a shot, call `get_projectiles` from a timer or `async` loop every 0.05–0.1 s until `has_impact` becomes `True`.
+
+### Inventory, Perks, Spells, Factions
+
+```python
+for item in spf.get_inventory(spf.PLAYER_FORM_ID) or []:
+    print(item.name, item.count, item.worn)
+spf.has_perk(0x14, perk_id)
+spf.has_spell(0x14, spell_id)
+spf.has_keyword(actor_id, "ActorTypeNPC")      # actor keyword (EditorID)
+spf.get_faction_rank(actor_id, faction_id)
+```
+
+### Quests and Globals
+
+```python
+q = spf.get_quest(quest_id)          # stage, status, objectives, aliases
+spf.is_quest_stage_done(quest_id, 20)
+spf.get_global_value(global_id)
+```
+
+See [API_REFERENCE.md](API_REFERENCE.md) (`spf.api` and `spf.actor_ai` sections) for the complete function list.
+
+---
+
+## 10. Modifying the World and Actors
+
+```python
+# items
+spf.add_item(spf.PLAYER_FORM_ID, 0xF, 100)                  # 100 gold
+spf.remove_item(spf.PLAYER_FORM_ID, item_id, 1, silent=True)
+spf.equip_item(spf.PLAYER_FORM_ID, item_id)
+
+# actor values
+spf.restore_actor_value(0x14, "Health", 50)
+spf.damage_actor_value(npc_id, "Stamina", 30)
+spf.mod_actor_value(0x14, "CarryWeight", 100)
+
+# magic
+spf.cast_spell(caster_id, spell_id, target_id)
+spf.add_spell(0x14, spell_id)
+
+# movement and objects
+spf.move_to(npc_id, spf.PLAYER_FORM_ID, offset_x=100)
+spf.place_at_me(base_form_id, anchor_id=spf.PLAYER_FORM_ID)
+spf.set_scale(ref_id, 1.5)
+spf.set_disabled(ref_id, True)
+
+# AI
+spf.start_combat(npc_id, target_id)
+spf.stop_combat(npc_id)
+spf.set_look_at(npc_id, spf.PLAYER_FORM_ID)
+spf.play_idle(npc_id, idle_id)
+spf.evaluate_package(npc_id)
+spf.travel_to_ref(npc_id, target_ref_id, radius=96, speed=spf.TRAVEL_WALK)   # send NPC to a target
+spf.clear_travel_package(npc_id)                                             # restore normal schedule
+
+# world
+spf.set_game_hour(22.0)
+spf.force_weather(weather_id)
+spf.show_notification("Corner HUD text")
+spf.print_console("Line in the game console")
+```
+
+To reiterate the main point: mutations are queued and executed on an upcoming frame on the game thread.
+
+**Quests:** `start_quest`, `stop_quest`, `set_quest_stage`, `set_quest_objective_displayed/completed/failed`, `force_ref_into_alias`.
+
+**Sending an NPC to a reference.** `travel_to_ref` creates a temporary Travel package. Unlike Papyrus `PathToReference`, it overrides the NPC's own schedule (sleep, eat, sandbox/wander) and gets them out of chairs or other furniture. Speeds: `TRAVEL_WALK`, `TRAVEL_JOG`, `TRAVEL_RUN`, `TRAVEL_FAST_WALK`. No arrival event is emitted: poll `spf.get_distance(npc_id, target_ref_id)`. Pick a timeout proportional to distance (~8 s plus travel time) instead of a fixed one. If the NPC hasn't moved at all, their own AI package is holding them; give up after a couple of failed checks. Once the task finishes or is cancelled, be sure to call `clear_travel_package`.
+
+**How mutation functions behave.** They mirror the same-named Papyrus functions along with their side effects:
+
+- `mod_actor_value` modifies the permanent modifier, just like `Actor.ModActorValue`. Use `damage_actor_value` / `restore_actor_value` for temporary damage and healing.
+- `add_item` / `remove_item` with `silent=False` display the "Added..." HUD message. FormLists are expanded and leveled lists are resolved for the player's level. No more items are removed than the inventory holds.
+- `place_at_me` given a leveled actor or item list spawns the resolved entry.
+- `kill_actor` performs a real kill: the body ragdolls and the death event fires. `resurrect_actor` leaves living actors and NPCs marked to start dead untouched.
+- `add_perk` / `remove_perk` also work on NPCs, but they modify the **base** record: all copies of that NPC receive the perk.
+- `set_essential` and `set_protected` are mutually exclusive: enabling one clears the other.
+- `set_angle` takes angles in radians.
+- `set_alpha`, `set_dont_move`, `set_player_teammate`, `set_ref_collision`, and `set_lock` match their Papyrus counterparts: alpha isn't reset by the engine, teammate count is updated, collision is disabled on loaded 3D too, and locking a door closes it.
+- Session-bound mutations are rejected at the main menu and during loading screens.
+
+**Crime and relationships:** `set_crime_gold`, `mod_crime_gold`, `set_relationship_rank`, `set_faction_enemy`, etc. — see the `spf.actor_ai` section in the API reference.
+
+---
+
+## 11. Forms: Lookup, Clones, Edits
+
+### Lookup
+
+```python
+f = spf.lookup_form_by_editor_id("IronSword")              # FormSnapshot | None
+f = spf.lookup_form(0x00012EB7)                            # by full FormID
+f = spf.lookup_form_by_mod_and_id("Skyrim.esm", 0x012EB7)  # by plugin and local ID
+```
+
+**FormID and stable keys.** A full FormID (`0x0A012345`) depends on load order. Whenever you persist a reference to a mod form, store `form.stable_key` (`"MyMod.esp|0x012345"`) and resolve it on load via `spf.resolve_stable_key(key)`. Forms from `Skyrim.esm` (index 00) do not depend on load order.
+
+EditorID lookup works for forms whose EditorID is retained at runtime: weapons, armor, items, spells, quests, etc. For many references (REFR) and NPCs, EditorIDs are not available in-game. Use FormID or a stable key instead.
+
+### Cloning and Edits
+
+```python
+base = spf.lookup_form_by_editor_id("IronSword")
+clone = spf.clone_form(base.form_id)                 # new 0xFF… form
+spf.set_form_name(clone.form_id, "Python Blade")
+spf.set_form_weight(clone.form_id, 2.5)
+spf.set_form_value(clone.form_id, 500)
+spf.edit_weapon(clone.form_id, damage=30, speed=1.2, reach=1.0, stagger=0.8, crit=10)
+spf.add_keyword_to_form(clone.form_id, "MagicDisallowEnchanting")
+spf.add_item(spf.PLAYER_FORM_ID, clone.form_id, 1)
+```
+
+Armor: `spf.edit_armor(id, armor_rating)`. Spells: `spf.edit_spell(id, cost_override=..., charge_time=..., cast_duration=..., range_val=...)`.
+
+### How Edits Survive Saving
+
+SPF maintains a per-save **form journal**:
+- **Editing a base form** (e.g. `IronSword` damage) affects only the current save. Loading another save restores the original values; loading this save again reapplies the edits.
+- **Clones** are recreated when a save loads. The `forms_restored` event provides the mapping "clone key → FormID".
+- **Without `[Forms] persistent_clones = true`**, clones live until the game restarts. After restarting, the game strips them from inventories because it loads the save before SPF recreates them. With this option (experimental), clones are pre-created with saved FormIDs and stay in inventories.
+- A clone cannot be deleted at runtime. Never create clones in a loop or on every event: create one once and keep its key.
+
+Journal status: `spf.get_form_journal()` (number of edits and clones).
+
+**Reference (REFR) edits** — position, disabled state, scale, locks, ownership — are saved by the game itself; the journal does not touch them.
+
+---
+
+## 12. Data Storage
+
+```python
+save = spf.get_save_storage()       # bound to the save, stored in its .skse cosave
+glob = spf.get_global_storage()     # shared across all saves (storage/global.json)
+
+save.set("kills", 10)
+kills = save.get("kills", 0)
+save.delete("kills")
+save.keys()
+glob.set("ui_scale", 1.25)
+glob.save_global()                  # flush global.json right now (otherwise on exit)
+```
+
+- The namespace is the module `id`. Modules cannot see each other's data.
+- Values must be JSON-serializable: `int`, `float`, `str`, `bool`, `None`, lists, dicts with string keys. Store FormIDs as ints, and mod form references as stable keys.
+- Save storage is written into the cosave on game save and swapped on load. Total cap across all modules is up to 16 MiB, though you should keep it small.
+- `NaN` and infinity are not valid JSON. Do not store them.
+
+### Versions and Migrations
+
+```python
+def _v1_to_v2(data: dict) -> dict:
+    data["kills"] = {"total": data.pop("kills", 0)}
+    return data
+
+
+save = spf.get_save_storage()
+save.migrate(2, {1: _v1_to_v2})      # applies steps from the current version up to 2
+```
+
+Call `migrate` inside `game_loaded`: older saves will have a lower version.
+
+---
+
+## 13. Mechanics (Mechanic)
+
+`Mechanic` is a base class for a gameplay mechanic with its own subscriptions, timers, cooldowns, and storage. Everything is cleaned up when the mechanic is disabled. Mechanics can be toggled on and off from the Control Center.
+
+```python
+import spf
+
+
+@spf.mechanic("adrenaline")
+class Adrenaline(spf.Mechanic):
+    tick_interval = 1.0            # if set, calls on_tick
+
+    def on_enable(self) -> None:
+        self.on("actor_hit", self._on_hit)
+
+    def on_disable(self) -> None:
+        spf.log_info("adrenaline off")
+
+    def _on_hit(self, ev: spf.EventContext) -> None:
+        if not ev.payload["target_is_player"]:
+            return
+        p = spf.get_player()
+        if p is None or p.health_pct > 0.25:
+            return
+        if not self.cooldown("burst", 30.0):     # False if still on cooldown
+            return
+        n = int(self.save_storage.get("count", 0)) + 1
+        self.save_storage.set("count", n)
+        spf.restore_actor_value(spf.PLAYER_FORM_ID, "Stamina", 100)
+        self.after(10.0, lambda: spf.show_notification("Adrenaline wore off"))
+
+    def on_tick(self) -> None:
+        ...
+```
+
+What the base class provides:
+
+| Member | Description |
+|---|---|
+| `self.on(event, handler, priority=0)` | Subscription, automatically removed on disable. |
+| `self.after(sec, cb)` / `self.every(sec, cb)` | Timers, automatically cancelled on disable. |
+| `self.cooldown(key, sec)` | Returns `True` if cooldown elapsed, and restarts it. `clear_cooldown(key)` resets it. |
+| `self.save_storage` / `self.global_storage` | Storage scoped to the mechanic's namespace. |
+| `tick_interval` | `on_tick()` period in seconds. |
+| `activate()` / `deactivate()` | Enable or disable programmatically. |
+
+Helper classes:
+
+- `spf.StateMachine` — finite state machine for multi-phase mechanics (`add_transition(event, source, target, guard=, action=)`, `trigger(event)`).
+- `spf.StackCounter` — capped, decaying stack counter (`add`, `consume`, `count`).
+
+Without the decorator: `spf.register_mechanic(MyMechanic("id"), auto_activate=False)`.
+
+---
+
+## 14. Form Behaviors (FormBehavior)
+
+`FormBehavior` is a "virtual script" attached to forms—like a Papyrus script on an object, without an ESP. SPF matches events to forms automatically and creates a behavior instance per object.
+
+```python
+@spf.bind_behavior(editor_ids=("IronSword",))
+class CursedSword(spf.FormBehavior):
+
+    def on_equip(self, actor_id: int, equipped: bool, ev: spf.EventContext) -> None:
+        if actor_id == spf.PLAYER_FORM_ID and equipped:
+            n = int(self.state.get("equips", 0)) + 1
+            self.state.set("equips", n)
+            spf.show_notification(f"The sword is cursed (equipped {n} times)")
+
+    def on_hit(self, cause_id: int, source_id: int, ev: spf.EventContext) -> None:
+        ...
+```
+
+How to match forms (`bind_behavior` parameters; can be combined):
+
+| Parameter | Example |
+|---|---|
+| `form_ids` | `(0x00012EB7,)` |
+| `stable_keys` | `("MyMod.esp|0x000801",)` |
+| `editor_ids` | `("IronSword", "SteelSword")` |
+| `keywords` | `("ActorTypeDragon",)` — all forms carrying the keyword |
+| `form_types` | Form types (`FormType` integers) |
+| `predicate` | `lambda form_id, ev: ...` — custom check |
+| `tick_interval` | `on_tick()` period for active instances |
+
+Hooks (override only what you need):
+
+| Hook | Source event |
+|---|---|
+| `on_attach()` | Instance created (first event for this form). If it raises, the instance is removed. |
+| `on_hit(cause_id, source_id, ev)` | `actor_hit` on the object |
+| `on_death(killer_id, ev)` | `actor_death` |
+| `on_equip(actor_id, equipped, ev)` | `actor_equip` (item equipped or unequipped) |
+| `on_activate(activator_id, ev)` | `actor_activate` |
+| `on_combat_state(target_id, state, ev)` | `combat_state` |
+| `on_magic_effect(caster_id, effect_id, ev)` | `magic_effect_apply` |
+| `on_cell_attach(attached, ev)` | `cell_attach_detach` |
+| `on_object_loaded(loaded, ev)` | `object_loaded` |
+| `on_lock_changed(ev)` | `lock_changed` |
+| `on_crosshair_focus(focused, ev)` | `crosshair_ref` |
+| `on_tick()` | `tick_interval` timer |
+
+Instance fields: `self.form_id`, `self.stable_key`, `self.behavior_id`, `self.state`. `self.state` is save-bound data scoped to the specific object: `get`, `set`, `delete`, `update`, `clear`.
+
+If you add or remove keywords on a form used by a keyword-matched behavior, the cache updates automatically (`add_keyword_to_form` / `remove_keyword_from_form`).
+
+---
+
+## 15. Combat Damage Rules
+
+Rules are evaluated in C++ **before** damage is applied, with zero Python latency:
+
+```python
+spf.add_damage_rule(
+    "glass_cannon",
+    attacker_player_only=True,
+    multiplier=2.0,            # player deals double damage
+)
+spf.add_damage_rule(
+    "bubble",
+    target_player_only=True,
+    cancel=True,               # total invulnerability
+    duration_ms=5000,          # for 5 seconds
+)
+spf.remove_damage_rule("glass_cannon")
+spf.list_damage_rules()
+spf.clear_damage_rules()
+```
+
+Rule fields: `target_form_id`, `attacker_form_id`, `target_player_only`, `attacker_player_only`, `multiplier`, `flat_delta` (flat offset, can be negative), `cancel`, `duration_ms` (0 = permanent), `session_bound` (clear on load, default `True`).
+
+To observe damage, listen to `pre_health_damage` (`original_damage`, `final_damage`, `cancelled`, `matched_rules`). It is informational only: the outcome has already been decided by the rules, so it is too late to alter damage in the handler.
+
+Damage interception can be disabled with `[Runtime] combat_hook_enabled = false`.
+
+---
+
+## 16. UI: HUD, Windows, MCM
+
+UI is rendered with ImGui over the game. Widgets are described declaratively: you add elements and call `update()`.
+
+### HUD — On-Screen Overlay
+
+```python
+_hud = spf.HudPanel("my_hud", x=0.02, y=0.30, bg_alpha=0.4)
+
+
+def _redraw() -> None:
+    p = spf.get_player()
+    if p is None:
+        return
+    _hud.clear_widgets()
+    _hud.colored_text("Status", (1.0, 0.8, 0.3, 1.0))
+    _hud.progress_bar(p.health_pct, overlay_text=f"HP {p.health:.0f}", width=180)
+    _hud.text(f"Gold: {p.gold_count}")
+    _hud.update()
+    _hud.show()
+
+
+def on_load() -> None:
+    spf.every(0.5, _redraw)
+```
+
+`HudPanel` parameters:
+- `x`, `y` — screen fractions by default (`normalized_pos=True`);
+- `pivot_x`, `pivot_y` — anchor point;
+- `width`, `height`, `bg_alpha`;
+- `show_in_menus` — whether to display in menus;
+- `hide_when_paused`.
+
+HUD panels do not capture mouse input.
+
+### Window
+
+```python
+win = spf.UiWindow("my_window", title="My Mod", width=360, height=240)
+win.text("Hello").button("go", "Run", on_click=lambda _v: do_it())
+win.update()
+win.show()          # hide(), destroy()
+```
+
+### Settings Page (MCM)
+
+The page appears in the Control Center under the "Scripts UI / MCM" tab:
+
+```python
+_cfg = spf.get_global_storage()
+
+page = (
+    spf.McmPage("my_mcm", title="My Mod")
+    .bind_storage(_cfg)                       # widget values persist automatically
+    .collapsing_header("General")
+    .checkbox("enabled", "Enable", True)
+    .slider_float("mult", "Multiplier", 1.0, 0.1, 5.0)
+    .slider_int("count", "Count", 3, 1, 10)
+    .combo("mode", "Mode", ["Easy", "Hard"], 0)
+    .input_text("name", "Name", "")
+    .button("reset", "Reset", on_click=lambda _v: reset())
+)
+page.update()
+
+enabled = page.get_widget_value("enabled", True)
+```
+
+### Widgets (Shared Across HUD, Windows, and MCM)
+
+`text`, `colored_text`, `separator`, `spacing`, `same_line`, `collapsing_header`, `button`, `checkbox`, `slider_float`, `slider_int`, `combo`, `input_text`, `progress_bar`.
+
+Interactive widgets accept `on_change` / `on_click`: the callback receives the new value. You can also subscribe via event:
+
+```python
+@spf.on_ui_action(surface_id="my_mcm", widget_id="mult")
+def _mult_changed(ev: spf.EventContext) -> None:
+    ...
+```
+
+A negative width (`width=-1`) stretches the widget across the full available width; `0` uses the default width.
+
+`set_widget_value(id, value)` updates a value programmatically. `clear_widgets()` clears the layout before rebuilding; call `update()` after making changes.
+
+Surfaces are destroyed automatically when the module unloads.
+
+---
+
+## 17. Papyrus: Calls, Events, Exports
+
+### Calling Papyrus from Python
+
+Calls are asynchronous: they return a `PapyrusFuture` that you `await` inside an async task.
+
+```python
+@spf.async_task()
+async def demo() -> None:
+    # static (global) function
+    n = await spf.call_papyrus_static("Utility", "RandomInt", 1, 100)
+
+    # object method: FormID + script name
+    await spf.call_papyrus_method(spf.PLAYER_FORM_ID, "Actor", "SetActorValue", "Health", 200.0)
+
+    # convenient proxies (spf.papyrus)
+    po3 = spf.papyrus.script("PO3_SKSEFunctions")
+    mod = await po3.GetActorValueModifier(spf.PLAYER_FORM_ID, 2, "Health")
+
+    actor = spf.papyrus.bind(spf.PLAYER_FORM_ID, "Actor")
+    lvl = await actor.GetLevel()
+```
+
+- Arguments are coerced to the live VM signature: `int`↔`float`, numbers → `bool`, ints → forms by FormID, lists → Papyrus arrays.
+- Papyrus default parameter values exist only in source files. Proxies fill them in when the `.psc` is present (`Data/Scripts/Source` or `Data/Source/Scripts`). Otherwise, pass all arguments.
+- Call errors (missing function, wrong argument count) raise an exception on `await`. A future with no reply for 30 s fails with an error.
+- Fire-and-forget call: `spf.dispatch_papyrus_static(script, func)`.
+- Inspecting what's in the VM: `spf.papyrus.describe("StorageUtil")`, `spf.papyrus.list_scripts()`, `spf.papyrus.available_extensions()`.
+- Generate a typed Python module from `.psc` for IDE autocomplete: `spf.papyrus.generate_bindings([...], out_dir)`.
+- Script properties: `spf.get_papyrus_property(script, prop, form_id=...)` / `spf.set_papyrus_property(script, prop, value, form_id=...)`. On write, the value is coerced to the property's declared type.
+
+### Papyrus VM Events in Python
+
+Any event the VM dispatches to scripts (`OnHit`, `OnActivate`, `OnUpdate`, …) can be observed:
+
+```python
+from spf import papyrus
+from spf.events import bus
+
+
+@spf.on(papyrus.event_key("OnActivate"))      # event name: "papyrus:onactivate"
+def _on_activate(ev: spf.EventContext) -> None:
+    form_id = ev.payload["form_id"]           # target object (0 if not a form)
+    args = ev.payload["args"]                 # event arguments
+    if not ev.payload["args_available"]:
+        return                                # sent off the game thread: args unavailable
+```
+
+- `papyrus.event_key("*")` subscribes to all events. This is expensive—enable it only for debugging (see the `papyrus_event_spy` example).
+- `ev.payload["args_available"] == False` means another plugin dispatched the event from its own thread and the arguments cannot be read safely.
+- Events are observed passively: Papyrus scripts still receive them as normal.
+
+### Calling Python from Papyrus
+
+```python
+@spf.papyrus_callable()                    # Papyrus name: "<module_id>.bonus"
+def bonus(level: int, is_boss: bool) -> float:
+    return level * (2.5 if is_boss else 1.0)
+
+
+@spf.papyrus_callable("Loot.Pick")         # explicit global name
+async def pick(actor_id: int) -> int:      # coroutines work too; Papyrus waits
+    await spf.sleep(0.1)
+    return 0x0001A66B
+```
+
+```papyrus
+Float f = SPF_Bridge.CallPythonFloat("my_mod.bonus", "[12, true]")
+Form  o = SPF_Bridge.CallPythonForm("Loot.Pick", "[20]")
+String raw = SPF_Bridge.CallPython("my_mod.bonus", "[1, false]")     ; JSON result
+```
+
+- Arguments are passed as a JSON array inside a string.
+- Variants: `CallPython` (JSON), `CallPythonString`, `CallPythonInt`, `CallPythonFloat`, `CallPythonBool`, `CallPythonForm` (returns a Form by FormID).
+- Names are case-insensitive. Exports are unregistered when the module unloads.
+- `NaN` and infinity are returned to Papyrus as `None`.
+
+Other helpers in `SPF_Bridge.psc`:
+- `EmitEvent(name, json)` — sends an event to the Python bus with `source="papyrus"`;
+- `GetStorageString` / `SetStorageString` — access SPF storage;
+- `PushChunk` / `GetChunk` — pass large payloads in chunks;
+- `IsRuntimeReady()`, `GetVersion()`.
+
+Source: `data/Source/Scripts/SPF_Bridge.psc`. Compiled `SPF_Bridge.pex` is included with the mod.
+
+---
+
+## 18. Batch Reads (Batch)
+
+Each read is a separate round trip to the game thread. When you need many reads at once, group them into a batch: it executes in a single game-thread task within one frame.
+
+```python
+with spf.Batch() as b:
+    player = b.get_player()
+    enemy = b.get_actor(npc_id)
+    dist = b.get_distance(npc_id)
+    los = b.has_line_of_sight(npc_id)
+# the batch has completed when exiting the with block
+print(player.value.health, enemy.value.name, dist.value, los.value)
+
+# or functionally
+player, world = spf.read_many([("get_player",), ("get_world",)])
+```
+
+Results are converted identically to the standalone `spf.*` functions (`ActorSnapshot`, etc.). Only read queries are supported: `get_player`, `get_actor`, `get_actor_extended`, `get_actor_value`, `lookup_form`, `lookup_form_by_editor_id`, `get_world`, `get_crosshair_ref`, `get_references_in_range`, `get_inventory`, `get_quest`, `get_form_details`, `has_perk`, `has_spell`, `has_keyword`, `get_detection_level`, `get_graph_var_*`, `get_global_value`, `get_faction_rank`, `is_quest_stage_done`, `has_line_of_sight`, `is_hostile_to_actor`, `get_relationship_rank`, `get_faction_reaction`, `get_distance`, `get_heading_angle`, `has_magic_effect_with_keyword`, `form_list_has_form`.
+
+---
+
+## 19. Errors, Watchdog, Quarantine
+
+- **Exceptions in handlers** are caught and written to the log and Control Center (Diagnostics) with a traceback. The game and other modules keep running.
+- **Watchdog.** If a handler (or coroutine step) runs longer than `handler_timeout_ms` (2000 ms), `spf.guard.ScriptTimeout` is injected into it. It inherits from `BaseException`, so `except Exception` will **not** catch it—by design. Never catch bare `BaseException`.
+- The watchdog cannot interrupt long-running native C code (for example, catastrophic `re` backtracking on a huge string): the exception fires once control returns to Python.
+- **Quarantine.** A module is disabled after `quarantine_timeouts` (3) timeouts or `quarantine_error_streak` (10) consecutive errors. Any successful invocation resets the error streak. To bring the module back, fix the code and save the file (hot reload) or click Reload in the Control Center.
+- Time spent waiting on the game thread inside SPF calls (reads, AI queries, third-party plugin commands) does **not** count toward the watchdog limit.
+
+Handle expected failures locally:
+
+```python
+try:
+    data = json.loads(text)
+except ValueError:
+    spf.log_warn("malformed data, skipping")
+    return
+```
+
+---
+
+## 20. Security: trust_level
+
+The `trust_level` manifest field:
+
+| Level | Blocked imports |
+|---|---|
+| `standard` (default) | `ctypes`, `_ctypes`, `cffi`, `subprocess`, `multiprocessing`, `_winapi`, `winreg`, `msvcrt`, `mmap`, `_thread`, `threading`, `signal`, `faulthandler`, `importlib`, `pip` |
+| `restricted` | everything in `standard`, plus `socket`, `ssl`, `urllib`, `http`, `ftplib`, `smtplib`, `shutil`, `tempfile`, `zipfile`, `tarfile` |
+| `trusted` | unrestricted, but allowed only for modules listed in `[Security] trusted_modules` in the INI |
+
+A module can lower its trust level, but never raise it. `trusted` works only when the user explicitly adds the module to the INI.
+
+This is a guardrail against accidents, not a security sandbox: CPython cannot be isolated in-process. For users: only install scripts from authors you trust.
+
+The Python standard library is available: `json`, `math`, `random`, `re`, `collections`, `dataclasses`, `itertools`, `functools`, `datetime`, `pathlib`, `csv`, etc. Third-party `pip` packages are not supported. Pure-Python code can be placed inside the module folder and imported via relative imports.
+
+---
+
+## 21. Hot Reload
+
+- Editing any file inside a module folder reloads **that module** 250 ms after the last change (`[Runtime] debounce_ms`).
+- During a reload:
+  1. the module's subscriptions, timers, tasks, mechanics, behaviors, UI, hotkeys, and exports are unregistered;
+  2. `on_unload()` is called;
+  3. the code executes from scratch;
+  4. `on_load()` is called.
+- If the new version has a syntax error, the old version stays active and the error appears in Diagnostics.
+- **Module-level variables are reset.** Keep anything that must survive a reload in storage.
+- Helper files inside the module folder are reloaded too (see [Section 2](#2-module-structure-and-manifest)).
+- Changes to the SDK (`lib/spf`) are not watched: those require restarting the game.
+- To disable: `[Runtime] hot_reload = false`, or `"reloadable": false` in a module's manifest.
+
+Because a module reloads while a game is already loaded, `game_loaded` will not fire again after reload. If your module needs in-game initialization, run it in `on_load()` as well after checking that the player exists:
+
+```python
+def _init_world() -> None:
+    ...
+
+
+@spf.on("game_loaded")
+def _on_loaded(_ev) -> None:
+    _init_world()
+
+
+def on_load() -> None:
+    if spf.get_player() is not None:    # mid-game reload
+        _init_world()
+```
+
+---
+
+## 22. Debugging and Control Center
+
+**Shift+F5** opens the Control Center. Tabs:
+
+| Tab | Contents |
+|---|---|
+| Overview | Runtime status, queues, performance counters. |
+| Modules & Mechanics | Modules grouped by category: enable checkbox, status, call counts, errors, timeouts, handler timings (`Avg / Max ms`), hotkeys, category selector, Reload. Filter, sort, create/rename/reorder/delete categories, "Enable all / Disable all" per category. Mechanics (enable/disable). |
+| Scripts UI / MCM | `McmPage` pages. |
+| Events | Recent events and handler statistics. |
+| Diagnostics & Console | Filterable log and Python console (shared namespace with `spf` already imported). |
+| Inspector | Form and reference inspector (under crosshair or by FormID). |
+| Papyrus Explorer | Scripts and functions in the VM. |
+
+**SKSE Menu Framework.** If SKSE Menu Framework is installed, all of these tabs also appear inside its menu under the **Python Scrolls** section. Your `McmPage` pages show up there automatically ("Scripts UI - MCM" page)—no extra registration required. Differences:
+
+- the **Edit** button opens our panel with the script editor (close the SMF menu manually afterward);
+- SMF is built against an older Dear ImGui (1.90.8): all widgets listed above work, though custom element colors may render slightly differently;
+- section titles in SMF are always in English.
+
+Without SMF, everything works as before via Shift+F5.
+
+Logging: `spf.log_debug` / `log_info` / `log_warn` / `log_error`. Messages go to `SkyrimPythonFramework.log` and Diagnostics. Threshold is controlled by `[Security] log_level`.
+
+**Module toggles and categories.** User choices are stored in `SKSE/Plugins/SkyrimPythonFramework/module_settings.json` and override the manifest's `enabled` field, so updating a module won't reset them. Toggling a module takes effect immediately without restarting the game. Categories are user-managed; `category` in the manifest is just a default hint.
+
+Useful functions:
+- `spf.get_perf_snapshot()` — queue counters and drain timings;
+- `spf.get_recent_diagnostics()` — recent diagnostic entries;
+- `spf.get_session_info()`;
+- `spf.get_config()`;
+- `spf.get_paths()`.
+
+**`mod_event` event** (SKSE `ModCallbackEvent` from other plugins): `payload` has `event_name`, `str_arg`, `num_arg`, `sender_form_id`. Some plugins (such as dMenu) send garbage sender pointers in this event; the framework discards invalid values, so `sender_form_id == 0` and `num_arg == 0.0` are normal—check `event_name`.
+
+The console is handy for quick experiments: `spf.get_player()`, `spf.get_inventory()`, `spf.lookup_form_by_editor_id("IronSword")`.
+
+---
+
+## 23. Developing Outside the Game: IDE, Tests
+
+The SDK can be imported outside the game: when the native backend is absent, an offline stub is loaded automatically. That means you can lint scripts and run `pytest` tests offline.
+
+- **IDE autocomplete.** Add the path to `lib` (or `python/` in the SPF repository) to Pyright/Pylance `extraPaths`.
+- **Tests.** Put mechanic logic in pure functions (without `spf` calls) and test them separately. Handlers can also be invoked directly by passing a constructed `EventContext`:
+
+```python
+from spf.types import EventContext
+
+ev = EventContext(name="actor_hit", source="test", timestamp_ms=0, session_gen=1,
+                  payload={"target_is_player": True, "is_power_attack": True})
+my_module._ouch(ev)
+```
+
+- Ruff and Pyright work seamlessly with SPF modules. Type annotations in the SDK are complete.
+
+---
+
+## 24. Performance
+
+- Subscribe only to events you need. `actor_hit`, `magic_effect_apply`, and `papyrus:*` fire heavily during combat.
+- Filter **before** reading state: check `ev.payload` first, then call `get_actor()`.
+- Use `throttle_sec` for events you don't need to react to every single time.
+- Group bulk reads with `Batch` / `read_many`.
+- Don't poll the world every 0.1 s if an event exists for it.
+- Break up long computations with `await spf.sleep(0)` to yield to other modules.
+- Watch Avg / Max ms in the Control Center. Red numbers mean it's time to optimize.
+- Python-initiated mutations run within `game_thread_budget_us` (1.5 ms per frame). A thousand mutations queued at once will spread across several frames without tanking FPS.
+
+---
+
+## 25. Common Mistakes
+
+| Symptom | Cause & Fix |
+|---|---|
+| `get_player()` returned `None` in `on_load()` | The game is still at the main menu. Use `game_loaded`. |
+| `AttributeError: 'NoneType' …` during load or menus | A read returned `None` (timeout or loading screen). Check for `None`. |
+| Game feels sluggish, all modules stall | `time.sleep()` or a long loop inside a handler. Use `await spf.sleep()` and timers. |
+| `ScriptTimeout` in log, module quarantined | Handler ran longer than 2 s. Split the work into steps. |
+| `ImportError: … blocked by trust_level` | Import blocked by trust level (see [Section 20](#20-security-trust_level)). |
+| Reading immediately after `set_*` returns the old value | Mutations apply on the next frame. Wait (`await spf.sleep(0.05)`) or avoid re-reading. |
+| Clone vanished after restarting the game | Without `persistent_clones`, clones last one game run (see [Section 11](#11-forms-lookup-clones-edits)). |
+| A form edit leaked into another save | This shouldn't happen: the form journal reverts edits. If modified outside `spf` (e.g. via Papyrus), the journal doesn't track it. |
+| Timer keeps firing at the main menu | Timers live with the module, not the save. Cancel them in `game_pre_load`. |
+| Data isn't shared across saves | `get_save_storage()` is save-bound. Use `get_global_storage()` for shared data. |
+| Hotkey doesn't trigger | Combo is taken by another module (visible in the Control Center), or key isn't in the named key list (pass a VK code). |
+| `SPF_Bridge.CallPython*` returns empty/none | Export name mismatch (`<module_id>.<function>`), module is quarantined, or arguments aren't a JSON array. |
+
+---
+
+## 26. Event Reference
+
+Fields common to many events: `*_id` — FormID (0 if none); `*_is_player` — boolean indicating the player.
+
+| Event | `payload` fields |
+|---|---|
+| `actor_hit` | `target_id`, `cause_id`, `source_id` (weapon or spell), `projectile_id`, `is_power_attack`, `is_sneak_attack`, `is_bash`, `is_blocked`, `target_is_player`, `cause_is_player` |
+| `combat_state` | `actor_id`, `target_id`, `state` (`none`, `combat`, `searching`), `state_code`, `actor_is_player`, `target_is_player` |
+| `actor_equip` | `actor_id`, `base_id`, `original_ref_id`, `unique_id`, `equipped`, `actor_is_player` |
+| `actor_death` | `actor_id`, `killer_id`, `dead` (`False` = dying started, `True` = dead), `actor_is_player`, `killer_is_player` |
+| `container_changed` | `old_container_id`, `new_container_id`, `item_id`, `count`, `unique_id`, `involves_player` |
+| `magic_effect_apply` | `target_id`, `caster_id`, `effect_id`, `target_is_player`, `caster_is_player` |
+| `cell_attach_detach` | `ref_id`, `attached` |
+| `menu_open_close` | `menu_name`, `opening`, `game_paused` |
+| `mod_event` | `event_name`, `str_arg`, `num_arg`, `sender_form_id` |
+| `actor_activate` | `target_id`, `activator_id`, `target_is_player`, `activator_is_player` |
+| `quest_stage` | `quest_id`, `stage`, `item_index` |
+| `lock_changed` | `ref_id` |
+| `object_loaded` | `ref_id`, `loaded` |
+| `fast_travel_end` | `hours_elapsed` |
+| `actor_action` | `actor_id`, `source_id`, `action_type`, `action_name` (`weapon_swing`, `spell_cast`, `spell_fire`, `voice_cast`, `voice_fire`, `bow_draw`, `bow_release`, `begin_draw`, `end_draw`, `begin_sheathe`, `end_sheathe`), `slot`, `actor_is_player` |
+| `crosshair_ref` | `ref_id`, `has_ref`, `name`, `is_actor` |
+| `camera_state` | `old_state`, `new_state` |
+| `pre_health_damage` | `target_id`, `attacker_id`, `target_is_player`, `attacker_is_player`, `original_damage`, `final_damage`, `cancelled`, `matched_rules` |
+| `key_down` | `vk`, `scan_code`, `key`, `shift`, `ctrl`, `alt` |
+| `papyrus:<event>` | `event`, `broadcast`, `vm_handle`, `form_id`, `args_available`, `args` |
+| `ui_action` | widget events (easier via `on_ui_action`) |
+| `game_pre_load`, `game_loaded` (`success`), `new_game`, `game_saving`, `data_loaded` | see [Section 3](#3-module-and-game-lifecycle) |
+| `forms_restored` | `applied`, `failed`, `clones` |
+| custom events | whatever you passed to `emit_event` or `SPF_Bridge.EmitEvent` |
+
+---
+
+## 27. INI Settings
+
+File: `Data/SKSE/Plugins/SkyrimPythonFramework.ini`.
+
+| Section / key | Default | Description |
+|---|---|---|
+| `[Runtime] enabled` | `true` | Enable SPF. |
+| `python_home` | empty | Path to Python runtime. Empty = embedded. Relative paths resolve from the game folder, then `Data`. |
+| `scripts_dir` | empty | Modules folder. Empty = `Data/PythonScripts`. Relative paths resolve from `Data`. |
+| `hot_reload` | `true` | Hot reload. |
+| `debounce_ms` | `250` | Delay before reloading. |
+| `write_bytecode` | `false` | Write `__pycache__`. |
+| `combat_hook_enabled` | `true` | Damage hook (damage rules, `pre_health_damage`). |
+| `[Forms] persistent_clones` | `false` | Experimental: clones survive game restarts. |
+| `[Performance] game_thread_budget_us` | `1500` | Per-frame game-thread budget for Python tasks. |
+| `sync_query_timeout_ms` | `750` | Synchronous read timeout. |
+| `max_event_queue` / `max_task_queue` | `2048` / `1024` | Queue capacities. |
+| `event_batch_size` | `64` | Events drained per pass. |
+| `[Security] default_trust_level` | `standard` | Default level for manifests without an explicit value. |
+| `trusted_modules` | empty | Modules allowed to use `trusted` (comma-separated). |
+| `handler_timeout_ms` | `2000` | Watchdog limit; `0` disables it. |
+| `quarantine_error_streak` | `10` | Consecutive errors before quarantine; `0` = never. |
+| `quarantine_timeouts` | `3` | Timeouts before quarantine; `0` = never. |
+| `log_level` | `info` | `trace`, `debug`, `info`, `warn`, `error`. |
+| `[UI] enabled` | `true` | Control Center and overlay. |
+| `toggle_vk`, `toggle_shift`, `toggle_ctrl`, `toggle_alt` | `116` (F5), Shift | Control Center toggle hotkey. |
+| `scale` | `1.0` | UI scale. |
+
+---
+
+## Examples
+
+Ready-to-study modules:
+- `python/examples/`: `hello_player`, `come_here`, `half_health_test`, `scared_of_shootings`, `last_stand_mechanic`, `combat_ward_mechanic`, `hud_mcm_behavior_demo`;
+- `examples/`: `arena_trial`, `python_blacksmith`, `papyrus_event_spy`, `watchdog_test`, `clone_lab`.

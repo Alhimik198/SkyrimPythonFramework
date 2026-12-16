@@ -40,14 +40,18 @@ SkyrimPythonFramework/
 ├── data/
 │   └── Source/Scripts/SPF_Bridge.psc
 ├── docs/
-│   ├── ARCHITECTURE.md
 │   ├── API_CAPABILITY_MATRIX.md
+│   ├── API_REFERENCE.md
+│   ├── ARCHITECTURE.md
 │   ├── CHANGELOG.md
 │   ├── DEPENDENCIES.md
 │   ├── DEVELOPMENT_ROADMAP.md
 │   ├── IMPLEMENTATION_STATUS.md
 │   ├── LICENSE_AUDIT.md
+│   ├── MOD_DESCRIPTION.md
 │   ├── PAPYRUS_INTEGRATION.md
+│   ├── SCRIPTING_GUIDE.md
+│   ├── SCRIPTING_GUIDE_EN.md
 │   └── THREADING_MODEL.md
 ├── include/
 │   ├── Core/        (Config, Diagnostics, PatchGuard, Paths, SessionManager, StringUtils)
