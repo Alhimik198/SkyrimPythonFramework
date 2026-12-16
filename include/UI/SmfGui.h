@@ -82,4 +82,14 @@ namespace SPF::UI::SmfGui
     void   EndPopup();
     void   CloseCurrentPopup();
     void   SetNextWindowSize(const ImVec2& a_size, ImGuiCond a_cond = 0);
+    bool   InputText(const char* a_label, char* a_buf, std::size_t a_size, ImGuiInputTextFlags a_flags = 0);
+    bool   CollapsingHeader(const char* a_label, ImGuiTreeNodeFlags a_flags = 0);
+    void   BulletText(const char* a_fmt, ...);
+    void   Indent(float a_w = 0.0f);
+    void   Unindent(float a_w = 0.0f);
+    void   SetKeyboardFocusHere(int a_offset = 0);
+    void   SetItemDefaultFocus();
+    void   SetCursorPosX(float a_x);
+    void   SetClipboardText(const char* a_text);
+    void   ProgressBar(float a_frac, const ImVec2& a_size = ImVec2(-FLT_MIN, 0), const char* a_overlay = nullptr);
 }

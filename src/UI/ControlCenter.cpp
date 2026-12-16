@@ -1,6 +1,7 @@
 #include "UI/ControlCenter.h"
 #include "UI/Localization.h"
 #include "UI/ScriptEditor.h"
+#include "UI/SmfGui.h"
 #include "Core/Config.h"
 #include "Core/Diagnostics.h"
 #include "Core/PatchGuard.h"
@@ -113,6 +114,9 @@ namespace
 
 namespace SPF::UI
 {
+	// Tabs draw through SmfGui: our own ImGui normally, SKSE Menu Framework's inside its ScopedFramework.
+	namespace G = SmfGui;
+
 	namespace
 	{
 		std::uint32_t ScanCodeToVk(std::uint32_t a_scanCode) noexcept
@@ -1048,6 +1052,20 @@ namespace SPF::UI
 		}
 	}
 
+	void ControlCenter::DrawTabInMenuFramework(MenuTab a_tab)
+	{
+		G::ScopedFramework fw;
+		switch (a_tab) {
+		case MenuTab::kOverview: DrawOverviewTab(); break;
+		case MenuTab::kModules: DrawModulesTab(); break;
+		case MenuTab::kMcm: DrawMcmTab(); break;
+		case MenuTab::kEvents: DrawEventsTab(); break;
+		case MenuTab::kDiagnostics: DrawDiagnosticsTab(); break;
+		case MenuTab::kInspector: DrawInspectorTab(); break;
+		case MenuTab::kPapyrus: DrawPapyrusTab(); break;
+		}
+	}
+
 	void ControlCenter::DrawOverviewTab()
 	{
 		const bool  ready = Runtime::PythonRuntime::GetSingleton()->IsReady();
@@ -1057,40 +1075,40 @@ namespace SPF::UI
 		const auto  plugins = Runtime::PluginRegistry::GetSingleton()->ListPlugins();
 		const auto  probes = Runtime::PluginRegistry::GetSingleton()->ProbeOptionalSkyrimPlugins();
 
-		ImGui::Text(T("SPF Version: %s"), SPF_VERSION_STRING);
-		ImGui::SameLine();
-		ImGui::TextColored(
+		G::Text(T("SPF Version: %s"), SPF_VERSION_STRING);
+		G::SameLine();
+		G::TextColored(
 			ready ? ImVec4(0.3f, 0.9f, 0.4f, 1.0f) : ImVec4(0.95f, 0.55f, 0.2f, 1.0f),
 			ready ? "[Python Ready]" : "[Python Initializing / Disabled]");
-		ImGui::Text(T("Session Generation: %llu | In-Game: %s"), sm->Generation(), sm->IsInGame() ? T("Yes") : T("No"));
-		ImGui::Separator();
+		G::Text(T("Session Generation: %llu | In-Game: %s"), sm->Generation(), sm->IsInGame() ? T("Yes") : T("No"));
+		G::Separator();
 
-		if (ImGui::Button(T("Reload All Scripts"))) {
+		if (G::Button(T("Reload All Scripts"))) {
 			Runtime::PythonRuntime::GetSingleton()->RequestReloadAll();
 		}
-		ImGui::SameLine();
-		if (ImGui::Button(T("Save Global Storage"))) {
+		G::SameLine();
+		if (G::Button(T("Save Global Storage"))) {
 			Persistence::StorageEngine::GetSingleton()->SaveGlobalToDisk();
 		}
-		ImGui::SameLine();
-		if (ImGui::Button(T("Emit Test Event"))) {
+		G::SameLine();
+		if (G::Button(T("Emit Test Event"))) {
 			Engine::EventBridge::GetSingleton()->EmitSyntheticEvent("spf_ui_ping", "ui", nlohmann::json{ { "ping", true } });
 		}
 
-		ImGui::Separator();
-		ImGui::Text(T("Events Received: %llu (Dropped: %llu, Queue: %zu)"),
+		G::Separator();
+		G::Text(T("Events Received: %llu (Dropped: %llu, Queue: %zu)"),
 			perf.eventsReceived, perf.eventsDropped, Engine::EventBridge::GetSingleton()->QueueDepth());
-		ImGui::Text(T("Game Thread Tasks: %llu/%llu (Dropped: %llu, Queue: %zu)"),
+		G::Text(T("Game Thread Tasks: %llu/%llu (Dropped: %llu, Queue: %zu)"),
 			perf.tasksExecuted, perf.tasksQueued, perf.tasksDropped, Engine::GameThreadDispatcher::GetSingleton()->QueueDepth());
-		ImGui::Text(T("Sync Queries: %llu (Timeouts: %llu)"), perf.syncQueries, perf.syncQueryTimeouts);
-		ImGui::Text(T("Game Thread Drain Us (Last / Max): %llu / %llu"), perf.lastGameThreadDrainUs, perf.maxGameThreadDrainUs);
-		ImGui::Text(T("Hot Reloads: %llu | Python Errors: %llu"), perf.reloadCount, perf.pythonErrors);
-		ImGui::Text(T("Active Pre-Damage Combat Rules: %zu | Registered Native Plugins: %zu"), rules.size(), plugins.size());
+		G::Text(T("Sync Queries: %llu (Timeouts: %llu)"), perf.syncQueries, perf.syncQueryTimeouts);
+		G::Text(T("Game Thread Drain Us (Last / Max): %llu / %llu"), perf.lastGameThreadDrainUs, perf.maxGameThreadDrainUs);
+		G::Text(T("Hot Reloads: %llu | Python Errors: %llu"), perf.reloadCount, perf.pythonErrors);
+		G::Text(T("Active Pre-Damage Combat Rules: %zu | Registered Native Plugins: %zu"), rules.size(), plugins.size());
 
-		ImGui::Separator();
-		ImGui::TextUnformatted(T("Optional Skyrim Plugins:"));
+		G::Separator();
+		G::TextUnformatted(T("Optional Skyrim Plugins:"));
 		for (const auto& probe : probes) {
-			ImGui::BulletText("%s (%s): %s", probe.name.c_str(), probe.dllName.c_str(), probe.loaded ? T("Loaded") : T("Not loaded"));
+			G::BulletText("%s (%s): %s", probe.name.c_str(), probe.dllName.c_str(), probe.loaded ? T("Loaded") : T("Not loaded"));
 		}
 	}
 
@@ -1103,16 +1121,16 @@ namespace SPF::UI
 			if (l.code == loc.Code()) current = l.name;
 		}
 		const float width = 150.0f;
-		ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x - width);
-		ImGui::SetNextItemWidth(width);
-		if (ImGui::BeginCombo("##spf_lang", current.c_str())) {
+		G::SetCursorPosX(G::GetWindowContentRegionMaxX() - width);
+		G::SetNextItemWidth(width);
+		if (G::BeginCombo("##spf_lang", current.c_str())) {
 			for (const auto& l : langs) {
-				if (ImGui::Selectable(l.name.c_str(), l.code == loc.Code())) loc.RequestLanguage(l.code);
+				if (G::Selectable(l.name.c_str(), l.code == loc.Code())) loc.RequestLanguage(l.code);
 			}
-			ImGui::EndCombo();
+			G::EndCombo();
 		}
-		if (ImGui::IsItemHovered()) {
-			ImGui::SetTooltip("%s", T("Interface language. Add your own: copy lang/en.json to lang/<code>.json and translate the values."));
+		if (G::IsItemHovered()) {
+			G::SetTooltip("%s", T("Interface language. Add your own: copy lang/en.json to lang/<code>.json and translate the values."));
 		}
 	}
 
@@ -1147,24 +1165,24 @@ namespace SPF::UI
 
 		std::size_t activeCount = 0;
 		for (const auto& mod : mods) activeCount += mod.active ? 1 : 0;
-		ImGui::Text(T("Python Modules: %zu (active %zu)"), mods.size(), activeCount);
+		G::Text(T("Python Modules: %zu (active %zu)"), mods.size(), activeCount);
 
 		static char filterBuf[64] = {};
 		static int  sortMode = 0;
 		static char newCatBuf[48] = {};
-		ImGui::SetNextItemWidth(180.0f);
-		ImGui::InputTextWithHint("##spf_mod_filter", T("Filter by id / name"), filterBuf, sizeof(filterBuf));
-		ImGui::SameLine();
-		ImGui::SetNextItemWidth(130.0f);
+		G::SetNextItemWidth(180.0f);
+		G::InputTextWithHint("##spf_mod_filter", T("Filter by id / name"), filterBuf, sizeof(filterBuf));
+		G::SameLine();
+		G::SetNextItemWidth(130.0f);
 		{
 			const char* sortItems[] = { T("Name"), T("Status"), T("Slowest first"), T("Most errors") };
-			ImGui::Combo(T("Sort##spf_mod_sort"), &sortMode, sortItems, IM_ARRAYSIZE(sortItems));
+			G::Combo(T("Sort##spf_mod_sort"), &sortMode, sortItems, IM_ARRAYSIZE(sortItems));
 		}
-		ImGui::SameLine();
-		ImGui::SetNextItemWidth(160.0f);
-		const bool addByEnter = ImGui::InputTextWithHint("##spf_new_cat", T("New category"), newCatBuf, sizeof(newCatBuf), ImGuiInputTextFlags_EnterReturnsTrue);
-		ImGui::SameLine();
-		if ((ImGui::Button(T("Add category")) || addByEnter) && newCatBuf[0] != '\0') {
+		G::SameLine();
+		G::SetNextItemWidth(160.0f);
+		const bool addByEnter = G::InputTextWithHint("##spf_new_cat", T("New category"), newCatBuf, sizeof(newCatBuf), ImGuiInputTextFlags_EnterReturnsTrue);
+		G::SameLine();
+		if ((G::Button(T("Add category")) || addByEnter) && newCatBuf[0] != '\0') {
 			emit("_spf_category", nlohmann::json{ { "action", "add" }, { "name", std::string(newCatBuf) } });
 			newCatBuf[0] = '\0';
 		}
@@ -1206,21 +1224,21 @@ namespace SPF::UI
 		};
 		static HotkeyEditState hkEdit;
 		auto drawHotkeyPopup = [&]() {
-			ImGui::TextUnformatted(T("New hotkey"));
-			ImGui::SetNextItemWidth(140.0f);
+			G::TextUnformatted(T("New hotkey"));
+			G::SetNextItemWidth(140.0f);
 			const auto preview = FormatCombo(kEditableKeys[hkEdit.keyIndex], false, false, false);
-			if (ImGui::BeginCombo("##hk_key", preview.c_str(), ImGuiComboFlags_HeightLarge)) {
+			if (G::BeginCombo("##hk_key", preview.c_str(), ImGuiComboFlags_HeightLarge)) {
 				for (int ki = 0; ki < static_cast<int>(kEditableKeys.size()); ++ki) {
 					const auto name = FormatCombo(kEditableKeys[ki], false, false, false);
-					if (ImGui::Selectable(name.c_str(), ki == hkEdit.keyIndex)) hkEdit.keyIndex = ki;
+					if (G::Selectable(name.c_str(), ki == hkEdit.keyIndex)) hkEdit.keyIndex = ki;
 				}
-				ImGui::EndCombo();
+				G::EndCombo();
 			}
-			ImGui::Checkbox("Shift", &hkEdit.shift);
-			ImGui::SameLine();
-			ImGui::Checkbox("Ctrl", &hkEdit.ctrl);
-			ImGui::SameLine();
-			ImGui::Checkbox("Alt", &hkEdit.alt);
+			G::Checkbox("Shift", &hkEdit.shift);
+			G::SameLine();
+			G::Checkbox("Ctrl", &hkEdit.ctrl);
+			G::SameLine();
+			G::Checkbox("Alt", &hkEdit.alt);
 			const auto vk = kEditableKeys[hkEdit.keyIndex];
 			const bool same = [&] {
 				for (const auto& m : mods) {
@@ -1232,97 +1250,97 @@ namespace SPF::UI
 				return false;
 			}();
 			if (!same && countMatches(vk, hkEdit.shift, hkEdit.ctrl, hkEdit.alt) > 0) {
-				ImGui::TextColored(ImVec4(0.95f, 0.50f, 0.25f, 1.0f), "%s", T("Already used by another hotkey!"));
+				G::TextColored(ImVec4(0.95f, 0.50f, 0.25f, 1.0f), "%s", T("Already used by another hotkey!"));
 			}
-			if (ImGui::Button(T("Apply"))) {
+			if (G::Button(T("Apply"))) {
 				emit("_spf_module_hotkey", nlohmann::json{ { "module_id", hkEdit.moduleId }, { "orig", hkEdit.orig },
 					{ "vk", vk }, { "shift", hkEdit.shift }, { "ctrl", hkEdit.ctrl }, { "alt", hkEdit.alt } });
-				ImGui::CloseCurrentPopup();
+				G::CloseCurrentPopup();
 			}
-			ImGui::SameLine();
-			if (ImGui::Button(T("Reset to default"))) {
+			G::SameLine();
+			if (G::Button(T("Reset to default"))) {
 				emit("_spf_module_hotkey", nlohmann::json{ { "module_id", hkEdit.moduleId }, { "orig", hkEdit.orig }, { "reset", true } });
-				ImGui::CloseCurrentPopup();
+				G::CloseCurrentPopup();
 			}
-			ImGui::SameLine();
-			if (ImGui::Button(T("Cancel"))) ImGui::CloseCurrentPopup();
-			ImGui::TextDisabled("%s", T("The module reloads to apply the change."));
+			G::SameLine();
+			if (G::Button(T("Cancel"))) G::CloseCurrentPopup();
+			G::TextDisabled("%s", T("The module reloads to apply the change."));
 		};
 
 		auto drawModuleTable = [&](const std::string& a_tableId, const std::vector<const Runtime::RuntimeModuleSummary*>& a_list) {
-			if (!ImGui::BeginTable(a_tableId.c_str(), 10, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) return;
-			ImGui::TableSetupColumn(T("On"), ImGuiTableColumnFlags_WidthFixed, 28.0f);
-			ImGui::TableSetupColumn(T("ID"));
-			ImGui::TableSetupColumn(T("Version"));
-			ImGui::TableSetupColumn(T("Status"));
-			ImGui::TableSetupColumn(T("Trust"));
-			ImGui::TableSetupColumn(T("Calls / Err / TO"));
-			ImGui::TableSetupColumn(T("Avg / Max ms"));
-			ImGui::TableSetupColumn(T("Hotkeys"));
-			ImGui::TableSetupColumn(T("Category"));
-			ImGui::TableSetupColumn(T("Action"));
-			ImGui::TableHeadersRow();
+			if (!G::BeginTable(a_tableId.c_str(), 10, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) return;
+			G::TableSetupColumn(T("On"), ImGuiTableColumnFlags_WidthFixed, 28.0f);
+			G::TableSetupColumn(T("ID"));
+			G::TableSetupColumn(T("Version"));
+			G::TableSetupColumn(T("Status"));
+			G::TableSetupColumn(T("Trust"));
+			G::TableSetupColumn(T("Calls / Err / TO"));
+			G::TableSetupColumn(T("Avg / Max ms"));
+			G::TableSetupColumn(T("Hotkeys"));
+			G::TableSetupColumn(T("Category"));
+			G::TableSetupColumn(T("Action"));
+			G::TableHeadersRow();
 
 			for (const auto* modPtr : a_list) {
 				const auto& mod = *modPtr;
-				ImGui::PushID(mod.id.c_str());
-				ImGui::TableNextRow();
-				ImGui::TableNextColumn();
+				G::PushID(mod.id.c_str());
+				G::TableNextRow();
+				G::TableNextColumn();
 				bool on = mod.enabled;
-				if (ImGui::Checkbox("##on", &on)) {
+				if (G::Checkbox("##on", &on)) {
 					emit("_spf_module_enable", nlohmann::json{ { "module_id", mod.id }, { "enable", on } });
 				}
-				if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", on ? T("Disable this module (saved in module_settings.json)") : T("Enable this module"));
-				ImGui::TableNextColumn();
-				ImGui::TextUnformatted(mod.id.c_str());
-				if (ImGui::IsItemHovered() && (!mod.description.empty() || mod.name != mod.id)) {
-					ImGui::SetTooltip(T("%s\n\n%s"), mod.name.c_str(), mod.description.c_str());
+				if (G::IsItemHovered()) G::SetTooltip("%s", on ? T("Disable this module (saved in module_settings.json)") : T("Enable this module"));
+				G::TableNextColumn();
+				G::TextUnformatted(mod.id.c_str());
+				if (G::IsItemHovered() && (!mod.description.empty() || mod.name != mod.id)) {
+					G::SetTooltip(T("%s\n\n%s"), mod.name.c_str(), mod.description.c_str());
 				}
-				ImGui::TableNextColumn();
-				ImGui::TextUnformatted(mod.version.c_str());
-				ImGui::TableNextColumn();
+				G::TableNextColumn();
+				G::TextUnformatted(mod.version.c_str());
+				G::TableNextColumn();
 				if (mod.quarantined) {
-					ImGui::TextColored(ImVec4(0.95f, 0.35f, 0.35f, 1.0f), T("Quarantined"));
-					if (!mod.lastError.empty() && ImGui::IsItemHovered()) {
-						ImGui::SetTooltip(T("%s\n\nFix the script and save it (hot reload) or press Reload."), mod.lastError.c_str());
+					G::TextColored(ImVec4(0.95f, 0.35f, 0.35f, 1.0f), T("Quarantined"));
+					if (!mod.lastError.empty() && G::IsItemHovered()) {
+						G::SetTooltip(T("%s\n\nFix the script and save it (hot reload) or press Reload."), mod.lastError.c_str());
 					}
 				} else if (mod.active) {
-					ImGui::TextColored(ImVec4(0.4f, 0.9f, 0.4f, 1.0f), T("Active"));
+					G::TextColored(ImVec4(0.4f, 0.9f, 0.4f, 1.0f), T("Active"));
 				} else {
-					ImGui::TextColored(ImVec4(0.6f, 0.6f, 0.6f, 1.0f), T("Disabled"));
+					G::TextColored(ImVec4(0.6f, 0.6f, 0.6f, 1.0f), T("Disabled"));
 				}
-				ImGui::TableNextColumn();
+				G::TableNextColumn();
 				if (mod.trustLevel == "trusted") {
-					ImGui::TextColored(ImVec4(0.95f, 0.75f, 0.3f, 1.0f), T("trusted"));
-					if (ImGui::IsItemHovered()) ImGui::SetTooltip(T("Full access: ctypes, subprocess, native code."));
+					G::TextColored(ImVec4(0.95f, 0.75f, 0.3f, 1.0f), T("trusted"));
+					if (G::IsItemHovered()) G::SetTooltip(T("Full access: ctypes, subprocess, native code."));
 				} else {
-					ImGui::TextUnformatted(mod.trustLevel.c_str());
+					G::TextUnformatted(mod.trustLevel.c_str());
 				}
-				ImGui::TableNextColumn();
+				G::TableNextColumn();
 				if (mod.errors || mod.timeouts) {
-					ImGui::TextColored(ImVec4(0.95f, 0.8f, 0.3f, 1.0f), "%llu / %llu / %llu", mod.calls, mod.errors, mod.timeouts);
+					G::TextColored(ImVec4(0.95f, 0.8f, 0.3f, 1.0f), "%llu / %llu / %llu", mod.calls, mod.errors, mod.timeouts);
 				} else {
-					ImGui::Text("%llu / 0 / 0", mod.calls);
+					G::Text("%llu / 0 / 0", mod.calls);
 				}
-				ImGui::TableNextColumn();
+				G::TableNextColumn();
 				const ImVec4 loadCol = mod.maxUs > 16000.0 ? ImVec4(0.95f, 0.35f, 0.35f, 1.0f)
 				                     : mod.maxUs > 4000.0  ? ImVec4(0.95f, 0.8f, 0.3f, 1.0f)
 				                                           : ImVec4(0.85f, 0.85f, 0.85f, 1.0f);
-				ImGui::TextColored(loadCol, "%.2f / %.1f", mod.avgUs / 1000.0, mod.maxUs / 1000.0);
-				if (ImGui::IsItemHovered()) ImGui::SetTooltip(T("Total Python time: %.1f ms"), mod.totalMs);
-				ImGui::TableNextColumn();
+				G::TextColored(loadCol, "%.2f / %.1f", mod.avgUs / 1000.0, mod.maxUs / 1000.0);
+				if (G::IsItemHovered()) G::SetTooltip(T("Total Python time: %.1f ms"), mod.totalMs);
+				G::TableNextColumn();
 				if (mod.hotkeys.empty()) {
-					ImGui::TextUnformatted("-");
+					G::TextUnformatted("-");
 				}
 				for (std::size_t hi = 0; hi < mod.hotkeys.size(); ++hi) {
 					const auto& hk = mod.hotkeys[hi];
-					ImGui::PushID(static_cast<int>(hi));
-					if (hi > 0) ImGui::SameLine();
+					G::PushID(static_cast<int>(hi));
+					if (hi > 0) G::SameLine();
 					const auto label = FormatCombo(hk.vk, hk.shift, hk.ctrl, hk.alt) + (hk.remapped ? "*" : "");
-					if (hk.remapped) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.55f, 0.85f, 1.0f, 1.0f));
-					const bool clicked = ImGui::SmallButton(label.c_str());
-					if (hk.remapped) ImGui::PopStyleColor();
-					if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", T("Click to change this hotkey. * = changed by you."));
+					if (hk.remapped) G::PushStyleColor(ImGuiCol_Text, ImVec4(0.55f, 0.85f, 1.0f, 1.0f));
+					const bool clicked = G::SmallButton(label.c_str());
+					if (hk.remapped) G::PopStyleColor();
+					if (G::IsItemHovered()) G::SetTooltip("%s", T("Click to change this hotkey. * = changed by you."));
 					if (clicked) {
 						hkEdit.moduleId = mod.id;
 						hkEdit.orig = hk.orig;
@@ -1333,41 +1351,44 @@ namespace SPF::UI
 						hkEdit.shift = hk.shift;
 						hkEdit.ctrl = hk.ctrl;
 						hkEdit.alt = hk.alt;
-						ImGui::OpenPopup("spf_hk_edit");
+						G::OpenPopup("spf_hk_edit");
 					}
-					if (ImGui::BeginPopup("spf_hk_edit")) {
+					if (G::BeginPopup("spf_hk_edit")) {
 						drawHotkeyPopup();
-						ImGui::EndPopup();
+						G::EndPopup();
 					}
-					ImGui::PopID();
+					G::PopID();
 				}
-				ImGui::TableNextColumn();
-				ImGui::SetNextItemWidth(-FLT_MIN);
-				if (ImGui::BeginCombo("##cat", mod.category.empty() ? "-" : mod.category.c_str())) {
-					if (ImGui::Selectable(T("- (none)"), mod.category.empty())) {
+				G::TableNextColumn();
+				G::SetNextItemWidth(-FLT_MIN);
+				if (G::BeginCombo("##cat", mod.category.empty() ? "-" : mod.category.c_str())) {
+					if (G::Selectable(T("- (none)"), mod.category.empty())) {
 						emit("_spf_module_category", nlohmann::json{ { "module_id", mod.id }, { "category", "" } });
 					}
 					for (const auto& cat : categories) {
-						if (ImGui::Selectable(cat.c_str(), cat == mod.category)) {
+						if (G::Selectable(cat.c_str(), cat == mod.category)) {
 							emit("_spf_module_category", nlohmann::json{ { "module_id", mod.id }, { "category", cat } });
 						}
 					}
-					ImGui::EndCombo();
+					G::EndCombo();
 				}
-				ImGui::TableNextColumn();
-				if (ImGui::SmallButton(T("Reload"))) {
+				G::TableNextColumn();
+				if (G::SmallButton(T("Reload"))) {
 					emit("_spf_reload_module", nlohmann::json{ { "module_id", mod.id } });
 				}
 				if (!mod.path.empty()) {
-					ImGui::SameLine();
-					if (ImGui::SmallButton(T("Edit"))) {
+					G::SameLine();
+					if (G::SmallButton(T("Edit"))) {
 						ScriptEditor::Get().Open(mod.id, mod.path, mod.entry);
+						// The editor lives in our own overlay (monospace font, multiline input):
+						// from SKSE Menu Framework, open our panel so the editor shows up.
+						if (G::InFramework()) SetOpen(true);
 					}
-					if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", T("Open the module's script in the built-in editor"));
+					if (G::IsItemHovered()) G::SetTooltip("%s", T("Open the module's script in the built-in editor"));
 				}
-				ImGui::PopID();
+				G::PopID();
 			}
-			ImGui::EndTable();
+			G::EndTable();
 		};
 
 		static std::string renameTarget;
@@ -1390,117 +1411,117 @@ namespace SPF::UI
 			if (!isUser && total == 0) continue;
 			sortMods(list);
 
-			ImGui::PushID(static_cast<int>(ci));
+			G::PushID(static_cast<int>(ci));
 			const std::string header = std::format("{} ({}/{} {})###spf_cat", isUser ? cat : std::string(T("Uncategorized")), active, total, T("active"));
-			const bool open = ImGui::CollapsingHeader(header.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+			const bool open = G::CollapsingHeader(header.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
 			if (open) {
-				ImGui::Indent(6.0f);
-				if (ImGui::SmallButton(T("Enable all"))) {
+				G::Indent(6.0f);
+				if (G::SmallButton(T("Enable all"))) {
 					for (const auto* m : list) {
 						if (!m->enabled) emit("_spf_module_enable", nlohmann::json{ { "module_id", m->id }, { "enable", true } });
 					}
 				}
-				ImGui::SameLine();
-				if (ImGui::SmallButton(T("Disable all"))) {
+				G::SameLine();
+				if (G::SmallButton(T("Disable all"))) {
 					for (const auto* m : list) {
 						if (m->enabled) emit("_spf_module_enable", nlohmann::json{ { "module_id", m->id }, { "enable", false } });
 					}
 				}
 				if (isUser) {
-					ImGui::SameLine();
-					ImGui::TextDisabled("|");
-					ImGui::SameLine();
-					if (ImGui::SmallButton(T("Up"))) emit("_spf_category", nlohmann::json{ { "action", "up" }, { "name", cat } });
-					ImGui::SameLine();
-					if (ImGui::SmallButton(T("Down"))) emit("_spf_category", nlohmann::json{ { "action", "down" }, { "name", cat } });
-					ImGui::SameLine();
-					if (ImGui::SmallButton(T("Rename"))) {
+					G::SameLine();
+					G::TextDisabled("|");
+					G::SameLine();
+					if (G::SmallButton(T("Up"))) emit("_spf_category", nlohmann::json{ { "action", "up" }, { "name", cat } });
+					G::SameLine();
+					if (G::SmallButton(T("Down"))) emit("_spf_category", nlohmann::json{ { "action", "down" }, { "name", cat } });
+					G::SameLine();
+					if (G::SmallButton(T("Rename"))) {
 						renameTarget = cat;
 						std::snprintf(renameBuf, sizeof(renameBuf), "%s", cat.c_str());
-						ImGui::OpenPopup("spf_rename_cat");
+						G::OpenPopup("spf_rename_cat");
 					}
-					ImGui::SameLine();
-					if (ImGui::SmallButton(T("Delete"))) emit("_spf_category", nlohmann::json{ { "action", "remove" }, { "name", cat } });
-					if (ImGui::IsItemHovered()) ImGui::SetTooltip(T("Remove the category; its modules move to Uncategorized."));
-					if (ImGui::BeginPopup("spf_rename_cat")) {
-						ImGui::SetNextItemWidth(200.0f);
-						const bool enter = ImGui::InputText("##rename", renameBuf, sizeof(renameBuf), ImGuiInputTextFlags_EnterReturnsTrue);
-						ImGui::SameLine();
-						if ((ImGui::Button(T("OK")) || enter) && renameBuf[0] != '\0') {
+					G::SameLine();
+					if (G::SmallButton(T("Delete"))) emit("_spf_category", nlohmann::json{ { "action", "remove" }, { "name", cat } });
+					if (G::IsItemHovered()) G::SetTooltip(T("Remove the category; its modules move to Uncategorized."));
+					if (G::BeginPopup("spf_rename_cat")) {
+						G::SetNextItemWidth(200.0f);
+						const bool enter = G::InputText("##rename", renameBuf, sizeof(renameBuf), ImGuiInputTextFlags_EnterReturnsTrue);
+						G::SameLine();
+						if ((G::Button(T("OK")) || enter) && renameBuf[0] != '\0') {
 							emit("_spf_category", nlohmann::json{ { "action", "rename" }, { "name", renameTarget }, { "new_name", std::string(renameBuf) } });
-							ImGui::CloseCurrentPopup();
+							G::CloseCurrentPopup();
 						}
-						ImGui::EndPopup();
+						G::EndPopup();
 					}
 				}
 				if (list.empty()) {
-					ImGui::TextDisabled("%s", total == 0 ? T("No modules. Assign one with the Category column.") : T("No modules match the filter."));
+					G::TextDisabled("%s", total == 0 ? T("No modules. Assign one with the Category column.") : T("No modules match the filter."));
 				} else {
 					drawModuleTable("SPFModulesTable", list);
 				}
-				ImGui::Unindent(6.0f);
+				G::Unindent(6.0f);
 			}
-			ImGui::PopID();
+			G::PopID();
 		}
 
-		ImGui::Spacing();
-		ImGui::Text(T("Registered Mechanics (%zu)"), mechs.size());
-		if (ImGui::BeginTable("SPFMechanicsTable", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
-			ImGui::TableSetupColumn(T("ID"));
-			ImGui::TableSetupColumn(T("Owner"));
-			ImGui::TableSetupColumn(T("State"));
-			ImGui::TableSetupColumn(T("Action"));
-			ImGui::TableHeadersRow();
+		G::Spacing();
+		G::Text(T("Registered Mechanics (%zu)"), mechs.size());
+		if (G::BeginTable("SPFMechanicsTable", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+			G::TableSetupColumn(T("ID"));
+			G::TableSetupColumn(T("Owner"));
+			G::TableSetupColumn(T("State"));
+			G::TableSetupColumn(T("Action"));
+			G::TableHeadersRow();
 
 			for (const auto& mech : mechs) {
-				ImGui::TableNextRow();
-				ImGui::TableNextColumn();
-				ImGui::TextUnformatted(mech.id.c_str());
-				ImGui::TableNextColumn();
-				ImGui::TextUnformatted(mech.owner.c_str());
-				ImGui::TableNextColumn();
-				ImGui::TextUnformatted(mech.enabled ? T("Enabled") : T("Disabled"));
-				ImGui::TableNextColumn();
-				ImGui::PushID(mech.id.c_str());
-				if (ImGui::SmallButton(mech.enabled ? T("Disable") : T("Enable"))) {
+				G::TableNextRow();
+				G::TableNextColumn();
+				G::TextUnformatted(mech.id.c_str());
+				G::TableNextColumn();
+				G::TextUnformatted(mech.owner.c_str());
+				G::TableNextColumn();
+				G::TextUnformatted(mech.enabled ? T("Enabled") : T("Disabled"));
+				G::TableNextColumn();
+				G::PushID(mech.id.c_str());
+				if (G::SmallButton(mech.enabled ? T("Disable") : T("Enable"))) {
 					Engine::EventBridge::GetSingleton()->EmitSyntheticEvent(
 						"_spf_toggle_mechanic",
 						"ui",
 						nlohmann::json{ { "mechanic_id", mech.id }, { "enable", !mech.enabled } });
 				}
-				ImGui::PopID();
+				G::PopID();
 			}
-			ImGui::EndTable();
+			G::EndTable();
 		}
 
-		ImGui::Spacing();
+		G::Spacing();
 		const std::size_t totalHotkeys = hotkeys.size() + (cfg.uiEnabled ? 1u : 0u);
-		ImGui::Text(T("Registered Hotkeys (%zu)"), totalHotkeys);
-		if (ImGui::BeginTable("SPFHotkeysTable", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
-			ImGui::TableSetupColumn(T("Combo"));
-			ImGui::TableSetupColumn(T("Owner"));
-			ImGui::TableSetupColumn(T("VK"));
-			ImGui::TableSetupColumn(T("Status"));
-			ImGui::TableHeadersRow();
+		G::Text(T("Registered Hotkeys (%zu)"), totalHotkeys);
+		if (G::BeginTable("SPFHotkeysTable", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+			G::TableSetupColumn(T("Combo"));
+			G::TableSetupColumn(T("Owner"));
+			G::TableSetupColumn(T("VK"));
+			G::TableSetupColumn(T("Status"));
+			G::TableHeadersRow();
 
 			if (cfg.uiEnabled) {
 				const auto combo = FormatCombo(cfg.uiToggleVk, cfg.uiToggleShift, cfg.uiToggleCtrl, cfg.uiToggleAlt);
 				const bool conflict = countMatches(cfg.uiToggleVk, cfg.uiToggleShift, cfg.uiToggleCtrl, cfg.uiToggleAlt) > 1;
-				ImGui::TableNextRow();
-				ImGui::TableNextColumn();
-				ImGui::TextUnformatted(combo.c_str());
-				ImGui::TableNextColumn();
-				ImGui::TextUnformatted(T("Control Center"));
-				ImGui::TableNextColumn();
-				ImGui::Text(T("0x%02X"), cfg.uiToggleVk);
-				ImGui::TableNextColumn();
-				ImGui::TextColored(
+				G::TableNextRow();
+				G::TableNextColumn();
+				G::TextUnformatted(combo.c_str());
+				G::TableNextColumn();
+				G::TextUnformatted(T("Control Center"));
+				G::TableNextColumn();
+				G::Text(T("0x%02X"), cfg.uiToggleVk);
+				G::TableNextColumn();
+				G::TextColored(
 					conflict ? ImVec4(0.95f, 0.50f, 0.25f, 1.0f) : ImVec4(0.4f, 0.9f, 0.4f, 1.0f),
 					conflict ? T("Conflict!") : T("Active"));
-				ImGui::SameLine();
+				G::SameLine();
 				static int  panelKeyIndex = 0;
 				static bool panelShift = false, panelCtrl = false, panelAlt = false;
-				if (ImGui::SmallButton(T("Change##panel_hotkey"))) {
+				if (G::SmallButton(T("Change##panel_hotkey"))) {
 					panelKeyIndex = 0;
 					for (int ki = 0; ki < static_cast<int>(kEditableKeys.size()); ++ki) {
 						if (kEditableKeys[ki] == cfg.uiToggleVk) panelKeyIndex = ki;
@@ -1508,63 +1529,63 @@ namespace SPF::UI
 					panelShift = cfg.uiToggleShift;
 					panelCtrl = cfg.uiToggleCtrl;
 					panelAlt = cfg.uiToggleAlt;
-					ImGui::OpenPopup("spf_panel_hotkey");
+					G::OpenPopup("spf_panel_hotkey");
 				}
-				if (ImGui::BeginPopup("spf_panel_hotkey")) {
-					ImGui::TextUnformatted(T("Control Center hotkey"));
-					ImGui::SetNextItemWidth(140.0f);
+				if (G::BeginPopup("spf_panel_hotkey")) {
+					G::TextUnformatted(T("Control Center hotkey"));
+					G::SetNextItemWidth(140.0f);
 					const auto preview = FormatCombo(kEditableKeys[panelKeyIndex], false, false, false);
-					if (ImGui::BeginCombo("##panel_key", preview.c_str(), ImGuiComboFlags_HeightLarge)) {
+					if (G::BeginCombo("##panel_key", preview.c_str(), ImGuiComboFlags_HeightLarge)) {
 						for (int ki = 0; ki < static_cast<int>(kEditableKeys.size()); ++ki) {
 							const auto name = FormatCombo(kEditableKeys[ki], false, false, false);
-							if (ImGui::Selectable(name.c_str(), ki == panelKeyIndex)) panelKeyIndex = ki;
+							if (G::Selectable(name.c_str(), ki == panelKeyIndex)) panelKeyIndex = ki;
 						}
-						ImGui::EndCombo();
+						G::EndCombo();
 					}
-					ImGui::Checkbox("Shift##panel", &panelShift);
-					ImGui::SameLine();
-					ImGui::Checkbox("Ctrl##panel", &panelCtrl);
-					ImGui::SameLine();
-					ImGui::Checkbox("Alt##panel", &panelAlt);
+					G::Checkbox("Shift##panel", &panelShift);
+					G::SameLine();
+					G::Checkbox("Ctrl##panel", &panelCtrl);
+					G::SameLine();
+					G::Checkbox("Alt##panel", &panelAlt);
 					const auto vk = kEditableKeys[panelKeyIndex];
 					const bool same = vk == cfg.uiToggleVk && panelShift == cfg.uiToggleShift &&
 					                  panelCtrl == cfg.uiToggleCtrl && panelAlt == cfg.uiToggleAlt;
 					if (!same && countMatches(vk, panelShift, panelCtrl, panelAlt) > 0) {
-						ImGui::TextColored(ImVec4(0.95f, 0.50f, 0.25f, 1.0f), "%s", T("Already used by another hotkey!"));
+						G::TextColored(ImVec4(0.95f, 0.50f, 0.25f, 1.0f), "%s", T("Already used by another hotkey!"));
 					}
-					if (ImGui::Button(T("Apply"))) {
+					if (G::Button(T("Apply"))) {
 						Core::ConfigManager::GetSingleton()->SetUiToggle(vk, panelShift, panelCtrl, panelAlt, true);
-						ImGui::CloseCurrentPopup();
+						G::CloseCurrentPopup();
 					}
-					ImGui::SameLine();
-					if (ImGui::Button(T("Reset to default"))) {
+					G::SameLine();
+					if (G::Button(T("Reset to default"))) {
 						const auto ini = Core::ConfigManager::GetSingleton()->ReadIniOnly();
 						Core::ConfigManager::GetSingleton()->SetUiToggle(ini.uiToggleVk, ini.uiToggleShift, ini.uiToggleCtrl, ini.uiToggleAlt, false);
-						ImGui::CloseCurrentPopup();
+						G::CloseCurrentPopup();
 					}
-					ImGui::SameLine();
-					if (ImGui::Button(T("Cancel"))) ImGui::CloseCurrentPopup();
-					ImGui::TextDisabled("%s", T("Saved to ui_settings.json; overrides toggle_vk in the INI."));
-					ImGui::EndPopup();
+					G::SameLine();
+					if (G::Button(T("Cancel"))) G::CloseCurrentPopup();
+					G::TextDisabled("%s", T("Saved to ui_settings.json; overrides toggle_vk in the INI."));
+					G::EndPopup();
 				}
 			}
 
 			for (const auto& hk : hotkeys) {
 				const auto combo = FormatCombo(hk.vk, hk.shift, hk.ctrl, hk.alt);
 				const bool conflict = countMatches(hk.vk, hk.shift, hk.ctrl, hk.alt) > 1;
-				ImGui::TableNextRow();
-				ImGui::TableNextColumn();
-				ImGui::TextUnformatted(combo.c_str());
-				ImGui::TableNextColumn();
-				ImGui::TextUnformatted(hk.owner.empty() ? "<global>" : hk.owner.c_str());
-				ImGui::TableNextColumn();
-				ImGui::Text(T("0x%02X"), hk.vk);
-				ImGui::TableNextColumn();
-				ImGui::TextColored(
+				G::TableNextRow();
+				G::TableNextColumn();
+				G::TextUnformatted(combo.c_str());
+				G::TableNextColumn();
+				G::TextUnformatted(hk.owner.empty() ? "<global>" : hk.owner.c_str());
+				G::TableNextColumn();
+				G::Text(T("0x%02X"), hk.vk);
+				G::TableNextColumn();
+				G::TextColored(
 					conflict ? ImVec4(0.95f, 0.50f, 0.25f, 1.0f) : ImVec4(0.4f, 0.9f, 0.4f, 1.0f),
 					conflict ? T("Conflict!") : T("Active"));
 			}
-			ImGui::EndTable();
+			G::EndTable();
 		}
 	}
 
@@ -1581,9 +1602,9 @@ namespace SPF::UI
 
 	void ControlCenter::DrawEventsTab()
 	{
-		ImGui::InputText(T("Event Name"), syntheticNameBuf_, sizeof(syntheticNameBuf_));
-		ImGui::InputText(T("Payload JSON"), syntheticJsonBuf_, sizeof(syntheticJsonBuf_));
-		if (ImGui::Button(T("Emit Synthetic Event"))) {
+		G::InputText(T("Event Name"), syntheticNameBuf_, sizeof(syntheticNameBuf_));
+		G::InputText(T("Payload JSON"), syntheticJsonBuf_, sizeof(syntheticJsonBuf_));
+		if (G::Button(T("Emit Synthetic Event"))) {
 			nlohmann::json payload = nlohmann::json::object();
 			bool           valid = true;
 			try {
@@ -1598,11 +1619,11 @@ namespace SPF::UI
 			}
 		}
 
-		ImGui::Separator();
-		ImGui::SetNextItemWidth(260.0f);
-		ImGui::InputTextWithHint("##evfilter", T("filter (name / source / payload)"), eventsFilterBuf_, sizeof(eventsFilterBuf_));
-		ImGui::SameLine();
-		if (ImGui::Checkbox(T("Pause"), &eventsPaused_) && eventsPaused_) {
+		G::Separator();
+		G::SetNextItemWidth(260.0f);
+		G::InputTextWithHint("##evfilter", T("filter (name / source / payload)"), eventsFilterBuf_, sizeof(eventsFilterBuf_));
+		G::SameLine();
+		if (G::Checkbox(T("Pause"), &eventsPaused_) && eventsPaused_) {
 			eventsFrozen_ = Runtime::RuntimeTelemetry::GetSingleton()->RecentEvents(256);
 		}
 		decltype(eventsFrozen_) liveEvents;
@@ -1612,22 +1633,22 @@ namespace SPF::UI
 		const auto& events = eventsPaused_ ? eventsFrozen_ : liveEvents;
 		const std::string_view filter(eventsFilterBuf_);
 		std::size_t shown = 0;
-		if (ImGui::BeginChild("SPFEventsScroll", ImVec2(0, 0), true)) {
+		if (G::BeginChild("SPFEventsScroll", ImVec2(0, 0), true)) {
 			for (const auto& ev : events) {
 				if (!ContainsCaseInsensitive(ev.name, filter) && !ContainsCaseInsensitive(ev.source, filter) &&
 					!ContainsCaseInsensitive(ev.payloadPreview, filter)) {
 					continue;
 				}
 				++shown;
-				ImGui::TextColored(ImVec4(0.55f, 0.8f, 1.0f, 1.0f), "%s", ev.name.c_str());
-				ImGui::SameLine();
-				ImGui::TextDisabled(T("[%s, gen %llu]"), ev.source.c_str(), ev.sessionGen);
-				ImGui::SameLine();
-				ImGui::TextUnformatted(ev.payloadPreview.c_str());
+				G::TextColored(ImVec4(0.55f, 0.8f, 1.0f, 1.0f), "%s", ev.name.c_str());
+				G::SameLine();
+				G::TextDisabled(T("[%s, gen %llu]"), ev.source.c_str(), ev.sessionGen);
+				G::SameLine();
+				G::TextUnformatted(ev.payloadPreview.c_str());
 			}
-			if (shown == 0) ImGui::TextDisabled(T("No events match."));
+			if (shown == 0) G::TextDisabled(T("No events match."));
 		}
-		ImGui::EndChild();
+		G::EndChild();
 	}
 
 	void ControlCenter::RequestDescribe(std::string a_script)
@@ -1658,15 +1679,15 @@ namespace SPF::UI
 
 	void ControlCenter::DrawDiagnosticsTab()
 	{
-		ImGui::SetNextItemWidth(-90.0f);
+		G::SetNextItemWidth(-90.0f);
 		if (refocusEval_) {
-			ImGui::SetKeyboardFocusHere();  // focus the input drawn next (after Run / Enter)
+			G::SetKeyboardFocusHere();  // focus the input drawn next (after Run / Enter)
 			refocusEval_ = false;
 		}
-		const bool submitted = ImGui::InputTextWithHint("##pyeval", T("Python (persistent namespace; e.g. spf.get_player())"),
+		const bool submitted = G::InputTextWithHint("##pyeval", T("Python (persistent namespace; e.g. spf.get_player())"),
 			evalInputBuf_, sizeof(evalInputBuf_), ImGuiInputTextFlags_EnterReturnsTrue);
-		ImGui::SameLine();
-		if ((ImGui::Button(T("Run"), ImVec2(80.0f, 0.0f)) || submitted) && evalInputBuf_[0] != '\0') {
+		G::SameLine();
+		if ((G::Button(T("Run"), ImVec2(80.0f, 0.0f)) || submitted) && evalInputBuf_[0] != '\0') {
 			Engine::EventBridge::GetSingleton()->EmitSyntheticEvent(
 				"_spf_eval",
 				"ui",
@@ -1674,22 +1695,22 @@ namespace SPF::UI
 			evalInputBuf_[0] = '\0';
 			refocusEval_ = true;
 		}
-		ImGui::Checkbox(T("info"), &diagShowInfo_);
-		ImGui::SameLine();
-		ImGui::Checkbox(T("warn"), &diagShowWarn_);
-		ImGui::SameLine();
-		ImGui::Checkbox(T("error"), &diagShowError_);
-		ImGui::SameLine();
-		ImGui::SetNextItemWidth(220.0f);
-		ImGui::InputTextWithHint("##diagfilter", T("filter"), diagFilterBuf_, sizeof(diagFilterBuf_));
-		ImGui::SameLine();
-		const bool copy = ImGui::Button(T("Copy"));
-		ImGui::Separator();
+		G::Checkbox(T("info"), &diagShowInfo_);
+		G::SameLine();
+		G::Checkbox(T("warn"), &diagShowWarn_);
+		G::SameLine();
+		G::Checkbox(T("error"), &diagShowError_);
+		G::SameLine();
+		G::SetNextItemWidth(220.0f);
+		G::InputTextWithHint("##diagfilter", T("filter"), diagFilterBuf_, sizeof(diagFilterBuf_));
+		G::SameLine();
+		const bool copy = G::Button(T("Copy"));
+		G::Separator();
 
 		const auto       entries = Core::Diagnostics::GetSingleton()->Recent(300);
 		std::string      clip;
 		std::string_view filter(diagFilterBuf_);
-		if (ImGui::BeginChild("SPFDiagScroll", ImVec2(0, 0), true)) {
+		if (G::BeginChild("SPFDiagScroll", ImVec2(0, 0), true)) {
 			for (const auto& entry : entries) {
 				const bool isErr = entry.level == "error";
 				const bool isWarn = entry.level == "warn";
@@ -1703,26 +1724,26 @@ namespace SPF::UI
 				if (isErr) col = ImVec4(0.95f, 0.35f, 0.35f, 1.0f);
 				else if (isWarn) col = ImVec4(0.95f, 0.80f, 0.30f, 1.0f);
 				else if (entry.category == "Repl") col = ImVec4(0.55f, 0.95f, 0.55f, 1.0f);
-				ImGui::PushStyleColor(ImGuiCol_Text, col);
-				ImGui::TextWrapped("[%s] [%s] %s", entry.level.c_str(), entry.category.c_str(), entry.message.c_str());
-				ImGui::PopStyleColor();
+				G::PushStyleColor(ImGuiCol_Text, col);
+				G::TextWrapped("[%s] [%s] %s", entry.level.c_str(), entry.category.c_str(), entry.message.c_str());
+				G::PopStyleColor();
 				if (copy) clip += std::format("[{}] [{}] {}\n", entry.level, entry.category, entry.message);
 			}
 		}
-		ImGui::EndChild();
-		if (copy) ImGui::SetClipboardText(clip.c_str());
+		G::EndChild();
+		if (copy) G::SetClipboardText(clip.c_str());
 	}
 
 	void ControlCenter::DrawInspectorTab()
 	{
-		ImGui::InputText(T("Target FormID (hex)"), inspectorHexBuf_, sizeof(inspectorHexBuf_));
-		ImGui::SameLine();
-		if (ImGui::Button(T("Inspect Player (0x14)"))) {
+		G::InputText(T("Target FormID (hex)"), inspectorHexBuf_, sizeof(inspectorHexBuf_));
+		G::SameLine();
+		if (G::Button(T("Inspect Player (0x14)"))) {
 			std::snprintf(inspectorHexBuf_, sizeof(inspectorHexBuf_), "0x14");
 			Runtime::RuntimeTelemetry::GetSingleton()->RequestInspectorRefresh(0x14, 2048.0f);
 		}
-		ImGui::SameLine();
-		if (ImGui::Button(T("Inspect FormID"))) {
+		G::SameLine();
+		if (G::Button(T("Inspect FormID"))) {
 			std::uint32_t    parsedId = 0x14;
 			std::string_view sv(inspectorHexBuf_);
 			if (sv.starts_with("0x") || sv.starts_with("0X")) sv.remove_prefix(2);
@@ -1731,11 +1752,11 @@ namespace SPF::UI
 		}
 
 		const auto cache = Runtime::RuntimeTelemetry::GetSingleton()->GetInspectorSnapshot();
-		ImGui::TextUnformatted(cache.statusMessage.c_str());
-		ImGui::Separator();
+		G::TextUnformatted(cache.statusMessage.c_str());
+		G::Separator();
 
 		if (cache.world && cache.world->valid) {
-			ImGui::Text(T("Cell: '%s' (0x%08X) | Worldspace: '%s' | Hour: %.2f | Weather: %s"),
+			G::Text(T("Cell: '%s' (0x%08X) | Worldspace: '%s' | Hour: %.2f | Weather: %s"),
 				cache.world->cellName.c_str(),
 				cache.world->cellFormId,
 				cache.world->worldspaceName.c_str(),
@@ -1744,36 +1765,36 @@ namespace SPF::UI
 		}
 		if (cache.actor) {
 			const auto& a = *cache.actor;
-			ImGui::Text(T("Actor '%s' (0x%08X) Lv %u | HP %.1f/%.1f | MP %.1f/%.1f | SP %.1f/%.1f | Gold %d"),
+			G::Text(T("Actor '%s' (0x%08X) Lv %u | HP %.1f/%.1f | MP %.1f/%.1f | SP %.1f/%.1f | Gold %d"),
 				a.name.c_str(), a.formId, a.level,
 				a.health, a.maxHealth, a.magicka, a.maxMagicka, a.stamina, a.maxStamina, a.goldCount);
 		}
 		if (cache.actorExt && cache.actorExt->valid) {
 			const auto& ext = *cache.actorExt;
-			ImGui::Text(T("Race: %s (%s) | Factions: %zu | Keywords: %zu | Active Effects: %zu"),
+			G::Text(T("Race: %s (%s) | Factions: %zu | Keywords: %zu | Active Effects: %zu"),
 				ext.raceName.c_str(), ext.raceEditorId.c_str(),
 				ext.factions.size(), ext.keywords.size(), ext.activeEffects.size());
 		}
 
-		ImGui::Spacing();
-		ImGui::Text(T("Nearby References (%zu)"), cache.nearbyRefs.size());
-		if (ImGui::BeginChild("SPFNearbyScroll", ImVec2(0, 0), true)) {
+		G::Spacing();
+		G::Text(T("Nearby References (%zu)"), cache.nearbyRefs.size());
+		if (G::BeginChild("SPFNearbyScroll", ImVec2(0, 0), true)) {
 			for (const auto& ref : cache.nearbyRefs) {
-				ImGui::Text(T("0x%08X | %-24s | %.0fu | %s"),
+				G::Text(T("0x%08X | %-24s | %.0fu | %s"),
 					ref.formId,
 					ref.name.c_str(),
 					ref.distance,
 					ref.isActor ? T("Actor") : T("Object"));
 			}
 		}
-		ImGui::EndChild();
+		G::EndChild();
 	}
 
 	void ControlCenter::DrawPapyrusTab()
 	{
 		// NOTE: the overlay renders on Skyrim's main thread, so VM introspection is called directly
 		// (never through GameThreadDispatcher::RunSyncQuery, which would wait on this same thread).
-		ImGui::TextWrapped(
+		G::TextWrapped(
 			"%s", T("Inspect any Papyrus script loaded by the VM - vanilla, SKSE, or natives added by other plugins "
 			"(PapyrusExtender, PapyrusUtil, JContainers...) - and call its functions. Python: spf.papyrus.script(name).Func(...)"));
 		{
@@ -1784,23 +1805,23 @@ namespace SPF::UI
 				describeInFlight_ = false;
 			}
 		}
-		ImGui::SetNextItemWidth(260.0f);
-		const bool enter = ImGui::InputText(T("Script"), papyrusScriptBuf_, sizeof(papyrusScriptBuf_), ImGuiInputTextFlags_EnterReturnsTrue);
-		ImGui::SameLine();
-		if (ImGui::Button(T("Describe")) || enter) {
+		G::SetNextItemWidth(260.0f);
+		const bool enter = G::InputText(T("Script"), papyrusScriptBuf_, sizeof(papyrusScriptBuf_), ImGuiInputTextFlags_EnterReturnsTrue);
+		G::SameLine();
+		if (G::Button(T("Describe")) || enter) {
 			RequestDescribe(papyrusScriptBuf_);
 			papyrusSelectedFn_.clear();
 		}
-		ImGui::SameLine();
+		G::SameLine();
 		if (describeInFlight_) {
-			ImGui::TextDisabled(T("loading..."));
+			G::TextDisabled(T("loading..."));
 		}
-		ImGui::SameLine();
-		if (ImGui::Button(T("List loaded scripts"))) {
+		G::SameLine();
+		if (G::Button(T("List loaded scripts"))) {
 			papyrusLoadedScripts_ = Papyrus::PapyrusBridge::ListLoadedScriptsOnGameThread();
 		}
 
-		if (ImGui::CollapsingHeader(T("Known Papyrus extensions"))) {
+		if (G::CollapsingHeader(T("Known Papyrus extensions"))) {
 			static constexpr std::array<std::pair<const char*, const char*>, 10> kKnown{ {
 				{ "SKSE", "SKSE" },
 				{ "PapyrusExtender (po3)", "PO3_SKSEFunctions" },
@@ -1814,7 +1835,7 @@ namespace SPF::UI
 				{ "SPF Bridge", "SPF_Bridge" },
 			} };
 			for (const auto& [label, scriptName] : kKnown) {
-				if (ImGui::SmallButton(std::format("{} ({})", label, scriptName).c_str())) {
+				if (G::SmallButton(std::format("{} ({})", label, scriptName).c_str())) {
 					std::snprintf(papyrusScriptBuf_, sizeof(papyrusScriptBuf_), "%s", scriptName);
 					RequestDescribe(scriptName);
 					papyrusSelectedFn_.clear();
@@ -1822,25 +1843,25 @@ namespace SPF::UI
 			}
 		}
 
-		if (!papyrusLoadedScripts_.empty() && ImGui::CollapsingHeader(T("Loaded scripts"), ImGuiTreeNodeFlags_DefaultOpen)) {
-			ImGui::SetNextItemWidth(260.0f);
-			ImGui::InputTextWithHint("##scriptfilter", T("filter"), papyrusFilterBuf_, sizeof(papyrusFilterBuf_));
-			if (ImGui::BeginChild("SPFPapyrusScripts", ImVec2(0, 140.0f), true)) {
+		if (!papyrusLoadedScripts_.empty() && G::CollapsingHeader(T("Loaded scripts"), ImGuiTreeNodeFlags_DefaultOpen)) {
+			G::SetNextItemWidth(260.0f);
+			G::InputTextWithHint("##scriptfilter", T("filter"), papyrusFilterBuf_, sizeof(papyrusFilterBuf_));
+			if (G::BeginChild("SPFPapyrusScripts", ImVec2(0, 140.0f), true)) {
 				for (const auto& name : papyrusLoadedScripts_) {
 					if (!ContainsCaseInsensitive(name, papyrusFilterBuf_)) continue;
-					if (ImGui::Selectable(name.c_str())) {
+					if (G::Selectable(name.c_str())) {
 						std::snprintf(papyrusScriptBuf_, sizeof(papyrusScriptBuf_), "%s", name.c_str());
 						RequestDescribe(name);
 						papyrusSelectedFn_.clear();
 					}
 				}
 			}
-			ImGui::EndChild();
+			G::EndChild();
 		}
 
-		ImGui::Separator();
+		G::Separator();
 		if (papyrusDescribeJson_.empty()) {
-			ImGui::TextDisabled(T("Describe a script to see its functions."));
+			G::TextDisabled(T("Describe a script to see its functions."));
 			return;
 		}
 		nlohmann::json desc;
@@ -1849,7 +1870,7 @@ namespace SPF::UI
 		} catch (...) {
 		}
 		if (!desc.is_object()) {
-			ImGui::TextColored(ImVec4(0.95f, 0.5f, 0.3f, 1.0f), T("Script '%s' is not available in the VM (not installed?)."), papyrusScriptBuf_);
+			G::TextColored(ImVec4(0.95f, 0.5f, 0.3f, 1.0f), T("Script '%s' is not available in the VM (not installed?)."), papyrusScriptBuf_);
 			return;
 		}
 
@@ -1865,18 +1886,18 @@ namespace SPF::UI
 			return sig;
 		};
 
-		ImGui::Text(T("%s extends %s"), desc.value("name", "?").c_str(),
+		G::Text(T("%s extends %s"), desc.value("name", "?").c_str(),
 			desc["parent"].is_string() ? desc["parent"].get<std::string>().c_str() : "(none)");
-		if (ImGui::BeginChild("SPFPapyrusFns", ImVec2(0, 220.0f), true)) {
+		if (G::BeginChild("SPFPapyrusFns", ImVec2(0, 220.0f), true)) {
 			for (const auto& [key, isGlobal] : { std::pair{ "global_functions", true }, std::pair{ "member_functions", false } }) {
 				const auto& fns = desc.value(key, nlohmann::json::array());
-				ImGui::TextDisabled("%s (%zu)", isGlobal ? T("Global functions") : T("Member functions"), fns.size());
+				G::TextDisabled("%s (%zu)", isGlobal ? T("Global functions") : T("Member functions"), fns.size());
 				for (const auto& fn : fns) {
 					const auto name = fn.value("name", std::string{});
 					const bool sel = papyrusSelectedFn_ == name && papyrusSelectedIsGlobal_ == isGlobal;
-					ImGui::PushID(isGlobal ? 1 : 0);
-					const bool clicked = ImGui::Selectable(fmtFn(fn).c_str(), sel);
-					ImGui::PopID();
+					G::PushID(isGlobal ? 1 : 0);
+					const bool clicked = G::Selectable(fmtFn(fn).c_str(), sel);
+					G::PopID();
 					if (clicked) {
 						papyrusSelectedFn_ = name;
 						papyrusSelectedIsGlobal_ = isGlobal;
@@ -1896,25 +1917,25 @@ namespace SPF::UI
 			}
 			const auto& props = desc.value("properties", nlohmann::json::array());
 			if (!props.empty()) {
-				ImGui::TextDisabled(T("Properties (%zu)"), props.size());
+				G::TextDisabled(T("Properties (%zu)"), props.size());
 				for (const auto& p : props) {
-					ImGui::BulletText("%s %s", p.value("type", "?").c_str(), p.value("name", "?").c_str());
+					G::BulletText("%s %s", p.value("type", "?").c_str(), p.value("name", "?").c_str());
 				}
 			}
 		}
-		ImGui::EndChild();
+		G::EndChild();
 
 		if (!papyrusSelectedFn_.empty()) {
-			ImGui::Text(T("Call %s.%s"), papyrusScriptBuf_, papyrusSelectedFn_.c_str());
+			G::Text(T("Call %s.%s"), papyrusScriptBuf_, papyrusSelectedFn_.c_str());
 			if (!papyrusSelectedIsGlobal_) {
-				ImGui::SetNextItemWidth(120.0f);
-				ImGui::InputText(T("Target FormID"), papyrusTargetBuf_, sizeof(papyrusTargetBuf_));
-				ImGui::SameLine();
+				G::SetNextItemWidth(120.0f);
+				G::InputText(T("Target FormID"), papyrusTargetBuf_, sizeof(papyrusTargetBuf_));
+				G::SameLine();
 			}
-			ImGui::SetNextItemWidth(-80.0f);
-			ImGui::InputText("##papargs", papyrusArgsBuf_, sizeof(papyrusArgsBuf_));
-			ImGui::SameLine();
-			if (ImGui::Button(T("Call"), ImVec2(70.0f, 0.0f))) {
+			G::SetNextItemWidth(-80.0f);
+			G::InputText("##papargs", papyrusArgsBuf_, sizeof(papyrusArgsBuf_));
+			G::SameLine();
+			if (G::Button(T("Call"), ImVec2(70.0f, 0.0f))) {
 				const auto callId = std::format("ui:{}", ++papyrusCallCounter_);
 				bool       queued = false;
 				if (papyrusSelectedIsGlobal_) {
@@ -1930,15 +1951,15 @@ namespace SPF::UI
 					Core::Diagnostics::GetSingleton()->Record("warn", "UI", "Papyrus call could not be queued.");
 				}
 			}
-			ImGui::TextDisabled(T("Args are a JSON array; object params take FormIDs; types are coerced from the VM signature."));
+			G::TextDisabled(T("Args are a JSON array; object params take FormIDs; types are coerced from the VM signature."));
 		}
 
 		const auto results = Papyrus::PapyrusBridge::GetRecentUiCallResults();
 		if (!results.empty()) {
-			ImGui::Separator();
-			ImGui::TextUnformatted(T("Results"));
+			G::Separator();
+			G::TextUnformatted(T("Results"));
 			for (const auto& r : results) {
-				ImGui::TextColored(r.ok ? ImVec4(0.55f, 0.95f, 0.55f, 1.0f) : ImVec4(0.95f, 0.35f, 0.35f, 1.0f),
+				G::TextColored(r.ok ? ImVec4(0.55f, 0.95f, 0.55f, 1.0f) : ImVec4(0.95f, 0.35f, 0.35f, 1.0f),
 					"%s %s", r.callId.c_str(), r.text.c_str());
 			}
 		}
@@ -1963,64 +1984,64 @@ namespace SPF::UI
 		bool sectionOpen = true;
 		for (const auto& w : a_surface.widgets) {
 			if (w.kind == "collapsing_header") {
-				ImGui::PushID(w.id.c_str());
+				G::PushID(w.id.c_str());
 				const char* lbl = !w.label.empty() ? w.label.c_str() : (!w.text.empty() ? w.text.c_str() : w.id.c_str());
-				sectionOpen = ImGui::CollapsingHeader(lbl, w.defaultOpen ? ImGuiTreeNodeFlags_DefaultOpen : 0);
-				ImGui::PopID();
+				sectionOpen = G::CollapsingHeader(lbl, w.defaultOpen ? ImGuiTreeNodeFlags_DefaultOpen : 0);
+				G::PopID();
 				continue;
 			}
 			if (!sectionOpen) {
 				continue;
 			}
 
-			ImGui::PushID(w.id.c_str());
+			G::PushID(w.id.c_str());
 			const char* labelStr = !w.label.empty() ? w.label.c_str() : w.id.c_str();
 			if (w.kind == "separator") {
-				ImGui::Separator();
+				G::Separator();
 			} else if (w.kind == "spacing") {
-				ImGui::Spacing();
+				G::Spacing();
 			} else if (w.kind == "same_line") {
-				ImGui::SameLine();
+				G::SameLine();
 			} else if (w.kind == "text") {
-				ImGui::TextUnformatted(w.text.c_str());
+				G::TextUnformatted(w.text.c_str());
 			} else if (w.kind == "colored_text") {
-				ImGui::TextColored(ImVec4(w.color[0], w.color[1], w.color[2], w.color[3]), "%s", w.text.c_str());
+				G::TextColored(ImVec4(w.color[0], w.color[1], w.color[2], w.color[3]), "%s", w.text.c_str());
 			} else if (w.kind == "progress_bar") {
 				const float barWidth = w.width > 0.0f ? w.width : (a_interactive ? -FLT_MIN : 180.0f);
 				const float frac = std::clamp(w.floatVal, 0.0f, 1.0f);
-				ImGui::ProgressBar(
+				G::ProgressBar(
 					frac,
 					ImVec2(barWidth, w.height),
 					w.overlayText.empty() ? nullptr : w.overlayText.c_str());
 			} else if (a_interactive && w.kind == "button") {
-				if (ImGui::Button(labelStr, ImVec2(w.width, w.height))) {
+				if (G::Button(labelStr, ImVec2(w.width, w.height))) {
 					emitAction(w, true);
 				}
 			} else if (a_interactive && w.kind == "checkbox") {
 				bool val = w.boolVal;
-				if (ImGui::Checkbox(labelStr, &val)) {
+				if (G::Checkbox(labelStr, &val)) {
 					emitAction(w, val);
 				}
 			} else if (a_interactive && w.kind == "slider_float") {
 				float val = w.floatVal;
-				if (w.width > 0.0f) ImGui::SetNextItemWidth(w.width);
+				if (w.width > 0.0f) G::SetNextItemWidth(w.width);
 				const char* fmt = w.format.empty() ? "%.2f" : w.format.c_str();
-				if (ImGui::SliderFloat(labelStr, &val, w.minVal, w.maxVal, fmt)) {
+				if (G::SliderFloat(labelStr, &val, w.minVal, w.maxVal, fmt)) {
 					emitAction(w, val);
 				}
 			} else if (a_interactive && w.kind == "slider_int") {
 				int         val = w.intVal;
 				const int   minI = static_cast<int>(w.minVal);
 				const int   maxI = static_cast<int>(w.maxVal);
-				if (w.width > 0.0f) ImGui::SetNextItemWidth(w.width);
-				if (ImGui::SliderInt(labelStr, &val, minI, maxI)) {
+				if (w.width > 0.0f) G::SetNextItemWidth(w.width);
+				if (G::SliderInt(labelStr, &val, minI, maxI)) {
 					emitAction(w, val);
 				}
 			} else if (a_interactive && w.kind == "input_text") {
 				std::array<char, 512> buf{};
 				std::snprintf(buf.data(), buf.size(), "%s", w.text.c_str());
-				if (w.width > 0.0f) ImGui::SetNextItemWidth(w.width);
-				if (ImGui::InputText(labelStr, buf.data(), buf.size())) {
+				if (w.width > 0.0f) G::SetNextItemWidth(w.width);
+				if (G::InputText(labelStr, buf.data(), buf.size())) {
 					emitAction(w, std::string(buf.data()));
 				}
 			} else if (a_interactive && w.kind == "combo") {
@@ -2028,21 +2049,21 @@ namespace SPF::UI
 					? std::clamp(w.intVal, 0, static_cast<int>(w.options.size()) - 1)
 					: -1;
 				const char* preview = (idx >= 0) ? w.options[static_cast<std::size_t>(idx)].c_str() : "";
-				if (w.width > 0.0f) ImGui::SetNextItemWidth(w.width);
-				if (ImGui::BeginCombo(labelStr, preview)) {
+				if (w.width > 0.0f) G::SetNextItemWidth(w.width);
+				if (G::BeginCombo(labelStr, preview)) {
 					for (int i = 0; i < static_cast<int>(w.options.size()); ++i) {
 						const bool isSel = (i == idx);
-						if (ImGui::Selectable(w.options[static_cast<std::size_t>(i)].c_str(), isSel)) {
+						if (G::Selectable(w.options[static_cast<std::size_t>(i)].c_str(), isSel)) {
 							emitAction(w, i);
 						}
 						if (isSel) {
-							ImGui::SetItemDefaultFocus();
+							G::SetItemDefaultFocus();
 						}
 					}
-					ImGui::EndCombo();
+					G::EndCombo();
 				}
 			}
-			ImGui::PopID();
+			G::PopID();
 		}
 	}
 
@@ -2050,7 +2071,7 @@ namespace SPF::UI
 	{
 		const auto pages = CustomUiManager::GetSingleton()->SnapshotByKind(SurfaceKind::kMcm);
 		if (pages.empty()) {
-			ImGui::TextDisabled(T("No Python MCM pages registered. Use spf.McmPage(...) in a script module."));
+			G::TextDisabled(T("No Python MCM pages registered. Use spf.McmPage(...) in a script module."));
 			return;
 		}
 
@@ -2065,37 +2086,37 @@ namespace SPF::UI
 			selectedMcmId_ = pages.front().id;
 		}
 
-		if (ImGui::BeginChild("SPFMcmList", ImVec2(220.0f, 0.0f), true)) {
+		if (G::BeginChild("SPFMcmList", ImVec2(220.0f, 0.0f), true)) {
 			for (const auto& p : pages) {
 				const bool isSel = (p.id == selectedMcmId_);
-				ImGui::PushID(p.id.c_str());
-				if (ImGui::Selectable(p.title.c_str(), isSel)) {
+				G::PushID(p.id.c_str());
+				if (G::Selectable(p.title.c_str(), isSel)) {
 					selectedMcmId_ = p.id;
 				}
-				if (!p.owner.empty() && ImGui::IsItemHovered()) {
-					ImGui::SetTooltip(T("Module: %s"), p.owner.c_str());
+				if (!p.owner.empty() && G::IsItemHovered()) {
+					G::SetTooltip(T("Module: %s"), p.owner.c_str());
 				}
-				ImGui::PopID();
+				G::PopID();
 			}
 		}
-		ImGui::EndChild();
+		G::EndChild();
 
-		ImGui::SameLine();
+		G::SameLine();
 
-		if (ImGui::BeginChild("SPFMcmContent", ImVec2(0.0f, 0.0f), true)) {
+		if (G::BeginChild("SPFMcmContent", ImVec2(0.0f, 0.0f), true)) {
 			for (const auto& p : pages) {
 				if (p.id != selectedMcmId_) continue;
-				ImGui::Text("%s", p.title.c_str());
+				G::Text("%s", p.title.c_str());
 				if (!p.owner.empty()) {
-					ImGui::SameLine();
-					ImGui::TextDisabled("[%s]", p.owner.c_str());
+					G::SameLine();
+					G::TextDisabled("[%s]", p.owner.c_str());
 				}
-				ImGui::Separator();
+				G::Separator();
 				DrawCustomWidgets(p, true);
 				break;
 			}
 		}
-		ImGui::EndChild();
+		G::EndChild();
 	}
 
 	void ControlCenter::DrawHudSurfaces(float a_displayW, float a_displayH, bool a_inMenu, bool a_gamePaused)

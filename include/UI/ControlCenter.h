@@ -46,6 +46,10 @@ namespace SPF::UI
 		void InstallFallbackInputSinkIfNeeded();
 		void InstallSafetyInputSink();
 
+		enum class MenuTab { kOverview, kModules, kMcm, kEvents, kDiagnostics, kInspector, kPapyrus };
+		// Draws one Control Center tab inside SKSE Menu Framework (its ImGui context, via SmfGui).
+		void DrawTabInMenuFramework(MenuTab a_tab);
+
 		void SetOpen(bool a_open);
 		bool IsOpen() const noexcept;
 		bool HasInteractiveUiOpen() const noexcept;

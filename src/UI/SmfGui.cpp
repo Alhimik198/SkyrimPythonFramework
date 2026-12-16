@@ -81,6 +81,16 @@ namespace SPF::UI::SmfGui
             void (*EndPopup)(){};
             void (*CloseCurrentPopup)(){};
             void (*SetNextWindowSize)(Vec2, int){};
+            bool (*InputText)(const char*, char*, std::size_t, int, void*, void*){};
+            bool (*CollapsingHeader)(const char*, int){};
+            void (*BulletText)(const char*, ...){};
+            void (*Indent)(float){};
+            void (*Unindent)(float){};
+            void (*SetKeyboardFocusHere)(int){};
+            void (*SetItemDefaultFocus)(){};
+            void (*SetCursorPosX)(float){};
+            void (*SetClipboardText)(const char*){};
+            void (*ProgressBar)(float, Vec2, const char*){};
         };
 
         Api               g_api{};
@@ -105,6 +115,16 @@ namespace SPF::UI::SmfGui
         int MapCol(ImGuiCol a_idx) noexcept
         {
             return g_colorShift && a_idx > ImGuiCol_CheckMark ? a_idx - 1 : a_idx;
+        }
+
+        // ImGui 1.91 inserted CharsScientific and AllowTabInput moved: EnterReturnsTrue is 1<<6 here, 1<<5 in 1.90.
+        // Only the flags this plugin passes are translated; anything else is dropped rather than misread.
+        int MapInputFlags(ImGuiInputTextFlags a_flags) noexcept
+        {
+            if (!g_colorShift) return a_flags;  // same "1.90-1.92" detection as the colour shift
+            int out = 0;
+            if (a_flags & ImGuiInputTextFlags_EnterReturnsTrue) out |= 1 << 5;
+            return out;
         }
 
         long long NowMs() noexcept
@@ -193,6 +213,16 @@ namespace SPF::UI::SmfGui
         ok &= Resolve(m, a.EndPopup, "igEndPopup");
         ok &= Resolve(m, a.CloseCurrentPopup, "igCloseCurrentPopup");
         ok &= Resolve(m, a.SetNextWindowSize, "igSetNextWindowSize");
+        ok &= Resolve(m, a.InputText, "igInputText");
+        ok &= Resolve(m, a.CollapsingHeader, "igCollapsingHeader_TreeNodeFlags");
+        ok &= Resolve(m, a.BulletText, "igBulletText");
+        ok &= Resolve(m, a.Indent, "igIndent");
+        ok &= Resolve(m, a.Unindent, "igUnindent");
+        ok &= Resolve(m, a.SetKeyboardFocusHere, "igSetKeyboardFocusHere");
+        ok &= Resolve(m, a.SetItemDefaultFocus, "igSetItemDefaultFocus");
+        ok &= Resolve(m, a.SetCursorPosX, "igSetCursorPosX");
+        ok &= Resolve(m, a.SetClipboardText, "igSetClipboardText");
+        ok &= Resolve(m, a.ProgressBar, "igProgressBar");
         if (!ok) {
             SKSE::log::warn("[MenuFramework] found, but some exports are missing: using our own window only");
             return false;
@@ -287,7 +317,7 @@ namespace SPF::UI::SmfGui
     }
     bool InputTextWithHint(const char* a_label, const char* a_hint, char* a_buf, std::size_t a_size, ImGuiInputTextFlags a_flags)
     {
-        return Fw() ? g_api.InputTextWithHint(a_label, a_hint, a_buf, a_size, a_flags, nullptr, nullptr) : ImGui::InputTextWithHint(a_label, a_hint, a_buf, a_size, a_flags);
+        return Fw() ? g_api.InputTextWithHint(a_label, a_hint, a_buf, a_size, MapInputFlags(a_flags), nullptr, nullptr) : ImGui::InputTextWithHint(a_label, a_hint, a_buf, a_size, a_flags);
     }
     bool Combo(const char* a_label, int* a_cur, const char* const a_items[], int a_count, int a_maxHeight)
     {
@@ -375,4 +405,28 @@ namespace SPF::UI::SmfGui
     void EndPopup() { Fw() ? g_api.EndPopup() : ImGui::EndPopup(); }
     void CloseCurrentPopup() { Fw() ? g_api.CloseCurrentPopup() : ImGui::CloseCurrentPopup(); }
     void SetNextWindowSize(const ImVec2& a_size, ImGuiCond a_cond) { Fw() ? g_api.SetNextWindowSize(a_size, a_cond) : ImGui::SetNextWindowSize(a_size, a_cond); }
+
+    bool InputText(const char* a_label, char* a_buf, std::size_t a_size, ImGuiInputTextFlags a_flags)
+    {
+        return Fw() ? g_api.InputText(a_label, a_buf, a_size, MapInputFlags(a_flags), nullptr, nullptr) : ImGui::InputText(a_label, a_buf, a_size, a_flags);
+    }
+    bool CollapsingHeader(const char* a_label, ImGuiTreeNodeFlags a_flags) { return Fw() ? g_api.CollapsingHeader(a_label, a_flags) : ImGui::CollapsingHeader(a_label, a_flags); }
+    void BulletText(const char* a_fmt, ...)
+    {
+        va_list args;
+        va_start(args, a_fmt);
+        const char* s = Format(a_fmt, args);
+        va_end(args);
+        Fw() ? g_api.BulletText("%s", s) : ImGui::BulletText("%s", s);
+    }
+    void Indent(float a_w) { Fw() ? g_api.Indent(a_w) : ImGui::Indent(a_w); }
+    void Unindent(float a_w) { Fw() ? g_api.Unindent(a_w) : ImGui::Unindent(a_w); }
+    void SetKeyboardFocusHere(int a_offset) { Fw() ? g_api.SetKeyboardFocusHere(a_offset) : ImGui::SetKeyboardFocusHere(a_offset); }
+    void SetItemDefaultFocus() { Fw() ? g_api.SetItemDefaultFocus() : ImGui::SetItemDefaultFocus(); }
+    void SetCursorPosX(float a_x) { Fw() ? g_api.SetCursorPosX(a_x) : ImGui::SetCursorPosX(a_x); }
+    void SetClipboardText(const char* a_text) { Fw() ? g_api.SetClipboardText(a_text) : ImGui::SetClipboardText(a_text); }
+    void ProgressBar(float a_frac, const ImVec2& a_size, const char* a_overlay)
+    {
+        Fw() ? g_api.ProgressBar(a_frac, a_size, a_overlay) : ImGui::ProgressBar(a_frac, a_size, a_overlay);
+    }
 }
