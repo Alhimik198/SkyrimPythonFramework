@@ -286,6 +286,40 @@ class ActorExtendedSnapshot:
 
 
 @dataclass(frozen=True, slots=True)
+class ProjectileSnapshot:
+    """A projectile in flight. `has_impact` -> it hit something at `impact_pos`."""
+
+    ref_id: int
+    base_id: int
+    shooter_id: int
+    kind: str  # missile, arrow, grenade, beam, flame, cone, barrier
+    pos: Vec3
+    velocity: Vec3
+    living_time: float = 0.0
+    distance_moved: float = 0.0
+    has_impact: bool = False
+    impact_pos: Vec3 | None = None
+    impact_ref_id: int = 0  # 0 = landscape / no reference
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> ProjectileSnapshot:
+        hit = bool(data.get("has_impact", False))
+        return cls(
+            ref_id=int(data.get("ref_id", 0)),
+            base_id=int(data.get("base_id", 0)),
+            shooter_id=int(data.get("shooter_id", 0)),
+            kind=str(data.get("kind", "")),
+            pos=Vec3.from_dict(data.get("pos")),
+            velocity=Vec3.from_dict(data.get("velocity")),
+            living_time=float(data.get("living_time", 0.0)),
+            distance_moved=float(data.get("distance_moved", 0.0)),
+            has_impact=hit,
+            impact_pos=Vec3.from_dict(data.get("impact_pos")) if hit else None,
+            impact_ref_id=int(data.get("impact_ref_id", 0)),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class CameraSnapshot:
     """Player camera in world space. `forward` is a unit vector along the view."""
 

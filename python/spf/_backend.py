@@ -88,6 +88,7 @@ class InMemoryBackend(InMemoryAiMixin):
         self.detection_levels: dict[tuple[int, int], int] = {}
         self.nearby_refs: list[dict[str, Any]] = []
         self.crosshair_ref: dict[str, Any] | None = None
+        self.projectiles: list[dict[str, Any]] = []
         self.camera: dict[str, Any] | None = {
             "pos": {"x": 0.0, "y": 0.0, "z": 120.0},
             "forward": {"x": 0.0, "y": 1.0, "z": 0.0},
@@ -237,6 +238,10 @@ class InMemoryBackend(InMemoryAiMixin):
         ]
         filtered.sort(key=lambda item: float(item.get("distance", 0.0)))
         return filtered[:max_results]
+
+    def get_projectiles(self, shooter_id: int, max_results: int) -> list[dict[str, Any]]:
+        out = [p for p in self.projectiles if not shooter_id or p.get("shooter_id") == shooter_id]
+        return out[:max_results]
 
     def get_camera(self) -> dict[str, Any] | None:
         return self.camera

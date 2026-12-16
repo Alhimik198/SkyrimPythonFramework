@@ -2,6 +2,7 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- `spf.get_projectiles(shooter_id=0, max_results=16)` -> `ProjectileSnapshot` list: projectiles in flight (arrows, spell missiles...) with position, velocity, flight time and, once they hit, the engine's impact point and the hit reference.
 - `spf.get_camera()` -> `CameraSnapshot(pos, forward, first_person)`: the player camera's world position and view direction, to aim rays where the player looks (also in third person).
 - `get_references_in_range(..., base_form_types=[...])` filters by base object type natively,
   before the 256-result cap (in towns the nearest 256 refs are mostly statics, so items were missed).

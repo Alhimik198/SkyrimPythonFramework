@@ -117,6 +117,22 @@ namespace SPF::Engine
 		std::string currentLocationName;
 	};
 
+	// A projectile in flight (arrow, bolt, spell missile...), from the engine's projectile manager.
+	struct ProjectileSnapshot
+	{
+		RE::FormID  refId{ 0 };
+		RE::FormID  baseId{ 0 };
+		RE::FormID  shooterId{ 0 };
+		std::string kind;  // missile, arrow, grenade, beam, flame, cone, barrier
+		float       pos[3]{};
+		float       velocity[3]{};  // units/s
+		float       livingTime{ 0.0f };
+		float       distanceMoved{ 0.0f };
+		bool        hasImpact{ false };  // it hit something (the first impact below)
+		float       impactPos[3]{};
+		RE::FormID  impactRefId{ 0 };  // 0 = landscape / no reference
+	};
+
 	// Player camera in world space: where it is and where it looks.
 	struct CameraSnapshot
 	{
@@ -334,6 +350,8 @@ namespace SPF::Engine
 			std::vector<std::uint8_t> a_baseFormTypes = {});  // empty = any; else base object types
 		static std::optional<NearbyRefSnapshot>                  GetCrosshairRef();
 		static std::optional<CameraSnapshot>                     GetCamera();
+		// a_shooterId 0 = any shooter
+		static std::optional<std::vector<ProjectileSnapshot>>    GetProjectiles(RE::FormID a_shooterId, std::uint32_t a_maxResults);
 		static std::optional<float>                              GetGraphVariableFloat(RE::FormID a_actorId, std::string_view a_varName);
 		static std::optional<std::int32_t>                       GetGraphVariableInt(RE::FormID a_actorId, std::string_view a_varName);
 		static std::optional<bool>                               GetGraphVariableBool(RE::FormID a_actorId, std::string_view a_varName);

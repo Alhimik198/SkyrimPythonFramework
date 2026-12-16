@@ -775,6 +775,81 @@ namespace SPF::Engine
 			});
 	}
 
+	std::optional<std::vector<ProjectileSnapshot>> GameApi::GetProjectiles(RE::FormID a_shooterId, std::uint32_t a_maxResults)
+	{
+		const std::uint32_t maxResults = std::clamp<std::uint32_t>(a_maxResults, 1, 128);
+		return GameThreadDispatcher::GetSingleton()->RunSyncQuery<std::vector<ProjectileSnapshot>>(
+			"GetProjectiles",
+			[a_shooterId, maxResults]() -> std::vector<ProjectileSnapshot> {
+				std::vector<ProjectileSnapshot> out;
+				auto* mgr = RE::Projectile::Manager::GetSingleton();
+				if (!mgr) {
+					return out;
+				}
+				RE::BSSpinLockGuard lk(mgr->projectileLock);
+				auto visit = [&](const RE::BSTArray<RE::ProjectileHandle>& a_list) {
+					for (const auto& handle : a_list) {
+						if (out.size() >= maxResults) {
+							return;
+						}
+						const auto proj = handle.get();
+						if (!proj || proj->IsDeleted()) {
+							continue;
+						}
+						auto& rt = proj->GetProjectileRuntimeData();
+						const auto shooter = rt.shooter.get();
+						const RE::FormID shooterId = shooter ? shooter->GetFormID() : 0;
+						if (a_shooterId != 0 && shooterId != a_shooterId) {
+							continue;
+						}
+						ProjectileSnapshot s;
+						s.refId = proj->GetFormID();
+						if (const auto* base = proj->GetBaseObject()) {
+							s.baseId = base->GetFormID();
+						}
+						s.shooterId = shooterId;
+						switch (proj->GetFormType()) {
+						case RE::FormType::ProjectileMissile: s.kind = "missile"; break;
+						case RE::FormType::ProjectileArrow: s.kind = "arrow"; break;
+						case RE::FormType::ProjectileGrenade: s.kind = "grenade"; break;
+						case RE::FormType::ProjectileBeam: s.kind = "beam"; break;
+						case RE::FormType::ProjectileFlame: s.kind = "flame"; break;
+						case RE::FormType::ProjectileCone: s.kind = "cone"; break;
+						case RE::FormType::ProjectileBarrier: s.kind = "barrier"; break;
+						default: s.kind = "other"; break;
+						}
+						const auto p = proj->GetPosition();
+						s.pos[0] = p.x;
+						s.pos[1] = p.y;
+						s.pos[2] = p.z;
+						s.velocity[0] = rt.linearVelocity.x;
+						s.velocity[1] = rt.linearVelocity.y;
+						s.velocity[2] = rt.linearVelocity.z;
+						s.livingTime = rt.livingTime;
+						s.distanceMoved = rt.distanceMoved;
+						for (const auto* impact : rt.impacts) {
+							if (!impact) {
+								continue;
+							}
+							s.hasImpact = true;
+							s.impactPos[0] = impact->desiredTargetLoc.x;
+							s.impactPos[1] = impact->desiredTargetLoc.y;
+							s.impactPos[2] = impact->desiredTargetLoc.z;
+							if (const auto hit = impact->collidee.get()) {
+								s.impactRefId = hit->GetFormID();
+							}
+							break;
+						}
+						out.push_back(std::move(s));
+					}
+				};
+				visit(mgr->unlimited);
+				visit(mgr->limited);
+				visit(mgr->pending);
+				return out;
+			});
+	}
+
 	std::optional<CameraSnapshot> GameApi::GetCamera()
 	{
 		return GameThreadDispatcher::GetSingleton()->RunSyncQuery<CameraSnapshot>(

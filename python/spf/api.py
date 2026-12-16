@@ -25,6 +25,7 @@ from spf.types import (
     NearbyRefSnapshot,
     PapyrusFuture,
     PerfSnapshot,
+    ProjectileSnapshot,
     QuestSnapshot,
     WorldSnapshot,
 )
@@ -205,6 +206,16 @@ def get_crosshair_ref() -> NearbyRefSnapshot | None:
     """Return the reference or actor currently targeted by the player crosshair, or None."""
     raw = get_backend().get_crosshair_ref()
     return NearbyRefSnapshot.from_dict(raw) if raw is not None else None
+
+
+def get_projectiles(shooter_id: int = 0, max_results: int = 16) -> list[ProjectileSnapshot]:
+    """Projectiles in flight (arrows, spell missiles...), optionally only one shooter's.
+
+    `shooter_id=0` returns everyone's. Poll it to follow a shot: `pos` and `velocity`
+    every frame, and `has_impact` / `impact_pos` / `impact_ref_id` once it hits something.
+    """
+    raw = get_backend().get_projectiles(int(shooter_id), int(max_results))
+    return [ProjectileSnapshot.from_dict(p) for p in raw or []]
 
 
 def get_camera() -> CameraSnapshot | None:

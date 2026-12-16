@@ -82,3 +82,26 @@ def test_get_camera_returns_view() -> None:
     cam = spf.get_camera()
     assert cam is not None
     assert cam.forward.y == 1.0 and cam.first_person
+
+
+def test_get_projectiles_filters_shooter() -> None:
+    from spf._backend import get_backend
+
+    get_backend().projectiles = [
+        {
+            "ref_id": 0xFF000001,
+            "shooter_id": 0x14,
+            "kind": "arrow",
+            "has_impact": True,
+            "impact_pos": {"x": 1.0, "y": 2.0, "z": 3.0},
+            "impact_ref_id": 0x1234,
+        },
+        {"ref_id": 0xFF000002, "shooter_id": 0x99, "kind": "missile"},
+    ]
+    try:
+        mine = spf.get_projectiles(spf.PLAYER_FORM_ID)
+        assert [p.ref_id for p in mine] == [0xFF000001]
+        assert mine[0].impact_pos is not None and mine[0].impact_pos.z == 3.0
+        assert len(spf.get_projectiles()) == 2
+    finally:
+        get_backend().projectiles = []

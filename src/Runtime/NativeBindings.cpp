@@ -526,6 +526,35 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 		return (snap && snap->formId != 0) ? py::object(NearbyRefToDict(*snap)) : py::none();
 	});
 
+	m.def("get_projectiles", [](std::uint32_t a_shooterId, std::uint32_t a_maxResults) -> py::object {
+		std::optional<std::vector<SPF::Engine::ProjectileSnapshot>> snaps;
+		{
+			SPF::Runtime::WorkerRelease release;
+			snaps = SPF::Engine::GameApi::GetProjectiles(a_shooterId, a_maxResults);
+		}
+		if (!snaps) {
+			return py::none();
+		}
+		auto v3 = [](const float* a) { return py::dict(py::arg("x") = a[0], py::arg("y") = a[1], py::arg("z") = a[2]); };
+		py::list out;
+		for (const auto& s : *snaps) {
+			py::dict d;
+			d["ref_id"] = s.refId;
+			d["base_id"] = s.baseId;
+			d["shooter_id"] = s.shooterId;
+			d["kind"] = s.kind;
+			d["pos"] = v3(s.pos);
+			d["velocity"] = v3(s.velocity);
+			d["living_time"] = s.livingTime;
+			d["distance_moved"] = s.distanceMoved;
+			d["has_impact"] = s.hasImpact;
+			d["impact_pos"] = v3(s.impactPos);
+			d["impact_ref_id"] = s.impactRefId;
+			out.append(std::move(d));
+		}
+		return out;
+	}, py::arg("shooter_id") = 0, py::arg("max_results") = 16);
+
 	m.def("get_camera", []() -> py::object {
 		std::optional<SPF::Engine::CameraSnapshot> snap;
 		{
