@@ -16,6 +16,7 @@
 #include "Runtime/PythonRuntime.h"
 #include "SDK/SpfPluginApi.h"
 #include "UI/ControlCenter.h"
+#include "UI/SmfPanel.h"
 
 namespace
 {
@@ -175,6 +176,7 @@ namespace
 				SPF::Papyrus::PapyrusEventHook::GetSingleton()->Install();
 				SPF::UI::ControlCenter::GetSingleton()->VerifyHooksAtDataLoaded();
 				SPF::UI::ControlCenter::GetSingleton()->InstallFallbackInputSinkIfNeeded();
+				SPF::UI::SmfPanel::Register();
 				if (cfg.combatHookEnabled) {
 					SPF::Engine::CombatHook::GetSingleton()->Install();
 				}
