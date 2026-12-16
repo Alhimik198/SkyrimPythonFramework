@@ -526,6 +526,22 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 		return (snap && snap->formId != 0) ? py::object(NearbyRefToDict(*snap)) : py::none();
 	});
 
+	m.def("get_camera", []() -> py::object {
+		std::optional<SPF::Engine::CameraSnapshot> snap;
+		{
+			SPF::Runtime::WorkerRelease release;
+			snap = SPF::Engine::GameApi::GetCamera();
+		}
+		if (!snap || !snap->valid) {
+			return py::none();
+		}
+		py::dict d;
+		d["pos"] = py::dict(py::arg("x") = snap->pos[0], py::arg("y") = snap->pos[1], py::arg("z") = snap->pos[2]);
+		d["forward"] = py::dict(py::arg("x") = snap->forward[0], py::arg("y") = snap->forward[1], py::arg("z") = snap->forward[2]);
+		d["first_person"] = snap->firstPerson;
+		return d;
+	});
+
 	m.def("get_graph_var_float", [](std::uint32_t a_actorId, const std::string& a_varName) -> py::object {
 		std::optional<float> res;
 		{

@@ -88,6 +88,11 @@ class InMemoryBackend(InMemoryAiMixin):
         self.detection_levels: dict[tuple[int, int], int] = {}
         self.nearby_refs: list[dict[str, Any]] = []
         self.crosshair_ref: dict[str, Any] | None = None
+        self.camera: dict[str, Any] | None = {
+            "pos": {"x": 0.0, "y": 0.0, "z": 120.0},
+            "forward": {"x": 0.0, "y": 1.0, "z": 0.0},
+            "first_person": True,
+        }
         self.dialogue_speaker: dict[str, Any] | None = None
         self.quests: dict[int, dict[str, Any]] = {}
         self.quest_alias_refs: dict[tuple[int, int | str], dict[str, Any]] = {}
@@ -232,6 +237,9 @@ class InMemoryBackend(InMemoryAiMixin):
         ]
         filtered.sort(key=lambda item: float(item.get("distance", 0.0)))
         return filtered[:max_results]
+
+    def get_camera(self) -> dict[str, Any] | None:
+        return self.camera
 
     def get_crosshair_ref(self) -> dict[str, Any] | None:
         return self.crosshair_ref

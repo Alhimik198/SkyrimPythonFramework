@@ -117,6 +117,15 @@ namespace SPF::Engine
 		std::string currentLocationName;
 	};
 
+	// Player camera in world space: where it is and where it looks.
+	struct CameraSnapshot
+	{
+		bool  valid{ false };
+		bool  firstPerson{ false };
+		float pos[3]{};
+		float forward[3]{};
+	};
+
 	struct NearbyRefSnapshot
 	{
 		RE::FormID   formId{ 0 };
@@ -324,6 +333,7 @@ namespace SPF::Engine
 			bool        a_actorsOnly = false,
 			std::vector<std::uint8_t> a_baseFormTypes = {});  // empty = any; else base object types
 		static std::optional<NearbyRefSnapshot>                  GetCrosshairRef();
+		static std::optional<CameraSnapshot>                     GetCamera();
 		static std::optional<float>                              GetGraphVariableFloat(RE::FormID a_actorId, std::string_view a_varName);
 		static std::optional<std::int32_t>                       GetGraphVariableInt(RE::FormID a_actorId, std::string_view a_varName);
 		static std::optional<bool>                               GetGraphVariableBool(RE::FormID a_actorId, std::string_view a_varName);

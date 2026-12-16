@@ -15,6 +15,7 @@ from spf.types import (
     ActorExtendedSnapshot,
     ActorSnapshot,
     ActorValueSnapshot,
+    CameraSnapshot,
     DamageRule,
     DiagnosticEntry,
     FormDetailsSnapshot,
@@ -204,6 +205,16 @@ def get_crosshair_ref() -> NearbyRefSnapshot | None:
     """Return the reference or actor currently targeted by the player crosshair, or None."""
     raw = get_backend().get_crosshair_ref()
     return NearbyRefSnapshot.from_dict(raw) if raw is not None else None
+
+
+def get_camera() -> CameraSnapshot | None:
+    """Return the player camera position and view direction (world space), or None.
+
+    Use it to aim rays where the player looks, also in third person, where the
+    character's own facing differs from the camera.
+    """
+    raw = get_backend().get_camera()
+    return CameraSnapshot.from_dict(raw) if raw is not None else None
 
 
 def get_graph_var_float(actor_id: int, var_name: str) -> float | None:

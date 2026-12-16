@@ -76,3 +76,9 @@ def test_references_in_range_base_type_filter():
     ]
     refs = spf.get_references_in_range(0x14, 100.0, 10, base_form_types=[46])
     assert [r.form_id for r in refs] == [1]
+
+
+def test_get_camera_returns_view() -> None:
+    cam = spf.get_camera()
+    assert cam is not None
+    assert cam.forward.y == 1.0 and cam.first_person

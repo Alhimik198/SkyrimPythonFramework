@@ -286,6 +286,23 @@ class ActorExtendedSnapshot:
 
 
 @dataclass(frozen=True, slots=True)
+class CameraSnapshot:
+    """Player camera in world space. `forward` is a unit vector along the view."""
+
+    pos: Vec3
+    forward: Vec3
+    first_person: bool = False
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> CameraSnapshot:
+        return cls(
+            pos=Vec3.from_dict(data.get("pos")),
+            forward=Vec3.from_dict(data.get("forward")),
+            first_person=bool(data.get("first_person", False)),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class NearbyRefSnapshot:
     form_id: int
     stable_key: str

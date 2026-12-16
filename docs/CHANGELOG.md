@@ -2,6 +2,7 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- `spf.get_camera()` -> `CameraSnapshot(pos, forward, first_person)`: the player camera's world position and view direction, to aim rays where the player looks (also in third person).
 - `get_references_in_range(..., base_form_types=[...])` filters by base object type natively,
   before the 256-result cap (in towns the nearest 256 refs are mostly statics, so items were missed).
 - `get_ref_details` adds `has_start_position`, `start_pos`, `start_angle` (radians): where the plugin

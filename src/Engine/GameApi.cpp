@@ -775,6 +775,30 @@ namespace SPF::Engine
 			});
 	}
 
+	std::optional<CameraSnapshot> GameApi::GetCamera()
+	{
+		return GameThreadDispatcher::GetSingleton()->RunSyncQuery<CameraSnapshot>(
+			"GetCamera",
+			[]() -> CameraSnapshot {
+				CameraSnapshot out;
+				auto* cam = RE::PlayerCamera::GetSingleton();
+				if (!cam || !cam->cameraRoot) {
+					return out;
+				}
+				const auto& w = cam->cameraRoot->world;
+				out.pos[0] = w.translate.x;
+				out.pos[1] = w.translate.y;
+				out.pos[2] = w.translate.z;
+				// The camera looks along the local +Y axis: column 1 of the world rotation.
+				out.forward[0] = w.rotate.entry[0][1];
+				out.forward[1] = w.rotate.entry[1][1];
+				out.forward[2] = w.rotate.entry[2][1];
+				out.firstPerson = cam->IsInFirstPerson();
+				out.valid = true;
+				return out;
+			});
+	}
+
 	std::optional<NearbyRefSnapshot> GameApi::GetCrosshairRef()
 	{
 		return GameThreadDispatcher::GetSingleton()->RunSyncQuery<NearbyRefSnapshot>(
