@@ -435,6 +435,42 @@ spf.get_distance(ref_a_id, ref_b_id)         # второй по умолчан�
 spf.has_line_of_sight(observer_id, target_id)
 ```
 
+**Фильтр по типу базовой формы.** В городах ближайшие 256 ссылок — почти сплошь статика, и нужные предметы в выборку не попадают. Фильтр `base_form_types` работает в движке **до** ограничения в 256, поэтому в людных ячейках используйте его, а не фильтрацию большого списка в Python:
+
+```python
+potions = spf.get_references_in_range(
+    spf.PLAYER_FORM_ID, radius=1500, base_form_types=[46, 32]   # 46 ALCH, 32 MISC
+) or []
+for ref in potions:
+    print(ref.name, ref.base_form_type, ref.distance)            # base_form_type — тип базовой формы
+```
+
+**Где объект стоял изначально.** `get_ref_details` возвращает и позицию, заданную в плагине (ESP/ESM):
+
+```python
+d = spf.get_ref_details(ref_id)
+if d and d.has_start_position:          # False для объектов, созданных во время игры
+    d.start_pos, d.start_angle          # Vec3; углы в радианах
+```
+
+Удобно, чтобы вернуть сдвинутый предмет на место. У предметов, выброшенных игроком или созданных скриптом (FormID `0xFF…`), исходной позиции нет — такие не трогайте.
+
+### Камера и снаряды
+
+```python
+cam = spf.get_camera()                  # CameraSnapshot | None
+if cam:
+    cam.pos, cam.forward, cam.first_person   # forward — единичный вектор взгляда
+
+for pr in spf.get_projectiles(shooter_id=spf.PLAYER_FORM_ID):   # 0 — снаряды всех стрелков
+    pr.kind          # missile, arrow, grenade, beam, flame, cone, barrier
+    pr.pos, pr.velocity, pr.living_time, pr.distance_moved
+    if pr.has_impact:
+        pr.impact_pos, pr.impact_ref_id     # impact_ref_id == 0 — попадание в землю
+```
+
+`get_camera` нужен, чтобы бросать лучи туда, куда смотрит игрок: в виде от третьего лица направление персонажа и камеры различаются. Снаряды — это опрос, а не событие: чтобы проследить выстрел, вызывайте `get_projectiles` из таймера или `async`-цикла каждые 0,05–0,1 с, пока у снаряда не появится `has_impact`.
+
 ### Инвентарь, перки, заклинания, фракции
 
 ```python
@@ -487,6 +523,8 @@ spf.stop_combat(npc_id)
 spf.set_look_at(npc_id, spf.PLAYER_FORM_ID)
 spf.play_idle(npc_id, idle_id)
 spf.evaluate_package(npc_id)
+spf.travel_to_ref(npc_id, target_ref_id, radius=96, speed=spf.TRAVEL_WALK)   # отправить NPC к объекту
+spf.clear_travel_package(npc_id)                                             # вернуть его к распорядку
 
 # мир
 spf.set_game_hour(22.0)
@@ -498,6 +536,20 @@ spf.print_console("Строка в консоль игры")
 Повторим главное: изменения ставятся в очередь и выполняются в ближайшем кадре игрового потока.
 
 **Квесты:** `start_quest`, `stop_quest`, `set_quest_stage`, `set_quest_objective_displayed/completed/failed`, `force_ref_into_alias`.
+
+**Отправить NPC к объекту.** `travel_to_ref` создаёт временный пакет Travel. В отличие от `PathToReference` из Papyrus, он перебивает собственный распорядок NPC (сон, еда, бродить по округе) и поднимает его со стула или из другой мебели. Скорости: `TRAVEL_WALK`, `TRAVEL_JOG`, `TRAVEL_RUN`, `TRAVEL_FAST_WALK`. О прибытии событие не приходит: опрашивайте `spf.get_distance(npc_id, target_ref_id)`. Задавайте таймаут в зависимости от расстояния (около 8 с плюс время на дорогу), а не фиксированный. Если NPC вообще не сдвинулся, его держит свой AI-пакет; после пары неудач откажитесь от него. Когда задание выполнено или отменено, обязательно вызовите `clear_travel_package`.
+
+**Как ведут себя функции изменения.** Они повторяют одноимённые команды Papyrus, со всеми побочными эффектами:
+
+- `mod_actor_value` меняет постоянный модификатор, как `Actor.ModActorValue`. Для временного урона и лечения есть `damage_actor_value` / `restore_actor_value`.
+- `add_item` / `remove_item` при `silent=False` показывают игроку уведомление «Добавлено…». Списки предметов (FormList) раскрываются, левелед-списки разыгрываются под уровень игрока. Удаляется не больше, чем есть.
+- `place_at_me` с левелед-списком NPC или предметов создаёт разыгранный объект.
+- `kill_actor` убивает «по-настоящему»: тело падает, срабатывает событие смерти. `resurrect_actor` не трогает живых и NPC, которые по замыслу лежат мёртвыми.
+- `add_perk` / `remove_perk` работают и для NPC, но меняют **базовую** запись: перк получат все копии этого NPC.
+- `set_essential` и `set_protected` взаимоисключающие: включение одного снимает другое.
+- `set_angle` принимает углы в радианах.
+- `set_alpha`, `set_dont_move`, `set_player_teammate`, `set_ref_collision`, `set_lock` делают всё то же, что одноимённые команды Papyrus: прозрачность не сбрасывается движком, учитывается счётчик напарников, коллизия отключается и у загруженной модели, дверь при запирании закрывается.
+- Изменения, привязанные к игровой сессии, в главном меню и во время загрузки отклоняются.
 
 **Преступления и отношения:** `set_crime_gold`, `mod_crime_gold`, `set_relationship_rank`, `set_faction_enemy` и др. — в разделе `spf.actor_ai` справочника.
 
@@ -797,6 +849,8 @@ def _mult_changed(ev: spf.EventContext) -> None:
     ...
 ```
 
+Отрицательная ширина (`width=-1`) растягивает виджет на всю доступную ширину; `0` — ширина по умолчанию.
+
 `set_widget_value(id, value)` меняет значение программно. `clear_widgets()` очищает разметку перед перестройкой; после изменений вызывайте `update()`.
 
 Поверхности удаляются при выгрузке модуля.
@@ -996,6 +1050,14 @@ def on_load() -> None:
 | Inspector | Просмотр форм и ссылок (под прицелом, по ID). |
 | Papyrus Explorer | Скрипты и функции в VM. |
 
+**SKSE Menu Framework.** Если в игре установлен SKSE Menu Framework, все эти вкладки появляются и в его меню, в разделе **Python Scrolls**. Ваши страницы `McmPage` попадают туда автоматически (страница «Scripts UI - MCM»), ничего регистрировать не нужно. Отличия:
+
+- кнопка **Edit** открывает нашу панель с редактором (меню SMF после этого закройте сами);
+- SMF собран на более старом Dear ImGui (1.90.8): все виджеты из списка выше работают, но собственные цвета элементов могут выглядеть иначе;
+- названия разделов в SMF всегда английские.
+
+Без SMF всё работает как раньше, через Shift+F5.
+
 Логирование: `spf.log_debug` / `log_info` / `log_warn` / `log_error`. Записи идут в `SkyrimPythonFramework.log` и в Diagnostics. Уровень задаёт `[Security] log_level`.
 
 **Включение модулей и категории.** Выбор пользователя хранится в `SKSE/Plugins/SkyrimPythonFramework/module_settings.json` и важнее поля `enabled` в манифесте, поэтому обновление модуля его не сбрасывает. Модуль включается и выключается сразу, без перезапуска игры. Категории создаёт пользователь. Поле `category` в манифесте — только подсказка по умолчанию.
@@ -1006,6 +1068,8 @@ def on_load() -> None:
 - `spf.get_session_info()`;
 - `spf.get_config()`;
 - `spf.get_paths()`.
+
+**Событие `mod_event`** (SKSE ModCallbackEvent от других плагинов): `payload` — `event_name`, `str_arg`, `num_arg`, `sender_form_id`. Некоторые плагины (например, dMenu) шлют это событие с мусором вместо отправителя; фреймворк такие значения отбрасывает, поэтому `sender_form_id == 0` и `num_arg == 0.0` — обычная ситуация, проверяйте `event_name`.
 
 Консоль удобна для экспериментов: `spf.get_player()`, `spf.get_inventory()`, `spf.lookup_form_by_editor_id("IronSword")`.
 

@@ -51,6 +51,8 @@
 - `play_sound(sound_form_id: 'int', actor_id: 'int' = 0) -> 'bool'` — Play a `BGSSoundDescriptorForm`/`TESSound` globally (`actor_id=0`) or from an actor.
 - `player_pay_crime_gold(faction_id: 'int', *, remove_stolen: 'bool' = True, go_to_jail: 'bool' = False) -> 'bool'` — Trigger native fine payment on `faction_id`.
 - `put_created_package(actor_id: 'int', package_id: 'int', *, temp_package: 'bool' = True, allow_from_furniture: 'bool' = True) -> 'bool'` — Push an existing `TESPackage` onto `actor_id` natively (`PutCreatedPackage`).
+- `travel_to_ref(actor_id: 'int', target_id: 'int', *, radius: 'float' = 64.0, speed: 'int' = 0) -> 'bool'` — Send an NPC to `target_id` with a runtime-created temp Travel package.
+- `clear_travel_package(actor_id: 'int') -> 'bool'` — Drop a package from `travel_to_ref` and let the NPC return to its schedule.
 - `remove_perk(actor_id: 'int', perk_id: 'int') -> 'bool'` — Remove a `BGSPerk` from `actor_id`.
 - `reset_inventory(actor_id: 'int', *, leveled_only: 'bool' = False) -> 'bool'` — Reset `actor_id`'s container inventory to template defaults.
 - `resurrect_actor(actor_id: 'int', *, reset_inventory: 'bool' = False, attach_3d: 'bool' = True) -> 'bool'` — Resurrect a dead non-player actor.
@@ -118,6 +120,8 @@
 - `get_actor_value(form_id: 'int', av_name: 'str') -> 'ActorValueSnapshot | None'`
 - `get_config() -> 'dict[str, Any]'`
 - `get_form_journal() -> 'dict[str, Any]'` — Persisted form edits/clones of the current save: ``{"ops", "clones", "originals"}``.
+- `get_camera() -> 'CameraSnapshot | None'` — Return the player camera position and view direction (world space), or None.
+- `get_projectiles(shooter_id: 'int' = 0, max_results: 'int' = 16) -> 'list[ProjectileSnapshot]'` — Projectiles in flight (arrows, spell missiles...), optionally only one shooter's.
 - `get_crosshair_ref() -> 'NearbyRefSnapshot | None'` — Return the reference or actor currently targeted by the player crosshair, or None.
 - `get_detection_level(observer_id: 'int', target_id: 'int') -> 'int | None'`
 - `get_dialogue_speaker() -> 'NearbyRefSnapshot | None'` — Return the NPC reference currently conversing with the player, or None.
@@ -135,7 +139,7 @@
 - `get_quest(quest_id: 'int') -> 'QuestSnapshot | None'`
 - `get_quest_alias_ref(quest_id: 'int', alias: 'int | str') -> 'NearbyRefSnapshot | None'`
 - `get_recent_diagnostics(limit: 'int' = 64) -> 'list[DiagnosticEntry]'`
-- `get_references_in_range(origin_id: 'int' = 20, radius: 'float' = 1024.0, max_results: 'int' = 64, *, actors_only: 'bool' = False) -> 'list[NearbyRefSnapshot] | None'`
+- `get_references_in_range(origin_id: 'int' = 20, radius: 'float' = 1024.0, max_results: 'int' = 64, *, actors_only: 'bool' = False, base_form_types: 'Iterable[int] | None' = None) -> 'list[NearbyRefSnapshot] | None'` — Nearest refs within `radius` (at most 256). `base_form_types` keeps only refs whose base object has one of these types (46 ALCH, 32 MISC...); it filters before the cap, so use it in busy cells instead of filtering a big list in Python.
 - `get_session_info() -> 'dict[str, Any]'`
 - `get_world() -> 'WorldSnapshot | None'`
 - `has_keyword(actor_id: 'int', keyword_editor_id: 'str') -> 'bool | None'`
@@ -417,6 +421,10 @@
   - `from_dict(data: 'dict[str, Any]') -> 'NativeCommandSpec'`
 - **class `NativePluginSpec`** — NativePluginSpec(id: 'str', version: 'str', commands: 'tuple[NativeCommandSpec, ...]')
   - `from_dict(data: 'dict[str, Any]') -> 'NativePluginSpec'`
+- **class `CameraSnapshot`** — Player camera in world space. `forward` is a unit vector along the view.
+  - `from_dict(data: 'dict[str, Any]') -> 'CameraSnapshot'`
+- **class `ProjectileSnapshot`** — A projectile in flight. `has_impact` -> it hit something at `impact_pos`.
+  - `from_dict(data: 'dict[str, Any]') -> 'ProjectileSnapshot'`
 - **class `NearbyRefSnapshot`** — NearbyRefSnapshot(form_id: 'int', stable_key: 'str', name: 'str', editor_id: 'str', form_type: 'int', is_actor: 'bool', is_dead: 'bool', distance: 'float', pos: 'Vec3', base_form_id: 'int' = 0, base_editor_id: 'str' = '', base_form_type: 'int' = 0, is_disabled: 'bool' = False, is_locked: 'bool' = False, is_3d_loaded: 'bool' = False)
   - `from_dict(data: 'dict[str, Any]') -> 'NearbyRefSnapshot'`
 - **class `OptionalPluginStatus`** — OptionalPluginStatus(name: 'str', dll_name: 'str', loaded: 'bool')
@@ -434,12 +442,16 @@
   - `from_dict(data: 'dict[str, Any]') -> 'QuestObjectiveSnapshot'`
 - **class `QuestSnapshot`** — QuestSnapshot(valid: 'bool', form_id: 'int', stable_key: 'str', editor_id: 'str', name: 'str', current_stage: 'int', is_running: 'bool', is_enabled: 'bool', is_completed: 'bool', is_active: 'bool', is_starting: 'bool', is_stopping: 'bool', is_stopped: 'bool', executed_stages: 'tuple[int, ...]', objectives: 'tuple[QuestObjectiveSnapshot, ...]', aliases: 'tuple[QuestAliasSnapshot, ...]')
   - `from_dict(data: 'dict[str, Any]') -> 'QuestSnapshot'`
-- **class `RefDetailsSnapshot`** — RefDetailsSnapshot(valid: 'bool', form_id: 'int', base_form_id: 'int', base_editor_id: 'str', stable_key: 'str', name: 'str', editor_id: 'str', form_type: 'int', pos: 'Vec3', angle: 'Vec3', scale: 'float', cell_form_id: 'int', worldspace_form_id: 'int', location_form_id: 'int', location_name: 'str', owner_form_id: 'int', linked_ref_form_id: 'int', is_actor: 'bool', is_dead: 'bool', is_disabled: 'bool', is_3d_loaded: 'bool', is_locked: 'bool', lock_level: 'int', is_crime_to_activate: 'bool', is_off_limits: 'bool', has_quest_object: 'bool', is_activation_blocked: 'bool')
+- **class `RefDetailsSnapshot`** — RefDetailsSnapshot(valid: 'bool', form_id: 'int', base_form_id: 'int', base_editor_id: 'str', stable_key: 'str', name: 'str', editor_id: 'str', form_type: 'int', pos: 'Vec3', angle: 'Vec3', scale: 'float', cell_form_id: 'int', worldspace_form_id: 'int', location_form_id: 'int', location_name: 'str', owner_form_id: 'int', linked_ref_form_id: 'int', is_actor: 'bool', is_dead: 'bool', is_disabled: 'bool', is_3d_loaded: 'bool', is_locked: 'bool', lock_level: 'int', is_crime_to_activate: 'bool', is_off_limits: 'bool', has_quest_object: 'bool', is_activation_blocked: 'bool', has_start_position: 'bool' = False, start_pos: 'Vec3 | None' = None, start_angle: 'Vec3 | None' = None)
   - `from_dict(data: 'dict[str, Any]') -> 'RefDetailsSnapshot'`
 - **class `Vec3`** — Vec3(x: 'float', y: 'float', z: 'float')
   - `from_dict(data: 'dict[str, Any] | None') -> 'Vec3'`
 - **class `WorldSnapshot`** — WorldSnapshot(valid: 'bool', game_hour: 'float', days_passed: 'float', time_scale: 'float', weather_form_id: 'int', weather_editor_id: 'str', cell_form_id: 'int', cell_name: 'str', worldspace_form_id: 'int', worldspace_name: 'str', is_interior: 'bool' = False, location_form_id: 'int' = 0, location_name: 'str' = '')
   - `from_dict(data: 'dict[str, Any]') -> 'WorldSnapshot'`
+- `TRAVEL_WALK = 0`
+- `TRAVEL_JOG = 1`
+- `TRAVEL_RUN = 2`
+- `TRAVEL_FAST_WALK = 3`
 
 ## `spf.ui`
 

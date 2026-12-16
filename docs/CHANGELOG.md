@@ -2,6 +2,8 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- UI: every Control Center tab is also shown in SKSE Menu Framework (section "Python Scrolls") when it is installed.
+- Docs: SCRIPTING_GUIDE covers get_camera, get_projectiles, base_form_types, start_pos, travel_to_ref, SMF and Papyrus-faithful mutation semantics.
 - `spf.get_projectiles(shooter_id=0, max_results=16)` -> `ProjectileSnapshot` list: projectiles in flight (arrows, spell missiles...) with position, velocity, flight time and, once they hit, the engine's impact point and the hit reference.
 - `spf.get_camera()` -> `CameraSnapshot(pos, forward, first_person)`: the player camera's world position and view direction, to aim rays where the player looks (also in third person).
 - `get_references_in_range(..., base_form_types=[...])` filters by base object type natively,
