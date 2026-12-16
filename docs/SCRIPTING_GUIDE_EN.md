@@ -1151,6 +1151,8 @@ Fields common to many events: `*_id` — FormID (0 if none); `*_is_player` — b
 | `actor_action` | `actor_id`, `source_id`, `action_type`, `action_name` (`weapon_swing`, `spell_cast`, `spell_fire`, `voice_cast`, `voice_fire`, `bow_draw`, `bow_release`, `begin_draw`, `end_draw`, `begin_sheathe`, `end_sheathe`), `slot`, `actor_is_player` |
 | `crosshair_ref` | `ref_id`, `has_ref`, `name`, `is_actor` |
 | `camera_state` | `old_state`, `new_state` |
+| `projectile_impact` | fires the frame a projectile first hits something: `ref_id`, `base_id`, `shooter_id`, `shooter_is_player`, `kind` (`arrow`, `missile`, `grenade`, `beam`, `flame`, `cone`, `barrier`), `origin`, `prev_pos`, `pos`, `velocity` (each `{x,y,z}`), `living_time`, `impact_pos`, `impact_ref_id` (0 = ground/static). Grass and tree crowns have no collision: test the leg `prev_pos -> impact_pos` yourself |
+| `projectile_expired` | a projectile vanished without any impact; same fields without `impact_*` |
 | `pre_health_damage` | `target_id`, `attacker_id`, `target_is_player`, `attacker_is_player`, `original_damage`, `final_damage`, `cancelled`, `matched_rules` |
 | `key_down` | `vk`, `scan_code`, `key`, `shift`, `ctrl`, `alt` |
 | `papyrus:<event>` | `event`, `broadcast`, `vm_handle`, `form_id`, `args_available`, `args` |

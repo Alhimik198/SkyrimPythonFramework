@@ -73,6 +73,7 @@ set(CORE_SOURCES
     src/Engine/GameApiAi.cpp
     src/Engine/GameThreadDispatcher.cpp
     src/Engine/ObjectHandle.cpp
+    src/Engine/ProjectileWatcher.cpp
     src/Papyrus/PapyrusBridge.cpp
     src/Papyrus/PapyrusEventHook.cpp
     src/Papyrus/PythonCall.cpp

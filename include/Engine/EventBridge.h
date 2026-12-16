@@ -51,7 +51,8 @@ namespace SPF::Engine
 			kFastTravelEnd   = 1ull << 14,
 			kActorAction     = 1ull << 15,
 			kCrosshairRef    = 1ull << 16,
-			kCameraState     = 1ull << 17
+			kCameraState     = 1ull << 17,
+			kProjectile      = 1ull << 18
 		};
 
 		static EventBridge* GetSingleton();

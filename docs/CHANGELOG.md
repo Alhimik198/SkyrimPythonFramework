@@ -2,6 +2,7 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- Events `projectile_impact` / `projectile_expired`: native per-frame projectile watcher (game thread, only while subscribed) reports the frame a projectile first hits, with impact point, target, previous-frame position and launch origin; replaces polling `get_projectiles()` from scripts.
 - Docs: added English translation of the scripting guide (docs/SCRIPTING_GUIDE_EN.md) with cross-links to docs/SCRIPTING_GUIDE.md.
 - UI: every Control Center tab is also shown in SKSE Menu Framework (section "Python Scrolls") when it is installed.
 - Docs: SCRIPTING_GUIDE covers get_camera, get_projectiles, base_form_types, start_pos, travel_to_ref, SMF and Papyrus-faithful mutation semantics.

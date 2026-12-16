@@ -1,4 +1,5 @@
 #include "Engine/EventBridge.h"
+#include "Engine/ProjectileWatcher.h"
 #include "Papyrus/PapyrusEventHook.h"
 #include "Core/Config.h"
 #include "Core/Diagnostics.h"
@@ -216,8 +217,10 @@ namespace SPF::Engine
 			else if (name == "actor_action") mask |= kActorAction;
 			else if (name == "crosshair_ref") mask |= kCrosshairRef;
 			else if (name == "camera_state") mask |= kCameraState;
+			else if (name == "projectile_impact" || name == "projectile_expired") mask |= kProjectile;
 		}
 		activeMask_.store(mask, std::memory_order_release);
+		ProjectileWatcher::GetSingleton()->SetEnabled((mask & kProjectile) != 0);
 		Papyrus::PapyrusEventHook::GetSingleton()->SetFilter(std::move(papyrusEvents));
 	}
 

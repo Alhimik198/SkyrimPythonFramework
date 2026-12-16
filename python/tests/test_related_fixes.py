@@ -105,3 +105,21 @@ def test_get_projectiles_filters_shooter() -> None:
         assert len(spf.get_projectiles()) == 2
     finally:
         get_backend().projectiles = []
+
+
+def test_projectile_impact_event_dispatches() -> None:
+    from spf.events import EventBus, EventContext
+
+    bus = EventBus()
+    seen: list[dict] = []
+    bus.subscribe("projectile_impact", lambda ctx: seen.append(ctx.payload))
+    payload = {
+        "ref_id": 0xFF000801,
+        "shooter_is_player": True,
+        "kind": "arrow",
+        "prev_pos": {"x": 0.0, "y": 0.0, "z": 0.0},
+        "impact_pos": {"x": 0.0, "y": 50.0, "z": 0.0},
+        "impact_ref_id": 0,
+    }
+    bus.dispatch(EventContext("projectile_impact", "native", 0, 0, payload))
+    assert seen == [payload]
