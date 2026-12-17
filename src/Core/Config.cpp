@@ -96,7 +96,7 @@ namespace SPF::Core
 				else if (key == "python_home") loaded.pythonHome = StripQuotes(val);
 				else if (key == "scripts_dir") loaded.scriptsDir = StripQuotes(val);
 				else if (key == "hot_reload") loaded.hotReload = ParseBool(val, loaded.hotReload);
-				else if (key == "debounce_ms") loaded.debounceMs = ParseU32Clamped(val, loaded.debounceMs, 50, 5000);
+				else if (key == "debounce_ms") loaded.debounceMs = ParseU32Clamped(val, loaded.debounceMs, 50, 10000);
 				else if (key == "write_bytecode") loaded.writeBytecode = ParseBool(val, loaded.writeBytecode);
 				else if (key == "combat_hook_enabled") loaded.combatHookEnabled = ParseBool(val, loaded.combatHookEnabled);
 			} else if (section == "forms") {

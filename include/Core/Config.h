@@ -8,7 +8,7 @@ namespace SPF::Core
 		std::string   pythonHome;
 		std::string   scriptsDir;
 		bool          hotReload{ true };
-		std::uint32_t debounceMs{ 1000 };
+		std::uint32_t debounceMs{ 3000 };
 		bool          writeBytecode{ false };
 		bool          combatHookEnabled{ true };
 		bool          persistentClones{ false };  // experimental: recreate clones before the save loads

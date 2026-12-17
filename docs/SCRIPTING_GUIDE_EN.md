@@ -1007,7 +1007,7 @@ The Python standard library is available: `json`, `math`, `random`, `re`, `colle
 
 ## 21. Hot Reload
 
-- Saving any `.py` or `spf_module.json` inside a module folder reloads **that module**. The reload waits until the file stops changing: 1 second after the last write (`[Runtime] debounce_ms`, at least 500 ms). An editor that writes the file in several steps never hands half a script to the loader.
+- Saving any `.py` or `spf_module.json` inside a module folder reloads **that module**. The reload waits until the file stops changing: 3 seconds after the last write (`[Runtime] debounce_ms`, 500 ms to 10 s). An editor that writes the file in several steps never hands half a script to the loader.
 - **Under Mod Organizer 2** the scripts live in a mod folder (for example `mods\PyScr\PythonScripts\...`) and the game sees them through the virtual `Data`. The framework finds the real folder of each module and watches it directly, so edits made in the mod folder are picked up too. A new module folder is noticed within 5 seconds.
 - During a reload:
   1. the module's subscriptions, timers, tasks, mechanics, behaviors, UI, hotkeys, and exports are unregistered;
@@ -1185,7 +1185,7 @@ File: `Data/SKSE/Plugins/SkyrimPythonFramework.ini`.
 | `python_home` | empty | Path to Python runtime. Empty = embedded. Relative paths resolve from the game folder, then `Data`. |
 | `scripts_dir` | empty | Modules folder. Empty = `Data/PythonScripts`. Relative paths resolve from `Data`. |
 | `hot_reload` | `true` | Hot reload. |
-| `debounce_ms` | `1000` | How long a file must stay unchanged before the module reloads (at least 500). |
+| `debounce_ms` | `3000` | How long a file must stay unchanged before the module reloads (500–10000). |
 | `write_bytecode` | `false` | Write `__pycache__`. |
 | `combat_hook_enabled` | `true` | Damage hook (damage rules, `pre_health_damage`). |
 | `[Forms] persistent_clones` | `false` | Experimental: clones survive game restarts. |
