@@ -134,6 +134,55 @@ namespace SPF::Runtime
 		categories_ = std::move(cats);
 	}
 
+	void RuntimeTelemetry::PushModuleLog(std::string_view a_module, std::string_view a_kind, std::string_view a_text)
+	{
+		if (a_module.empty()) {
+			return;
+		}
+		SYSTEMTIME st{};
+		::GetLocalTime(&st);
+		ModuleLogEntry e;
+		e.time = std::format("{:02}:{:02}:{:02}", st.wHour, st.wMinute, st.wSecond);
+		e.kind = a_kind;
+		e.text = a_text.size() > 2000 ? std::string(a_text.substr(0, 2000)) + "..." : std::string(a_text);
+		std::scoped_lock lk(moduleLogMutex_);
+		e.seq = ++moduleLogSeq_;
+		auto& q = moduleLogs_[std::string(a_module)];
+		q.push_back(std::move(e));
+		while (q.size() > kMaxModuleLogLines) {
+			q.pop_front();
+		}
+	}
+
+	std::vector<ModuleLogEntry> RuntimeTelemetry::GetModuleLog(const std::string& a_module) const
+	{
+		std::scoped_lock lk(moduleLogMutex_);
+		const auto it = moduleLogs_.find(a_module);
+		return it == moduleLogs_.end() ? std::vector<ModuleLogEntry>{} : std::vector<ModuleLogEntry>(it->second.begin(), it->second.end());
+	}
+
+	std::vector<std::string> RuntimeTelemetry::ModulesWithLog() const
+	{
+		std::scoped_lock         lk(moduleLogMutex_);
+		std::vector<std::string> out;
+		out.reserve(moduleLogs_.size());
+		for (const auto& [id, _] : moduleLogs_) {
+			out.push_back(id);
+		}
+		std::sort(out.begin(), out.end());
+		return out;
+	}
+
+	void RuntimeTelemetry::ClearModuleLog(const std::string& a_module)
+	{
+		std::scoped_lock lk(moduleLogMutex_);
+		if (a_module.empty()) {
+			moduleLogs_.clear();
+		} else {
+			moduleLogs_.erase(a_module);
+		}
+	}
+
 	std::vector<RuntimeModuleSummary> RuntimeTelemetry::GetModules() const
 	{
 		std::scoped_lock lk(stateMutex_);

@@ -1007,13 +1007,14 @@ The Python standard library is available: `json`, `math`, `random`, `re`, `colle
 
 ## 21. Hot Reload
 
-- Editing any file inside a module folder reloads **that module** 250 ms after the last change (`[Runtime] debounce_ms`).
+- Saving any `.py` or `spf_module.json` inside a module folder reloads **that module**. The reload waits until the file stops changing: 1 second after the last write (`[Runtime] debounce_ms`, at least 500 ms). An editor that writes the file in several steps never hands half a script to the loader.
+- **Under Mod Organizer 2** the scripts live in a mod folder (for example `mods\PyScr\PythonScripts\...`) and the game sees them through the virtual `Data`. The framework finds the real folder of each module and watches it directly, so edits made in the mod folder are picked up too. A new module folder is noticed within 5 seconds.
 - During a reload:
   1. the module's subscriptions, timers, tasks, mechanics, behaviors, UI, hotkeys, and exports are unregistered;
   2. `on_unload()` is called;
   3. the code executes from scratch;
   4. `on_load()` is called.
-- If the new version has a syntax error, the old version stays active and the error appears in Diagnostics.
+- **Rollback.** If the new version fails to start (a syntax error, or an exception while the module runs or in `on_load()`), the previous version keeps running. The module is not quarantined; the Control Center shows "Active (old version)" with the error in the tooltip and in the module log. The next good save applies as usual. The Reload button does not roll back: it loads what is on disk.
 - **Module-level variables are reset.** Keep anything that must survive a reload in storage.
 - Helper files inside the module folder are reloaded too (see [Section 2](#2-module-structure-and-manifest)).
 - Changes to the SDK (`lib/spf`) are not watched: those require restarting the game.
@@ -1045,12 +1046,23 @@ def on_load() -> None:
 | Tab | Contents |
 |---|---|
 | Overview | Runtime status, queues, performance counters. |
-| Modules & Mechanics | Modules grouped by category: enable checkbox, status, call counts, errors, timeouts, handler timings (`Avg / Max ms`), hotkeys, category selector, Reload. Filter, sort, create/rename/reorder/delete categories, "Enable all / Disable all" per category. Mechanics (enable/disable). |
+| Modules & Mechanics | Modules grouped by category: enable checkbox, status, call counts, errors, timeouts, handler timings (`Avg / Max ms`), hotkeys, category selector, Reload, Edit, **Log** (module log) and **Delete** (remove the module). Filter, sort, create/rename/reorder/delete categories, "Enable all / Disable all" per category. Mechanics (enable/disable). |
 | Scripts UI / MCM | `McmPage` pages. |
 | Events | Recent events and handler statistics. |
 | Diagnostics & Console | Filterable log and Python console (shared namespace with `spf` already imported). |
 | Inspector | Form and reference inspector (under crosshair or by FormID). |
 | Papyrus Explorer | Scripts and functions in the VM. |
+
+**Module log** (the **Log** button in a module row) is a separate window showing what one module does. Pick the module in the list at the top. It collects:
+
+- everything the module writes with `spf.log_*` and `print`;
+- every event its handlers received, one line with the fields (`ref_id=0x000A2C94 pos=(...)`);
+- errors and timeouts of its handlers, and being quarantined;
+- framework notes: loaded, not reloaded (error), rolled back to the previous version.
+
+Lines are coloured by kind, and each kind can be hidden with its checkbox. There is a text filter, Pause, Follow (scroll with new lines), Clear and Copy (to the clipboard). The last 1000 lines per module are kept until the game is restarted. In SKSE Menu Framework this is the "Module Log" page.
+
+**Deleting a module** (the **Delete** button, with a confirmation). The module is unloaded and its folder is moved to the Windows Recycle Bin, where it can be restored. Under MO2 the real folder inside the mod that holds the script is removed. The module's Control Center settings (enabled, category, remapped hotkeys) are forgotten too. Only a module folder directly inside `PythonScripts` can be deleted.
 
 **SKSE Menu Framework.** If SKSE Menu Framework is installed, all of these tabs also appear inside its menu under the **Python Scrolls** section. Your `McmPage` pages show up there automatically ("Scripts UI - MCM" page)—no extra registration required. Differences:
 
@@ -1173,7 +1185,7 @@ File: `Data/SKSE/Plugins/SkyrimPythonFramework.ini`.
 | `python_home` | empty | Path to Python runtime. Empty = embedded. Relative paths resolve from the game folder, then `Data`. |
 | `scripts_dir` | empty | Modules folder. Empty = `Data/PythonScripts`. Relative paths resolve from `Data`. |
 | `hot_reload` | `true` | Hot reload. |
-| `debounce_ms` | `250` | Delay before reloading. |
+| `debounce_ms` | `1000` | How long a file must stay unchanged before the module reloads (at least 500). |
 | `write_bytecode` | `false` | Write `__pycache__`. |
 | `combat_hook_enabled` | `true` | Damage hook (damage rules, `pre_health_damage`). |
 | `[Forms] persistent_clones` | `false` | Experimental: clones survive game restarts. |

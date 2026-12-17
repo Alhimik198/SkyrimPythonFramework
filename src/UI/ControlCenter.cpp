@@ -1031,6 +1031,14 @@ namespace SPF::UI
 					SetOpen(false);
 				}
 				ScriptEditor::Get().Draw(monoFont_);
+				if (moduleLogOpen_) {
+					ImGui::SetNextWindowSize(ImVec2(760.0f, 460.0f), ImGuiCond_FirstUseEver);
+					const auto logTitle = std::format("{} - {}###SPFModuleLog", T("Module Log"), moduleLogModule_.empty() ? "-" : moduleLogModule_);
+					if (ImGui::Begin(logTitle.c_str(), &moduleLogOpen_)) {
+						DrawModuleLogBody();
+					}
+					ImGui::End();
+				}
 			}
 			textInputActive_.store(ImGui::GetIO().WantTextInput, std::memory_order_relaxed);
 
@@ -1064,6 +1072,7 @@ namespace SPF::UI
 		case MenuTab::kDiagnostics: DrawDiagnosticsTab(); break;
 		case MenuTab::kInspector: DrawInspectorTab(); break;
 		case MenuTab::kPapyrus: DrawPapyrusTab(); break;
+		case MenuTab::kModuleLog: DrawModuleLogBody(); break;
 		}
 	}
 
@@ -1305,6 +1314,11 @@ namespace SPF::UI
 					if (!mod.lastError.empty() && G::IsItemHovered()) {
 						G::SetTooltip(T("%s\n\nFix the script and save it (hot reload) or press Reload."), mod.lastError.c_str());
 					}
+				} else if (mod.active && !mod.lastError.empty()) {
+					G::TextColored(ImVec4(0.95f, 0.8f, 0.3f, 1.0f), T("Active (old version)"));
+					if (G::IsItemHovered()) {
+						G::SetTooltip("%s", mod.lastError.c_str());
+					}
 				} else if (mod.active) {
 					G::TextColored(ImVec4(0.4f, 0.9f, 0.4f, 1.0f), T("Active"));
 				} else {
@@ -1386,6 +1400,37 @@ namespace SPF::UI
 						if (G::InFramework()) SetOpen(true);
 					}
 					if (G::IsItemHovered()) G::SetTooltip("%s", T("Open the module's script in the built-in editor"));
+				}
+				G::SameLine();
+				if (G::SmallButton(T("Log"))) {
+					OpenModuleLog(mod.id);
+				}
+				if (G::IsItemHovered()) G::SetTooltip("%s", T("What this module logged, the events it received and its errors"));
+				if (!mod.path.empty()) {
+					G::SameLine();
+					G::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.45f, 0.45f, 1.0f));
+					if (G::SmallButton(T("Delete"))) {
+						pendingDeleteId_ = mod.id;
+						G::OpenPopup("spf_delete_module");
+					}
+					G::PopStyleColor();
+					if (G::IsItemHovered()) G::SetTooltip("%s", T("Unload the module and move its folder to the Recycle Bin"));
+					if (G::BeginPopup("spf_delete_module")) {
+						G::Text(T("Delete module '%s'?"), pendingDeleteId_.c_str());
+						G::TextDisabled("%s", mod.path.c_str());
+						G::TextWrapped("%s", T("The folder is moved to the Recycle Bin (under MO2: from the mod it really lives in). You can restore it from there."));
+						if (G::Button(T("Delete"))) {
+							emit("_spf_module_delete", nlohmann::json{ { "module_id", pendingDeleteId_ } });
+							pendingDeleteId_.clear();
+							G::CloseCurrentPopup();
+						}
+						G::SameLine();
+						if (G::Button(T("Cancel"))) {
+							pendingDeleteId_.clear();
+							G::CloseCurrentPopup();
+						}
+						G::EndPopup();
+					}
 				}
 				G::PopID();
 			}
@@ -1648,6 +1693,109 @@ namespace SPF::UI
 				G::TextUnformatted(ev.payloadPreview.c_str());
 			}
 			if (shown == 0) G::TextDisabled(T("No events match."));
+		}
+		G::EndChild();
+	}
+
+	void ControlCenter::OpenModuleLog(const std::string& a_module)
+	{
+		if (moduleLogModule_ != a_module) {
+			moduleLogModule_ = a_module;
+			moduleLogPaused_ = false;
+			moduleLogFrozen_.clear();
+			moduleLogFollow_ = true;
+		}
+		moduleLogOpen_ = true;
+		// From SKSE Menu Framework, the window lives in our overlay: open it there.
+		if (G::InFramework()) SetOpen(true);
+	}
+
+	void ControlCenter::DrawModuleLogBody()
+	{
+		auto*      tel = Runtime::RuntimeTelemetry::GetSingleton();
+		const auto mods = tel->GetModules();
+		auto       ids = tel->ModulesWithLog();
+		for (const auto& m : mods) {
+			if (std::find(ids.begin(), ids.end(), m.id) == ids.end()) ids.push_back(m.id);
+		}
+		std::sort(ids.begin(), ids.end());
+		if (moduleLogModule_.empty() && !ids.empty()) moduleLogModule_ = ids.front();
+
+		G::SetNextItemWidth(220.0f);
+		if (G::BeginCombo(T("Module"), moduleLogModule_.empty() ? "-" : moduleLogModule_.c_str())) {
+			for (const auto& id : ids) {
+				const bool loaded = std::any_of(mods.begin(), mods.end(), [&](const auto& m) { return m.id == id && m.active; });
+				const auto label = loaded ? id : id + "  (" + T("not running") + ")";
+				if (G::Selectable(label.c_str(), id == moduleLogModule_)) {
+					OpenModuleLog(id);
+				}
+			}
+			G::EndCombo();
+		}
+		G::SameLine();
+		G::SetNextItemWidth(200.0f);
+		G::InputTextWithHint("##mlfilter", T("filter text"), moduleLogFilter_, sizeof(moduleLogFilter_));
+		G::SameLine();
+		if (G::Checkbox(T("Pause"), &moduleLogPaused_) && moduleLogPaused_) {
+			moduleLogFrozen_ = tel->GetModuleLog(moduleLogModule_);
+		}
+		G::SameLine();
+		G::Checkbox(T("Follow"), &moduleLogFollow_);
+		G::SameLine();
+		if (G::SmallButton(T("Clear"))) {
+			tel->ClearModuleLog(moduleLogModule_);
+			moduleLogFrozen_.clear();
+		}
+
+		static constexpr const char* kKinds[5] = { "info", "warn", "error", "event", "system" };
+		static const ImVec4          kColors[5] = {
+            ImVec4(0.85f, 0.85f, 0.85f, 1.0f), ImVec4(0.95f, 0.8f, 0.3f, 1.0f), ImVec4(0.95f, 0.4f, 0.4f, 1.0f),
+            ImVec4(0.55f, 0.8f, 1.0f, 1.0f), ImVec4(0.6f, 0.9f, 0.6f, 1.0f)
+		};
+		const char* kindLabels[5] = { T("Log"), T("Warnings"), T("Errors"), T("Events"), T("Framework") };
+		for (int k = 0; k < 5; ++k) {
+			if (k > 0) G::SameLine();
+			G::PushStyleColor(ImGuiCol_Text, kColors[k]);
+			G::Checkbox(kindLabels[k], &moduleLogShow_[k]);
+			G::PopStyleColor();
+		}
+
+		std::vector<Runtime::ModuleLogEntry> live;
+		if (!moduleLogPaused_) live = tel->GetModuleLog(moduleLogModule_);
+		const auto&            lines = moduleLogPaused_ ? moduleLogFrozen_ : live;
+		const std::string_view filter(moduleLogFilter_);
+
+		G::SameLine();
+		if (G::SmallButton(T("Copy"))) {
+			std::string all;
+			for (const auto& e : lines) all += std::format("{} [{}] {}\n", e.time, e.kind, e.text);
+			G::SetClipboardText(all.c_str());
+		}
+
+		std::size_t shown = 0;
+		if (G::BeginChild("SPFModuleLogScroll", ImVec2(0, 0), true)) {
+			const bool atBottom = G::GetScrollY() >= G::GetScrollMaxY() - 4.0f;
+			for (const auto& e : lines) {
+				int k = 0;
+				while (k < 5 && e.kind != kKinds[k]) ++k;
+				if (k == 5) k = 0;  // debug and unknown kinds count as log
+				if (!moduleLogShow_[k]) continue;
+				if (!filter.empty() && !ContainsCaseInsensitive(e.text, filter)) continue;
+				++shown;
+				G::TextDisabled("%s", e.time.c_str());
+				G::SameLine();
+				G::PushStyleColor(ImGuiCol_Text, kColors[k]);
+				G::TextWrapped("%s", e.text.c_str());
+				G::PopStyleColor();
+			}
+			if (shown == 0) {
+				G::TextDisabled("%s", moduleLogModule_.empty() ? T("No modules.") : T("Nothing logged yet: lines appear as the module logs, receives events or fails."));
+			}
+			const std::uint64_t lastSeq = lines.empty() ? 0 : lines.back().seq;
+			if (moduleLogFollow_ && lastSeq != moduleLogLastSeq_ && atBottom) {
+				G::SetScrollHereY(1.0f);
+			}
+			moduleLogLastSeq_ = lastSeq;
 		}
 		G::EndChild();
 	}

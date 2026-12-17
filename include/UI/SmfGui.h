@@ -90,6 +90,9 @@ namespace SPF::UI::SmfGui
     void   SetKeyboardFocusHere(int a_offset = 0);
     void   SetItemDefaultFocus();
     void   SetCursorPosX(float a_x);
+    float  GetScrollY();
+    float  GetScrollMaxY();
+    void   SetScrollHereY(float a_ratio = 0.5f);
     void   SetClipboardText(const char* a_text);
     void   ProgressBar(float a_frac, const ImVec2& a_size = ImVec2(-FLT_MIN, 0), const char* a_overlay = nullptr);
 }

@@ -68,7 +68,9 @@ namespace SPF::Runtime
 		{
 			std::scoped_lock lock(mutex_);
 			watchDir_ = a_watchDir;
-			debounce_ = std::chrono::milliseconds(std::max<std::uint32_t>(50, a_debounceMs));
+			// A reload waits until the file has been quiet this long: editors that save in several
+			// writes (or autosave mid-typing) never hand a half-written script to the loader.
+			debounce_ = std::chrono::milliseconds(std::max<std::uint32_t>(500, a_debounceMs));
 			pending_.clear();
 		}
 
@@ -119,7 +121,8 @@ namespace SPF::Runtime
 	void FileWatcher::PollChanges(
 		const std::filesystem::path&                                              a_dirPath,
 		std::unordered_map<std::string, std::pair<std::int64_t, std::uintmax_t>>& a_snapshot,
-		bool                                                                      a_emitEvents)
+		bool                                                                      a_emitEvents,
+		std::string_view                                                          a_prefix)
 	{
 		std::unordered_map<std::string, std::pair<std::int64_t, std::uintmax_t>> current;
 		std::error_code ec;
@@ -136,6 +139,9 @@ namespace SPF::Runtime
 			}
 			std::string relUtf8 = Core::Paths::PathToUtf8(relPath);
 			std::replace(relUtf8.begin(), relUtf8.end(), '\\', '/');
+			if (!a_prefix.empty()) {
+				relUtf8.insert(0, std::string(a_prefix) + "/");
+			}
 			if (!IsWatchedFile(relUtf8)) {
 				continue;
 			}
@@ -165,6 +171,52 @@ namespace SPF::Runtime
 		a_snapshot = std::move(current);
 	}
 
+	void FileWatcher::RefreshRealRoots(const std::filesystem::path& a_dirPath)
+	{
+		std::vector<RealRoot> next;
+		std::error_code       ec;
+		for (std::filesystem::directory_iterator it(a_dirPath, std::filesystem::directory_options::skip_permission_denied, ec), end;
+			 it != end && !ec; it.increment(ec)) {
+			if (!it->is_directory(ec)) {
+				continue;
+			}
+			const auto manifest = it->path() / "spf_module.json";
+			if (!std::filesystem::is_regular_file(manifest, ec)) {
+				continue;
+			}
+			const auto realDir = Core::Paths::ResolveRealFile(manifest).parent_path();
+			std::error_code eqEc;
+			if (realDir.empty() || std::filesystem::equivalent(realDir, it->path(), eqEc) ||
+				_wcsicmp(realDir.c_str(), it->path().c_str()) == 0) {
+				continue;  // not redirected: the main watch already covers it
+			}
+			RealRoot root;
+			root.real = realDir;
+			root.folder = Core::Paths::PathToUtf8(it->path().filename());
+			for (auto& old : realRoots_) {
+				if (old.real == realDir) {
+					root.snapshot = std::move(old.snapshot);
+				}
+			}
+			if (root.snapshot.empty()) {
+				PollChanges(root.real, root.snapshot, false, root.folder);
+			}
+			next.push_back(std::move(root));
+		}
+		if (next.size() != realRoots_.size()) {
+			logger::info("FileWatcher: {} module folder(s) live outside '{}' (MO2); watching them directly.",
+				next.size(), Core::Paths::PathToUtf8(a_dirPath));
+		}
+		realRoots_ = std::move(next);
+	}
+
+	void FileWatcher::PollRealRoots()
+	{
+		for (auto& root : realRoots_) {
+			PollChanges(root.real, root.snapshot, true, root.folder);
+		}
+	}
+
 	void FileWatcher::WatchLoop()
 	{
 		std::filesystem::path dirPath;
@@ -175,6 +227,21 @@ namespace SPF::Runtime
 
 		std::unordered_map<std::string, std::pair<std::int64_t, std::uintmax_t>> fileSnapshot;
 		PollChanges(dirPath, fileSnapshot, false);
+		realRoots_.clear();
+		RefreshRealRoots(dirPath);
+		auto lastRealPoll = std::chrono::steady_clock::now();
+		auto lastRootsRefresh = lastRealPoll;
+		auto pollReal = [&]() {
+			const auto now = std::chrono::steady_clock::now();
+			if (now - lastRootsRefresh >= std::chrono::seconds(5)) {
+				lastRootsRefresh = now;
+				RefreshRealRoots(dirPath);
+			}
+			if (now - lastRealPoll >= std::chrono::milliseconds(500)) {
+				lastRealPoll = now;
+				PollRealRoots();
+			}
+		};
 
 		constexpr DWORD kPollIntervalMs = 500;
 		auto runPollingFallback = [&](std::string_view a_reason) {
@@ -186,6 +253,7 @@ namespace SPF::Runtime
 					break;
 				}
 				PollChanges(dirPath, fileSnapshot, true);
+				pollReal();
 			}
 		};
 
@@ -250,6 +318,7 @@ namespace SPF::Runtime
 				ioPending = true;
 			}
 
+			pollReal();
 			HANDLE      waitHandles[2]{ ioEvent, stopEvent_ };
 			const DWORD waitRes = WaitForMultipleObjects(2, waitHandles, FALSE, kPollIntervalMs);
 			if (waitRes == WAIT_OBJECT_0 + 1 || !running_.load(std::memory_order_acquire)) {

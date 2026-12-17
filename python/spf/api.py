@@ -9,6 +9,7 @@ import uuid
 from collections.abc import Iterable, Sequence
 from typing import Any
 
+from spf import module_log
 from spf._backend import get_backend, get_current_owner, json_default
 from spf.types import (
     PLAYER_FORM_ID,
@@ -92,18 +93,22 @@ def clear_pending_papyrus_futures(reason: str = "Papyrus call cancelled") -> Non
 
 def log_debug(message: str) -> None:
     get_backend().log_debug(str(message))
+    module_log.record_current("debug", str(message))
 
 
 def log_info(message: str) -> None:
     get_backend().log_info(str(message))
+    module_log.record_current("info", str(message))
 
 
 def log_warn(message: str) -> None:
     get_backend().log_warn(str(message))
+    module_log.record_current("warn", str(message))
 
 
 def log_error(message: str) -> None:
     get_backend().log_error(str(message))
+    module_log.record_current("error", str(message))
 
 
 def get_paths() -> dict[str, str]:

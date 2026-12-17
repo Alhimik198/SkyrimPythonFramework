@@ -2,6 +2,10 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- Control Center: **Module Log** window (Log button per module; also an SMF page): the module's own `spf.log_*` / `print` lines, every event its handlers received (one compact line, form IDs in hex), its errors / timeouts / quarantine and load, reload and rollback notes. 1000 lines per module, filters by kind and text, pause, follow, copy.
+- Control Center: **Delete** a module (with confirmation): unloads it and moves its folder to the Recycle Bin; under MO2 the real folder in the mod is removed. Its Control Center settings are forgotten.
+- Hot reload works under Mod Organizer 2: the watcher resolves each module's real folder (USVFS) and polls it directly; edits made in `mods\<mod>\PythonScripts` used to go unnoticed.
+- Hot reload waits until a file is quiet (`debounce_ms` default 1000, minimum 500), and a saved version that fails to start (syntax error or exception at load / `on_load`) rolls back to the version that was running instead of leaving the module dead or quarantined ("Active (old version)").
 - Events `projectile_impact` / `projectile_expired`: native per-frame projectile watcher (game thread, only while subscribed) reports the frame a projectile first hits, with impact point, target, previous-frame position and launch origin; replaces polling `get_projectiles()` from scripts.
 - Docs: added English translation of the scripting guide (docs/SCRIPTING_GUIDE_EN.md) with cross-links to docs/SCRIPTING_GUIDE.md.
 - UI: every Control Center tab is also shown in SKSE Menu Framework (section "Python Scrolls") when it is installed.

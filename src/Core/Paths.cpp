@@ -1,6 +1,8 @@
 #include "Core/Config.h"
 #include "Core/Paths.h"
 
+#include <shellapi.h>
+
 namespace SPF::Core
 {
 	namespace
@@ -131,5 +133,49 @@ namespace SPF::Core
 		::WideCharToMultiByte(
 			CP_UTF8, 0, a_wide.data(), static_cast<int>(a_wide.size()), out.data(), needed, nullptr, nullptr);
 		return out;
+	}
+
+	std::filesystem::path Paths::ResolveRealFile(const std::filesystem::path& a_file)
+	{
+		const HANDLE h = ::CreateFileW(a_file.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+			nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+		if (h == INVALID_HANDLE_VALUE) {
+			return a_file;
+		}
+		std::wstring buf(1024, L'\0');
+		DWORD        n = ::GetFinalPathNameByHandleW(h, buf.data(), static_cast<DWORD>(buf.size()), FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+		if (n >= buf.size()) {
+			buf.resize(n + 1);
+			n = ::GetFinalPathNameByHandleW(h, buf.data(), static_cast<DWORD>(buf.size()), FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+		}
+		::CloseHandle(h);
+		if (n == 0 || n >= buf.size()) {
+			return a_file;
+		}
+		buf.resize(n);
+		if (buf.starts_with(L"\\\\?\\UNC\\")) {
+			buf = L"\\\\" + buf.substr(8);
+		} else if (buf.starts_with(L"\\\\?\\")) {
+			buf = buf.substr(4);
+		}
+		return std::filesystem::path(buf);
+	}
+
+	std::string Paths::MoveToRecycleBin(const std::filesystem::path& a_path)
+	{
+		std::wstring from = a_path.wstring();
+		from.push_back(L'\0');  // double-NUL terminated list
+		SHFILEOPSTRUCTW op{};
+		op.wFunc = FO_DELETE;
+		op.pFrom = from.c_str();
+		op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI;
+		const int rc = ::SHFileOperationW(&op);
+		if (rc != 0) {
+			return std::format("SHFileOperation error 0x{:X}", rc);
+		}
+		if (op.fAnyOperationsAborted) {
+			return "aborted";
+		}
+		return {};
 	}
 }

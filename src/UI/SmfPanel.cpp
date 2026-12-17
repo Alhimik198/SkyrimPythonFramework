@@ -32,6 +32,7 @@ namespace SPF::UI::SmfPanel
 		SmfGui::RegisterSection("Python Scrolls/Diagnostics & Console", &Render<Tab::kDiagnostics>);
 		SmfGui::RegisterSection("Python Scrolls/Inspector", &Render<Tab::kInspector>);
 		SmfGui::RegisterSection("Python Scrolls/Papyrus Explorer", &Render<Tab::kPapyrus>);
+		SmfGui::RegisterSection("Python Scrolls/Module Log", &Render<Tab::kModuleLog>);
 		return true;
 	}
 }

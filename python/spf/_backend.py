@@ -44,6 +44,8 @@ class InMemoryBackend(InMemoryAiMixin):
         self.synthetic_events: list[tuple[str, str, dict[str, Any]]] = []
         self.reload_requests: int = 0
         self.reload_count: int = 0
+        self.module_logs: dict[str, list[tuple[str, str]]] = {}
+        self.recycled: list[str] = []
         self.published_modules_json: str = "[]"
         self.published_mechanics_json: str = "[]"
         self.storage: dict[str, dict[str, str]] = {}
@@ -156,6 +158,30 @@ class InMemoryBackend(InMemoryAiMixin):
 
     def add_reload_count(self) -> None:
         self.reload_count += 1
+
+    # Per-module activity log (Control Center "Module Log").
+    def module_log_push(self, module: str, kind: str, text: str) -> None:
+        self.module_logs.setdefault(module, []).append((kind, text))
+
+    def module_log_clear(self, module: str) -> None:
+        if module:
+            self.module_logs.pop(module, None)
+        else:
+            self.module_logs.clear()
+
+    def resolve_real_path(self, path: str) -> str:
+        return path
+
+    def move_to_recycle_bin(self, path: str) -> str:
+        """Offline stand-in: deletes the folder (tests run in a temp dir)."""
+        import shutil
+
+        try:
+            shutil.rmtree(path)
+        except OSError as exc:
+            return str(exc)
+        self.recycled.append(path)
+        return ""
 
     def publish_runtime_state(
         self, modules_json: str, mechanics_json: str, categories_json: str = "[]"

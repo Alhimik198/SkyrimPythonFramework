@@ -46,7 +46,7 @@ namespace SPF::UI
 		void InstallFallbackInputSinkIfNeeded();
 		void InstallSafetyInputSink();
 
-		enum class MenuTab { kOverview, kModules, kMcm, kEvents, kDiagnostics, kInspector, kPapyrus };
+		enum class MenuTab { kOverview, kModules, kMcm, kEvents, kDiagnostics, kInspector, kPapyrus, kModuleLog };
 		// Draws one Control Center tab inside SKSE Menu Framework (its ImGui context, via SmfGui).
 		void DrawTabInMenuFramework(MenuTab a_tab);
 
@@ -119,6 +119,8 @@ namespace SPF::UI
 		void DrawDiagnosticsTab();
 		void DrawInspectorTab();
 		void DrawPapyrusTab();
+		void DrawModuleLogBody();
+		void OpenModuleLog(const std::string& a_module);
 		void DrawCustomWidgets(const SurfaceSpec& a_surface, bool a_interactive);
 		void DrawHudSurfaces(float a_displayW, float a_displayH, bool a_inMenu, bool a_gamePaused);
 		void DrawStandaloneWindows();
@@ -184,6 +186,17 @@ namespace SPF::UI
 		bool        diagShowInfo_{ true };
 		bool        diagShowWarn_{ true };
 		bool        diagShowError_{ true };
+
+		// Module Log window
+		bool                                  moduleLogOpen_{ false };
+		std::string                           moduleLogModule_;
+		char                                  moduleLogFilter_[96]{};
+		bool                                  moduleLogShow_[5]{ true, true, true, true, true };  // info, warn, error, event, system
+		bool                                  moduleLogPaused_{ false };
+		bool                                  moduleLogFollow_{ true };
+		std::uint64_t                         moduleLogLastSeq_{ 0 };
+		std::vector<Runtime::ModuleLogEntry>  moduleLogFrozen_;
+		std::string                           pendingDeleteId_;
 
 		// Papyrus Explorer
 		char                     papyrusScriptBuf_[128]{ "Debug" };

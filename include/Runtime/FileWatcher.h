@@ -19,7 +19,20 @@ namespace SPF::Runtime
 		void PollChanges(
 			const std::filesystem::path&                                                 a_dirPath,
 			std::unordered_map<std::string, std::pair<std::int64_t, std::uintmax_t>>&    a_snapshot,
-			bool                                                                         a_emitEvents);
+			bool                                                                         a_emitEvents,
+			std::string_view                                                             a_prefix = {});
+		// Under MO2 the scripts folder is virtual: edits made in the real mod folders do not reach
+		// a watch on the virtual path. These are the real folders of the modules, polled directly.
+		void RefreshRealRoots(const std::filesystem::path& a_dirPath);
+		void PollRealRoots();
+
+		struct RealRoot
+		{
+			std::filesystem::path real;
+			std::string           folder;  // module folder name under the scripts dir
+			std::unordered_map<std::string, std::pair<std::int64_t, std::uintmax_t>> snapshot;
+		};
+		std::vector<RealRoot> realRoots_;  // worker thread only
 		static bool IsWatchedFile(std::string_view a_relPath);
 
 		mutable std::mutex mutex_;

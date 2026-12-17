@@ -346,6 +346,19 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 			diag->AddPythonError();
 		}
 	});
+	m.def("module_log_push", [](const std::string& a_module, const std::string& a_kind, const std::string& a_text) {
+		SPF::Runtime::RuntimeTelemetry::GetSingleton()->PushModuleLog(a_module, a_kind, a_text);
+	});
+	m.def("module_log_clear", [](const std::string& a_module) {
+		SPF::Runtime::RuntimeTelemetry::GetSingleton()->ClearModuleLog(a_module);
+	});
+	m.def("move_to_recycle_bin", [](const std::string& a_path) -> std::string {
+		return SPF::Core::Paths::MoveToRecycleBin(SPF::Core::Paths::Utf8ToWide(a_path));
+	});
+	m.def("resolve_real_path", [](const std::string& a_path) -> std::string {
+		using P = SPF::Core::Paths;
+		return P::PathToUtf8(P::ResolveRealFile(P::Utf8ToWide(a_path)));
+	});
 	m.def("add_reload_count", []() {
 		SPF::Core::Diagnostics::GetSingleton()->AddReload();
 	});

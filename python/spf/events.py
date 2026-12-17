@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from spf import module_settings
+from spf import module_log, module_settings
 from spf._backend import get_backend, get_current_owner, safe_call
 from spf.types import EventContext
 
@@ -198,6 +198,10 @@ class EventBus:
             if sub.once:
                 once_ids.add(sub.sub_id)
 
+            if sub.owner:
+                module_log.record(
+                    sub.owner, "event", module_log.event_preview(event.name, event.payload)
+                )
             t0 = time.perf_counter()
             res = safe_call(
                 lambda fn=sub.callback: fn(event), f"Event '{event.name}' handler", sub.owner

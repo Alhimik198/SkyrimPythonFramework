@@ -114,6 +114,11 @@ class ModuleSettings:
         return None
 
     # -- edits -------------------------------------------------------------------------
+    def forget(self, mod_id: str) -> None:
+        """Drop every override of a deleted module."""
+        if self.modules.pop(mod_id, None) is not None:
+            self.save()
+
     def set_enabled(self, mod_id: str, enabled: bool) -> None:
         self.modules.setdefault(mod_id, {})["enabled"] = bool(enabled)
         self.save()

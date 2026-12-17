@@ -13,6 +13,16 @@ namespace SPF::Runtime
 		std::string   payloadPreview;
 	};
 
+	// One line of a module's own activity log: its log/print output, the events its handlers
+	// received, its errors and the framework's load/reload notes about it.
+	struct ModuleLogEntry
+	{
+		std::uint64_t seq{ 0 };
+		std::string   time;  // local wall clock, HH:MM:SS
+		std::string   kind;  // info / warn / error / event / system
+		std::string   text;
+	};
+
 	struct RuntimeModuleHotkey
 	{
 		std::string   orig;  // "vk:SCA" as written by the script (module_settings.json key)
@@ -87,6 +97,12 @@ namespace SPF::Runtime
 		std::vector<RuntimeModuleSummary>   GetModules() const;
 		std::vector<RuntimeMechanicSummary> GetMechanics() const;
 
+		static constexpr std::size_t kMaxModuleLogLines = 1000;
+		void                        PushModuleLog(std::string_view a_module, std::string_view a_kind, std::string_view a_text);
+		std::vector<ModuleLogEntry> GetModuleLog(const std::string& a_module) const;
+		std::vector<std::string>    ModulesWithLog() const;
+		void                        ClearModuleLog(const std::string& a_module);  // empty = all
+
 		void RequestInspectorRefresh(RE::FormID a_targetFormId, float a_scanRadius = 2048.0f);
 		InspectorCacheState GetInspectorSnapshot() const;
 
@@ -100,6 +116,10 @@ namespace SPF::Runtime
 		std::vector<RuntimeModuleSummary>   modules_;
 		std::vector<std::string>            categories_;
 		std::vector<RuntimeMechanicSummary> mechanics_;
+
+		mutable std::mutex                                           moduleLogMutex_;
+		std::unordered_map<std::string, std::deque<ModuleLogEntry>> moduleLogs_;
+		std::uint64_t                                                moduleLogSeq_{ 0 };
 
 		mutable std::mutex  inspectorMutex_;
 		InspectorCacheState inspector_;

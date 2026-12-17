@@ -105,6 +105,9 @@ def record_failure(owner: str | None, context: str, exc: BaseException) -> None:
         backend.report_diagnostic("error", "PythonError", f"{context}: {exc}")
     if not owner:
         return
+    from spf import module_log
+
+    module_log.record(owner, "error", st.last_error)
     if _limits["timeouts"] and st.timeouts >= _limits["timeouts"]:
         _pending.setdefault(owner, f"{st.timeouts} watchdog timeout(s)")
     elif _limits["error_streak"] and st.error_streak >= _limits["error_streak"]:

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import CodeType, ModuleType
 
-from spf import events, exports, guard, module_settings, sandbox
+from spf import events, exports, guard, module_log, module_settings, sandbox
 from spf._backend import get_backend, module_owner_context
 from spf.behaviors import behavior_manager
 from spf.events import bus
@@ -33,6 +33,7 @@ class LoadedModuleState:
     load_count: int = 0
     last_error: str | None = None
     quarantined: bool = False
+    code: CodeType | None = None  # compiled entry of the running version (rollback source)
 
 
 class ModuleManager:
@@ -43,6 +44,9 @@ class ModuleManager:
     def __init__(self, scripts_dir: Path, *, settings_dir: Path | None = None) -> None:
         self.scripts_dir = Path(scripts_dir)
         self.modules: dict[str, LoadedModuleState] = {}
+        # Folders deleted from the Control Center this session: MO2's virtual file system may
+        # still list them for a while, so discovery skips them.
+        self.deleted: set[str] = set()
         settings_root = Path(settings_dir) if settings_dir else self.scripts_dir.parent
         self.settings = ModuleSettings(settings_root / "module_settings.json")
         module_settings.active_settings = self.settings
@@ -57,6 +61,8 @@ class ModuleManager:
 
         found: list[tuple[Path, ModuleManifest]] = []
         for manifest_path in sorted(self.scripts_dir.glob("*/spf_module.json")):
+            if manifest_path.parent.name.lower() in self.deleted:
+                continue
             try:
                 manifest = self.read_manifest(manifest_path)
                 found.append((manifest_path.parent, manifest))
@@ -155,19 +161,41 @@ class ModuleManager:
                 loaded += 1
         return loaded
 
-    def load_module(self, mod_dir: Path, manifest: ModuleManifest) -> bool:
+    def load_module(
+        self,
+        mod_dir: Path,
+        manifest: ModuleManifest,
+        *,
+        rollback: bool = False,
+        _code: CodeType | None = None,
+    ) -> bool:
+        """Load (or reload) a module.
+
+        ``rollback=True`` (saved-file reloads): when the new version fails to start, the version
+        that was running is started again instead of leaving the module dead or quarantined.
+        """
         mod_id = manifest.id
         entry_path = (mod_dir / manifest.entry).resolve()
+        prev = self.modules.get(mod_id)
+        prev_live = (
+            prev is not None
+            and prev.py_module is not None
+            and prev.code is not None
+            and not prev.quarantined
+        )
 
         # Pre-compile source BEFORE touching an already loaded live module (preserves rollback
         # AND guarantees fresh source execution even when mtime+byte-length match cached .pyc).
-        code_obj, syntax_err = self._compile_entry(entry_path)
+        code_obj, syntax_err = (
+            (_code, None) if _code is not None else self._compile_entry(entry_path)
+        )
         if syntax_err is not None or code_obj is None:
             backend = get_backend()
             backend.log_error(f"Pre-compile check failed for '{mod_id}': {syntax_err}")
             backend.report_diagnostic(
                 "error", "PythonError", f"Pre-compile [{mod_id}]: {syntax_err}"
             )
+            module_log.record(mod_id, "error", f"not reloaded: {syntax_err}")
             existing = self.modules.get(mod_id)
             if existing is not None:
                 existing.last_error = syntax_err
@@ -231,6 +259,7 @@ class ModuleManager:
                 guard.run_strict(_execute)
 
             state.py_module = module_obj
+            state.code = code_obj
             state.load_count += 1
             state.last_error = None
             state.quarantined = False
@@ -238,6 +267,7 @@ class ModuleManager:
             get_backend().log_info(
                 f"Loaded SPF module '{manifest.id}' v{manifest.version} ({entry_path.name})"
             )
+            module_log.record(mod_id, "system", f"loaded v{manifest.version}")
             return True
         except (Exception, guard.ScriptTimeout) as exc:  # noqa: BLE001
             if isinstance(exc, guard.ScriptTimeout):
@@ -249,6 +279,19 @@ class ModuleManager:
             backend = get_backend()
             backend.log_error(f"Error loading module '{mod_id}': {state.last_error}")
             backend.report_diagnostic("error", "PythonError", f"Load failure [{mod_id}]: {exc}")
+            module_log.record(mod_id, "error", f"load failed: {exc}")
+            if rollback and prev_live and prev is not None and prev.code is not None:
+                new_error = state.last_error
+                restored = self.load_module(prev.module_dir, prev.manifest, _code=prev.code)
+                cur = self.modules.get(mod_id)
+                if restored and cur is not None:
+                    cur.load_count = prev.load_count
+                    cur.last_error = (
+                        "The saved version failed to start; the previous version keeps "
+                        f"running.\n\n{new_error}"
+                    )
+                    backend.log_warn(f"Module '{mod_id}': new version failed, rolled back")
+                    module_log.record(mod_id, "system", "rolled back to the previous version")
             return False
         finally:
             if added_sys_path and mod_dir_str in sys.path:
@@ -317,7 +360,7 @@ class ModuleManager:
             pkg.__path__ = [str(self.scripts_dir)]
             sys.modules[self.NAMESPACE_PREFIX] = pkg
 
-    def reload_module(self, mod_id: str, *, cascade: bool = True) -> bool:
+    def reload_module(self, mod_id: str, *, cascade: bool = True, rollback: bool = False) -> bool:
         targets = self._collect_dependents(mod_id) if cascade else [mod_id]
         importlib.invalidate_caches()
         any_reloaded = False
@@ -367,7 +410,7 @@ class ModuleManager:
                 )
                 continue
 
-            ok = self.load_module(manifest_path.parent, manifest)
+            ok = self.load_module(manifest_path.parent, manifest, rollback=rollback)
             if target_id in self.modules:
                 self.modules[target_id].load_count = prev_count + (1 if ok else 0)
             if ok:
@@ -431,7 +474,9 @@ class ModuleManager:
                     mod_id = ModuleManifest.from_file(manifest_path).id
                 except Exception:  # noqa: BLE001
                     mod_id = None
-            if mod_id and self.reload_module(mod_id, cascade=True):
+            if folder.lower() in self.deleted:
+                continue
+            if mod_id and self.reload_module(mod_id, cascade=True, rollback=True):
                 reloaded_ids.append(mod_id)
         return reloaded_ids
 
@@ -447,6 +492,7 @@ class ModuleManager:
         backend = get_backend()
         backend.log_error(f"Module '{mod_id}' quarantined: {reason}")
         backend.report_diagnostic("error", "Guard", f"Module '{mod_id}' quarantined: {reason}")
+        module_log.record(mod_id, "error", f"quarantined: {reason}")
         return True
 
     def summarize_states(self) -> list[dict[str, object]]:
@@ -510,6 +556,56 @@ class ModuleManager:
         self._record_disabled_state(state.module_dir, manifest)
         get_backend().log_info(f"Module '{mod_id}' disabled from Control Center")
         return True
+
+    def delete_module(self, mod_id: str) -> tuple[bool, str]:
+        """Control Center "Delete": unload the module and move its folder to the Recycle Bin.
+
+        Under MO2 the folder is resolved to the mod it really lives in. Only a direct child of the
+        scripts folder that holds this module's manifest is ever removed.
+        """
+        state = self.modules.get(mod_id)
+        if state is None:
+            return False, "unknown module"
+        backend = get_backend()
+        mod_dir = state.module_dir
+        manifest = mod_dir / "spf_module.json"
+        try:
+            if mod_dir.resolve().parent != self.scripts_dir.resolve() or not manifest.is_file():
+                return False, f"refusing to delete '{mod_dir}': not a module folder"
+        except OSError as exc:
+            return False, str(exc)
+
+        real_dir = mod_dir
+        resolve = getattr(backend, "resolve_real_path", None)
+        if callable(resolve):
+            real_manifest = Path(str(resolve(str(manifest))))
+            if real_manifest.name.lower() == "spf_module.json":
+                real_dir = real_manifest.parent
+        if real_dir.name.lower() != mod_dir.name.lower():
+            return False, f"real folder '{real_dir}' does not match '{mod_dir.name}'"
+
+        recycle = getattr(backend, "move_to_recycle_bin", None)
+        if not callable(recycle):
+            return False, "deleting is not available here"
+
+        self.unload_module(mod_id)
+        self.modules.pop(mod_id, None)
+        guard.reset_stats(mod_id)
+        err = str(recycle(str(real_dir)) or "")
+        if err:
+            # Put it back: the files are still there.
+            with contextlib.suppress(Exception):
+                self.load_module(mod_dir, self.read_manifest(manifest))
+            backend.log_error(f"[Modules] could not delete '{mod_id}' ({real_dir}): {err}")
+            return False, err
+        self.deleted.add(mod_dir.name.lower())
+        self.settings.forget(mod_id)
+        module_log.clear(mod_id)
+        backend.log_info(f"[Modules] '{mod_id}' deleted: {real_dir} moved to the Recycle Bin")
+        backend.report_diagnostic(
+            "info", "Modules", f"'{mod_id}' moved to the Recycle Bin ({real_dir})"
+        )
+        return True, str(real_dir)
 
     def shutdown(self) -> None:
         for mod_id in list(self.modules.keys()):

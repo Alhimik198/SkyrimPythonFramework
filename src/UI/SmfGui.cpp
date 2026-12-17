@@ -89,6 +89,9 @@ namespace SPF::UI::SmfGui
             void (*SetKeyboardFocusHere)(int){};
             void (*SetItemDefaultFocus)(){};
             void (*SetCursorPosX)(float){};
+            float (*GetScrollY)(){};
+            float (*GetScrollMaxY)(){};
+            void (*SetScrollHereY)(float){};
             void (*SetClipboardText)(const char*){};
             void (*ProgressBar)(float, Vec2, const char*){};
         };
@@ -221,6 +224,9 @@ namespace SPF::UI::SmfGui
         ok &= Resolve(m, a.SetKeyboardFocusHere, "igSetKeyboardFocusHere");
         ok &= Resolve(m, a.SetItemDefaultFocus, "igSetItemDefaultFocus");
         ok &= Resolve(m, a.SetCursorPosX, "igSetCursorPosX");
+        ok &= Resolve(m, a.GetScrollY, "igGetScrollY");
+        ok &= Resolve(m, a.GetScrollMaxY, "igGetScrollMaxY");
+        ok &= Resolve(m, a.SetScrollHereY, "igSetScrollHereY");
         ok &= Resolve(m, a.SetClipboardText, "igSetClipboardText");
         ok &= Resolve(m, a.ProgressBar, "igProgressBar");
         if (!ok) {
@@ -424,6 +430,9 @@ namespace SPF::UI::SmfGui
     void SetKeyboardFocusHere(int a_offset) { Fw() ? g_api.SetKeyboardFocusHere(a_offset) : ImGui::SetKeyboardFocusHere(a_offset); }
     void SetItemDefaultFocus() { Fw() ? g_api.SetItemDefaultFocus() : ImGui::SetItemDefaultFocus(); }
     void SetCursorPosX(float a_x) { Fw() ? g_api.SetCursorPosX(a_x) : ImGui::SetCursorPosX(a_x); }
+    float GetScrollY() { return Fw() ? g_api.GetScrollY() : ImGui::GetScrollY(); }
+    float GetScrollMaxY() { return Fw() ? g_api.GetScrollMaxY() : ImGui::GetScrollMaxY(); }
+    void SetScrollHereY(float a_ratio) { Fw() ? g_api.SetScrollHereY(a_ratio) : ImGui::SetScrollHereY(a_ratio); }
     void SetClipboardText(const char* a_text) { Fw() ? g_api.SetClipboardText(a_text) : ImGui::SetClipboardText(a_text); }
     void ProgressBar(float a_frac, const ImVec2& a_size, const char* a_overlay)
     {

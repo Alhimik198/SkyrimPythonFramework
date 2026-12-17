@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from spf import exports, guard, sandbox
+from spf import exports, guard, module_log, sandbox
 from spf._backend import get_backend
 from spf.api import (
     clear_pending_papyrus_futures,
@@ -50,6 +50,18 @@ def _handle_control_event(event: EventContext) -> bool:
         mod_id = str(event.payload.get("module_id", ""))
         if _manager is not None and mod_id:
             _manager.set_module_enabled(mod_id, bool(event.payload.get("enable", True)))
+            bus._sync_subscriptions()
+            _publish_state_snapshot()
+        return True
+
+    if event.name == "_spf_module_delete":
+        mod_id = str(event.payload.get("module_id", ""))
+        if _manager is not None and mod_id:
+            ok, info = _manager.delete_module(mod_id)
+            if not ok:
+                get_backend().report_diagnostic(
+                    "error", "Modules", f"Cannot delete '{mod_id}': {info}"
+                )
             bus._sync_subscriptions()
             _publish_state_snapshot()
         return True
@@ -184,6 +196,7 @@ def bootstrap(scripts_dir: str, settings_dir: str = "") -> None:
     path.mkdir(parents=True, exist_ok=True)
     guard.configure()
     sandbox.install()
+    module_log.wrap_std_streams()
     _manager = ModuleManager(path, settings_dir=Path(settings_dir) if settings_dir else None)
     loaded = _manager.load_all()
     bus._sync_subscriptions()
