@@ -1,6 +1,7 @@
 #include "Runtime/NativeBindings.h"
 
 #include "Engine/GameApi.h"
+#include "Engine/NpcControl.h"
 
 #pragma warning(push)
 #pragma warning(disable : 4127 4456 4457 4458 4459 4996)
@@ -189,6 +190,98 @@ namespace SPF::Runtime
 			}
 			return (snap && snap->valid) ? py::object(PlayerExtraToDict(*snap)) : py::none();
 		});
+
+		// Reversible NPC control (spf.npc_control)
+		{
+			using Npc = SPF::Engine::NpcControl;
+			a_m.def("npc_control_support", []() { return Npc::GetSingleton()->SupportedFacets(); });
+			a_m.def("npc_ai_state", [](RE::FormID a_actorId) -> py::object {
+				std::optional<Npc::AiState> state;
+				{
+					SPF::Runtime::WorkerRelease release;
+					state = Npc::GetSingleton()->GetAiState(a_actorId);
+				}
+				if (!state) return py::none();
+				py::dict d;
+				d["form_id"] = a_actorId;
+				d["package"] = state->package ? py::object(FormSnapshotToPyDict(*state->package)) : py::object(py::none());
+				d["package_type"] = state->packageType;
+				d["procedure_index"] = state->procedureIndex;
+				d["in_combat"] = state->inCombat;
+				d["is_fleeing"] = state->fleeing;
+				d["is_sneaking"] = state->sneaking;
+				d["combat_target_id"] = state->combatTarget;
+				d["combat_target_ids"] = state->combatTargets;
+				d["controls"] = state->controls;
+				return d;
+			}, py::arg("actor_id"));
+			a_m.def("npc_packages", [](RE::FormID a_actorId) -> py::object {
+				std::optional<std::vector<SPF::Engine::FormSnapshot>> packages;
+				{
+					SPF::Runtime::WorkerRelease release;
+					packages = Npc::GetSingleton()->GetPackages(a_actorId);
+				}
+				if (!packages) return py::none();
+				py::list out;
+				for (const auto& pkg : *packages) out.append(FormSnapshotToPyDict(pkg));
+				return out;
+			}, py::arg("actor_id"));
+			a_m.def("npc_override_package", [](RE::FormID a_actor, RE::FormID a_package, std::string a_owner) {
+				return Npc::GetSingleton()->OverridePackage(a_actor, a_package, std::move(a_owner));
+			});
+			a_m.def("npc_edit_packages", [](RE::FormID a_actor, std::uint32_t a_mode, std::vector<RE::FormID> a_packages, std::int32_t a_index, std::string a_owner) {
+				return Npc::GetSingleton()->EditPackages(a_actor, a_mode, std::move(a_packages), a_index, std::move(a_owner));
+			});
+			a_m.def("npc_hold_position", [](RE::FormID a_actor, std::string a_owner) {
+				return Npc::GetSingleton()->HoldPosition(a_actor, std::move(a_owner));
+			});
+			a_m.def("npc_follow_with_offset", [](RE::FormID a_actor, RE::FormID a_target, float a_x, float a_y, float a_z, float a_catchUp, float a_follow, std::string a_owner) {
+				return Npc::GetSingleton()->FollowWithOffset(a_actor, a_target, a_x, a_y, a_z, a_catchUp, a_follow, std::move(a_owner));
+			});
+			a_m.def("npc_pin_combat_target", [](RE::FormID a_actor, RE::FormID a_target, std::string a_owner) {
+				return Npc::GetSingleton()->PinCombatTarget(a_actor, a_target, std::move(a_owner));
+			});
+			a_m.def("npc_block_combat", [](RE::FormID a_actor, float a_seconds, bool a_stop, std::string a_owner) {
+				return Npc::GetSingleton()->BlockCombat(a_actor, a_seconds, a_stop, std::move(a_owner));
+			});
+			a_m.def("npc_deny_combat_actions", [](RE::FormID a_actor, std::uint32_t a_mask, std::string a_owner) {
+				return Npc::GetSingleton()->DenyCombatActions(a_actor, a_mask, std::move(a_owner));
+			});
+			a_m.def("npc_force_sneak", [](RE::FormID a_actor, std::string a_owner) {
+				return Npc::GetSingleton()->ForceSneak(a_actor, std::move(a_owner));
+			});
+			a_m.def("npc_set_voice_type", [](RE::FormID a_actor, RE::FormID a_voice, std::string a_owner) {
+				return Npc::GetSingleton()->SetVoiceType(a_actor, a_voice, std::move(a_owner));
+			});
+			a_m.def("npc_set_home", [](RE::FormID a_actor, RE::FormID a_ref, std::string a_owner) {
+				return Npc::GetSingleton()->SetHome(a_actor, a_ref, std::move(a_owner));
+			});
+			a_m.def("npc_override_actor_value", [](RE::FormID a_actor, std::string a_av, float a_value, std::string a_owner) {
+				return Npc::GetSingleton()->OverrideActorValue(a_actor, std::move(a_av), a_value, std::move(a_owner));
+			});
+			// A place is a form id, or a point (None, None) = where the NPC stands.
+			using Point = std::optional<std::array<float, 3>>;
+			static const auto where = [](RE::FormID a_form, const Point& a_point) {
+				Npc::Where out{ a_form, std::nullopt };
+				if (a_point) out.point = RE::NiPoint3{ (*a_point)[0], (*a_point)[1], (*a_point)[2] };
+				return out;
+			};
+			a_m.def("npc_travel", [](RE::FormID a_actor, RE::FormID a_form, Point a_point, float a_radius, std::uint8_t a_speed, bool a_stay, bool a_stopOnCombat, float a_timeout, std::string a_owner) {
+				return Npc::GetSingleton()->Travel(a_actor, where(a_form, a_point), { a_radius, a_speed, a_stay, a_stopOnCombat, a_timeout }, std::move(a_owner));
+			});
+			a_m.def("npc_follow", [](RE::FormID a_actor, RE::FormID a_target, float a_min, float a_max, std::string a_owner) {
+				return Npc::GetSingleton()->Follow(a_actor, a_target, a_min, a_max, std::move(a_owner));
+			});
+			a_m.def("npc_wander", [](RE::FormID a_actor, RE::FormID a_form, Point a_point, float a_radius, std::string a_owner) {
+				return Npc::GetSingleton()->Wander(a_actor, where(a_form, a_point), a_radius, std::move(a_owner));
+			});
+			a_m.def("npc_release", [](RE::FormID a_actor, std::uint32_t a_facets) {
+				return Npc::GetSingleton()->Release(a_actor, a_facets);
+			});
+			a_m.def("npc_release_owner", [](std::string a_owner) {
+				return Npc::GetSingleton()->ReleaseOwner(std::move(a_owner));
+			});
+		}
 
 		// Async validated mutations
 		a_m.def("initiate_flee", &SPF::Engine::GameApi::InitiateFlee,

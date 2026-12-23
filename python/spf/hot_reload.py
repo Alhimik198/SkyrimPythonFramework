@@ -350,6 +350,9 @@ class ModuleManager:
         clear_rules = getattr(backend, "combat_clear_owner_rules", None)
         if callable(clear_rules):
             clear_rules(mod_id)
+        release_npcs = getattr(backend, "npc_release_owner", None)
+        if callable(release_npcs):
+            release_npcs(mod_id)
         prefix = f"{py_name}."
         for key in [k for k in sys.modules if k == py_name or k.startswith(prefix)]:
             sys.modules.pop(key, None)

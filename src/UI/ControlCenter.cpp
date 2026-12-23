@@ -1,3 +1,4 @@
+#include "Engine/NpcControl.h"
 #include "Engine/ProjectileWatcher.h"
 #include "UI/ControlCenter.h"
 #include "UI/Localization.h"
@@ -2343,6 +2344,7 @@ namespace SPF::UI
 		Engine::GameThreadDispatcher::GetSingleton()->Heartbeat();
 		Engine::EventBridge::GetSingleton()->RefreshGamePausedState();
 		Engine::ProjectileWatcher::GetSingleton()->OnFrame();
+		Engine::NpcControl::GetSingleton()->OnFrame();
 		auto*      self = GetSingleton();
 		auto*      ui = RE::UI::GetSingleton();
 		const bool inLoadingMenu = ui && ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME);
@@ -2407,6 +2409,7 @@ namespace SPF::UI
 		RE::InputEvent* const*               a_events)
 	{
 		Engine::ProjectileWatcher::GetSingleton()->OnFrame();
+		Engine::NpcControl::GetSingleton()->OnFrame();
 		auto* self = GetSingleton();
 		self->MarkDirectInputAlive();
 		ScopedQueueHookGuard guard(self->inQueueHookDepth_);

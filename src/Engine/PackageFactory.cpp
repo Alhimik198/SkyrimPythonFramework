@@ -1,0 +1,282 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Package input layout and the travel location write are adapted from APMF / Harbinger
+// (https://github.com/marthofdoom/APMF, MIT, Copyright (c) 2026 marth), which keeps its packages
+// in a plugin. Building them in memory is SPF's own. Full notices: THIRD_PARTY_NOTICES.md.
+
+#include "Engine/PackageFactory.h"
+
+namespace SPF::Engine::PackageFactory
+{
+	namespace
+	{
+		enum class Kind
+		{
+			kTravel,
+			kSandbox,
+			kFollow
+		};
+
+		// Vanilla packages without conditions or a quest, and the input uids their templates declare.
+		constexpr RE::FormID  kTravelSource = 0x00097859;   // DefaultMoveToCustom05 (template Travel)
+		constexpr RE::FormID  kSandboxSource = 0x000BFB6B;  // DefaultSandboxCurrentLocation1024 (Sandbox)
+		constexpr RE::FormID  kFollowSource = 0x0004B037;   // DefaultFollowPlayer (Follow)
+		constexpr std::int8_t kUidPlace = 0;                // "Place to Travel" / "Location"
+		constexpr std::int8_t kUidTarget = 0;               // "Target to Follow"
+		constexpr std::int8_t kUidMin = 1;
+		constexpr std::int8_t kUidMax = 2;
+
+		// A pointer input is { vptr, IPackageData vptr, data, pointer }; lists hold its second base.
+		static_assert(sizeof(RE::BGSPackageDataLocation) == 0x20);
+		static_assert(sizeof(RE::BGSPackageDataRef) == 0x20);
+		static_assert(sizeof(RE::BGSPackageDataFloat) == 0x18);
+		constexpr std::size_t kSecondBase = 0x08;
+		constexpr std::size_t kPointer = 0x10;  // from the second base
+		constexpr std::size_t kFloat = offsetof(RE::BGSPackageDataFloat, value);
+
+		struct Entry
+		{
+			Kind                 kind;
+			RE::TESPackage*      package{ nullptr };
+			RE::TESPackage*      source{ nullptr };
+			RE::PackageLocation* location{ nullptr };
+			RE::PackageTarget*   target{ nullptr };
+			float*               minRadius{ nullptr };
+			float*               maxRadius{ nullptr };
+			RE::FormID           actor{ 0 };
+			bool                 used{ false };
+			std::uint64_t        retiredAt{ 0 };
+		};
+		struct Swap
+		{
+			RE::FormID      actor;
+			RE::TESPackage* own;
+			RE::TESPackage* standIn;
+		};
+
+		std::recursive_mutex g_lock;
+		std::vector<Entry>   g_entries;
+		std::vector<Swap>    g_swaps;
+		std::atomic<bool>    g_hasSwaps{ false };
+
+		constexpr std::uint64_t kReuseDelayMs = 10'000;  // engine job threads may still hold the pointer
+
+		std::uintptr_t VtableOf(const void* a_object) { return *static_cast<const std::uintptr_t*>(a_object); }
+
+		RE::TESCustomPackageData* TemplateData(RE::TESPackage* a_package)
+		{
+			static const auto vtable = REL::Relocation<std::uintptr_t>{ RE::TESCustomPackageData::VTABLE[0] }.address();
+			if (!a_package || !a_package->data || a_package->packData.packType != RE::PACKAGE_TYPE::kPackage ||
+				VtableOf(a_package->data) != vtable) {
+				return nullptr;
+			}
+			return static_cast<RE::TESCustomPackageData*>(a_package->data);
+		}
+
+		std::int32_t FindInput(const RE::BGSPackageDataList& a_list, std::int8_t a_uid)
+		{
+			for (std::uint16_t i = 0; a_list.data && a_list.uids && i < a_list.dataSize; ++i) {
+				if (a_list.uids[i] == a_uid) return a_list.data[i] ? i : -1;
+			}
+			return -1;
+		}
+
+		// Bitwise copy: these engine objects hold vtables and plain data, and nothing frees ours.
+		template <class T>
+		T* CloneBytes(const void* a_source, std::size_t a_size = sizeof(T))
+		{
+			auto* copy = RE::malloc(a_size);
+			if (copy) std::memcpy(copy, a_source, a_size);
+			return static_cast<T*>(copy);
+		}
+
+		// Replaces a pointer input of a_list with a private copy; returns the copy of what it points to.
+		template <class Pointee>
+		Pointee* OwnPointerInput(RE::BGSPackageDataList& a_list, std::int8_t a_uid, const REL::VariantID& a_vtable)
+		{
+			const auto index = FindInput(a_list, a_uid);
+			if (index < 0) return nullptr;
+			const auto input = reinterpret_cast<std::uintptr_t>(a_list.data[index]);
+			if (VtableOf(a_list.data[index]) != REL::Relocation<std::uintptr_t>{ a_vtable }.address()) return nullptr;
+			const auto* pointee = *reinterpret_cast<Pointee* const*>(input + kPointer);
+			if (!pointee) return nullptr;
+			auto* own = CloneBytes<Pointee>(pointee);
+			auto* object = CloneBytes<std::byte>(reinterpret_cast<const void*>(input - kSecondBase), 0x20);
+			if (!own || !object) return nullptr;
+			*reinterpret_cast<Pointee**>(object + kSecondBase + kPointer) = own;
+			a_list.data[index] = reinterpret_cast<RE::IPackageData*>(object + kSecondBase);
+			return own;
+		}
+
+		float* OwnFloatInput(RE::BGSPackageDataList& a_list, std::int8_t a_uid)
+		{
+			const auto index = FindInput(a_list, a_uid);
+			if (index < 0 || VtableOf(a_list.data[index]) != REL::Relocation<std::uintptr_t>{ RE::VTABLE_BGSPackageDataFloat[0] }.address()) return nullptr;
+			auto* object = CloneBytes<std::byte>(a_list.data[index], sizeof(RE::BGSPackageDataFloat));
+			if (!object) return nullptr;
+			a_list.data[index] = reinterpret_cast<RE::IPackageData*>(object);
+			return reinterpret_cast<float*>(object + kFloat);
+		}
+
+		bool Build(Entry& a_entry, RE::FormID a_sourceId)
+		{
+			auto* source = RE::TESForm::LookupByID<RE::TESPackage>(a_sourceId);
+			auto* from = TemplateData(source);
+			if (!from || !from->templateParent || !from->procedureTree || !from->data.data || !from->data.uids) return false;
+
+			RE::BGSPackageDataList list = from->data;
+			list.data = CloneBytes<RE::IPackageData*>(from->data.data, sizeof(void*) * list.dataSize);
+			list.uids = CloneBytes<std::int8_t>(from->data.uids, list.dataSize);
+			if (!list.data || !list.uids) return false;
+			if (a_entry.kind == Kind::kFollow) {
+				a_entry.target = OwnPointerInput<RE::PackageTarget>(list, kUidTarget, RE::VTABLE_BGSPackageDataRef[1]);
+				a_entry.minRadius = OwnFloatInput(list, kUidMin);
+				a_entry.maxRadius = OwnFloatInput(list, kUidMax);
+				if (!a_entry.target || a_entry.target->targType != 0 || !a_entry.minRadius || !a_entry.maxRadius) return false;
+			} else {
+				a_entry.location = OwnPointerInput<RE::PackageLocation>(list, kUidPlace, RE::VTABLE_BGSPackageDataLocation[1]);
+				if (!a_entry.location) return false;
+			}
+
+			auto* package = RE::TESPackage::CreatePackage(RE::PACKAGE_TYPE::kPackage);
+			auto* to = TemplateData(package);
+			if (!to) return false;
+			to->data = list;
+			to->procedureTree = from->procedureTree;
+			to->nameMap = from->nameMap;
+			to->templateParent = from->templateParent;
+			to->version = from->version;
+			to->alwaysRecheckConditions = from->alwaysRecheckConditions;
+			package->packData = source->packData;
+			package->packSched = source->packSched;
+			package->procedureType = source->procedureType;
+			package->onBegin.type = source->onBegin.type;
+			package->onEnd.type = source->onEnd.type;
+			package->onChange.type = source->onChange.type;
+			// Already in its loaded form: InitItem would read the pointers above as form ids.
+			package->formFlags |= RE::TESForm::RecordFlags::kInitialized;
+
+			a_entry.package = package;
+			a_entry.source = source;
+			return true;
+		}
+
+		Entry* Acquire(Kind a_kind, RE::FormID a_sourceId, RE::FormID a_actorId)
+		{
+			const auto now = ::GetTickCount64();
+			for (auto& entry : g_entries) {
+				if (entry.kind == a_kind && !entry.used && now - entry.retiredAt > kReuseDelayMs &&
+					entry.package->refCount == 0) {
+					entry.used = true;
+					entry.actor = a_actorId;
+					return &entry;
+				}
+			}
+			Entry fresh{ .kind = a_kind };
+			if (!Build(fresh, a_sourceId)) {
+				logger::error("[PackageFactory] vanilla package {:08X} is not in the expected form; nothing was changed", a_sourceId);
+				return nullptr;
+			}
+			fresh.used = true;
+			fresh.actor = a_actorId;
+			return &g_entries.emplace_back(fresh);
+		}
+
+		void SetPlace(Entry& a_entry, const Place& a_place)
+		{
+			auto& location = *a_entry.location;
+			location.rad = a_place.radius;
+			location.data.object = nullptr;
+			if (a_place.cell) {
+				location.locType = RE::PackageLocation::Type::kInCell;
+				location.data.object = a_place.cell;
+			} else {
+				location.locType = RE::PackageLocation::Type::kNearReference;
+				location.data.refHandle = a_place.ref;
+			}
+		}
+
+		bool ReplaceCurrent(RE::FormID a_actorId, const RE::TESPackage* a_from, RE::TESPackage* a_to)
+		{
+			auto* actor = RE::TESForm::LookupByID<RE::Actor>(a_actorId);
+			auto* process = actor ? actor->GetActorRuntimeData().currentProcess : nullptr;
+			if (!process) return false;
+			auto&               current = process->currentPackage;
+			RE::BSSpinLockGuard guard(current.packageLock);
+			if (current.package != a_from) return false;
+			current.package = a_to;
+			return true;
+		}
+	}
+
+	RE::TESPackage* MakeTravel(RE::FormID a_actorId, const Place& a_place, std::uint8_t a_speed)
+	{
+		std::scoped_lock lk(g_lock);
+		auto*            entry = Acquire(Kind::kTravel, kTravelSource, a_actorId);
+		if (!entry) return nullptr;
+		SetPlace(*entry, a_place);
+		entry->package->packData.packFlags = RE::PACKAGE_DATA::GeneralFlag::kPreferredSpeed;
+		entry->package->packData.maxSpeed = static_cast<RE::PACKAGE_DATA::PreferredSpeed>(std::min<std::uint8_t>(a_speed, 3));
+		return entry->package;
+	}
+
+	RE::TESPackage* MakeSandbox(RE::FormID a_actorId, const Place& a_place)
+	{
+		std::scoped_lock lk(g_lock);
+		auto*            entry = Acquire(Kind::kSandbox, kSandboxSource, a_actorId);
+		if (!entry) return nullptr;
+		SetPlace(*entry, a_place);
+		return entry->package;
+	}
+
+	RE::TESPackage* MakeFollow(RE::FormID a_actorId, RE::ObjectRefHandle a_target, float a_min, float a_max)
+	{
+		std::scoped_lock lk(g_lock);
+		auto*            entry = Acquire(Kind::kFollow, kFollowSource, a_actorId);
+		if (!entry) return nullptr;
+		entry->target->target.object = nullptr;
+		entry->target->target.handle = a_target;
+		*entry->minRadius = a_min;
+		*entry->maxRadius = a_max;
+		return entry->package;
+	}
+
+	void Retire(RE::TESPackage* a_package)
+	{
+		std::scoped_lock lk(g_lock);
+		for (auto& entry : g_entries) {
+			if (entry.package == a_package) {
+				entry.used = false;
+				entry.retiredAt = ::GetTickCount64();
+			}
+		}
+	}
+
+	void BeforeSave()
+	{
+		std::scoped_lock lk(g_lock);
+		AfterSave();
+		for (const auto& entry : g_entries) {
+			if (entry.actor && ReplaceCurrent(entry.actor, entry.package, entry.source)) {
+				g_swaps.push_back({ entry.actor, entry.package, entry.source });
+			}
+		}
+		g_hasSwaps.store(!g_swaps.empty(), std::memory_order_release);
+	}
+
+	void AfterSave()
+	{
+		std::scoped_lock lk(g_lock);
+		for (const auto& swap : g_swaps) ReplaceCurrent(swap.actor, swap.standIn, swap.own);
+		ForgetSwaps();
+	}
+
+	bool HasSwaps() { return g_hasSwaps.load(std::memory_order_acquire); }
+
+	void ForgetSwaps()
+	{
+		std::scoped_lock lk(g_lock);
+		g_swaps.clear();
+		g_hasSwaps.store(false, std::memory_order_release);
+	}
+}

@@ -16,6 +16,7 @@ from pathlib import Path
 from tools.prepare_embedded_python import download_embed, stage_spf_layout
 
 VERSION = "0.1.3"
+LICENSE_FILES = ("LICENSE", "THIRD_PARTY_NOTICES.md")
 
 
 def _repo_root() -> Path:
@@ -74,6 +75,10 @@ def deploy_to_mo2_mod(
     shutil.copy2(
         src_spf / "SkyrimPythonFrameworkCore.dll", dst_spf / "SkyrimPythonFrameworkCore.dll"
     )
+
+    for name in LICENSE_FILES:
+        if (src_spf / name).is_file():
+            shutil.copy2(src_spf / name, dst_spf / name)
 
     dst_ini = dst_skse / "SkyrimPythonFramework.ini"
     shutil.copy2(src_skse / "SkyrimPythonFramework.ini", dst_ini)
@@ -188,6 +193,9 @@ def build_release_package(
     shutil.copy2(ini_file, skse_plugins / ini_file.name)
     stage_spf_layout(spf_dir, embed_python, with_examples=with_examples)
     shutil.copy2(core_dll, spf_dir / core_dll.name)
+    for name in LICENSE_FILES:
+        if (root / name).is_file():
+            shutil.copy2(root / name, spf_dir / name)
     if (root / "lang").is_dir():
         shutil.copytree(root / "lang", spf_dir / "lang", dirs_exist_ok=True)
     # Examples ship disabled (except the harmless greeting): installing SPF as a dependency

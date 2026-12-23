@@ -305,6 +305,31 @@
 - `register_mechanic(mechanic: 'Mechanic', *, auto_activate: 'bool' = True) -> 'Mechanic'` — Register and optionally activate a Mechanic instance under the current module owner.
 - `registry` — экземпляр `MechanicRegistry` (глобальный синглтон)
 
+## `spf.npc_control`
+
+- **class `NpcAiState`** — What an NPC's AI is doing now, and which controls SPF holds on it.
+  - `from_dict(data: 'dict[str, Any]') -> 'NpcAiState'`
+- `block_combat(actor_id: 'int', seconds: 'float' = 10.0, *, stop_current: 'bool' = True) -> 'bool'` — Refuse every combat start of an NPC for `seconds`; by default also end its current fight.
+- `deny_combat_actions(actor_id: 'int', *actions: 'str') -> 'bool'` — Forbid combat actions: melee, ranged, spell, shout, block, potion, flight.
+- `follow_with_offset(actor_id: 'int', target_id: 'int', x: 'float' = 0.0, y: 'float' = -150.0, z: 'float' = 0.0, *, catch_up_radius: 'float' = 20.0, follow_radius: 'float' = 5.0) -> 'bool'` — Keep a loaded NPC at an offset from a target (Papyrus `KeepOffsetFromActor`).
+- `follow_actor(actor_id: 'int', target_id: 'int', min_distance: 'float' = 128.0, max_distance: 'float' = 256.0) -> 'bool'` — Make an NPC follow an actor the way followers do, until released (`"package"`).
+- `force_sneak(actor_id: 'int') -> 'bool'` — Make an NPC sneak, in and out of combat, until released (`"sneak"`).
+- `travel_to(actor_id: 'int', destination: 'int | Sequence[float]', radius: 'float' = 96.0, speed: 'int' = 0, *, stay: 'bool' = False, stop_on_combat: 'bool' = True, timeout: 'float' = 0.0) -> 'bool'` — Send an NPC to a reference, a cell or a point `(x, y, z)`; ends with `npc_travel_end`.
+- `wander(actor_id: 'int', around: 'int | Sequence[float] | None' = None, radius: 'float' = 512.0) -> 'bool'` — Let an NPC live around a place (walk, sit, eat, talk) until released (`"package"`).
+- `get_npc_ai_state(actor_id: 'int') -> 'NpcAiState | None'` — Return the current package, combat targets, sneaking and active SPF controls of an NPC.
+- `get_npc_packages(actor_id: 'int') -> 'list[FormSnapshot] | None'` — Return the AI package list of the NPC's base record, highest priority first.
+- `hold_position(actor_id: 'int') -> 'bool'` — Make a loaded NPC stand still, without freezing its AI, until released (`"movement"`).
+- `insert_npc_package(actor_id: 'int', package_id: 'int', index: 'int' = 0) -> 'bool'` — Insert a package into the base NPC's list, or move it there; `index=-1` appends.
+- `npc_control_support() -> 'tuple[str, ...]'` — Return the control names that work on the running game version.
+- `override_actor_values(actor_id: 'int', values: 'Mapping[str, float]') -> 'bool'` — Set actor values, e.g. `{"Aggression": 0, "SpeedMult": 130}`, until released (`"values"`).
+- `override_package(actor_id: 'int', package_id: 'int') -> 'bool'` — Make this one NPC run `package_id` ahead of its own list, until released (`"package"`).
+- `pin_combat_target(actor_id: 'int', target_id: 'int') -> 'bool'` — Make an NPC fight `target_id` and keep choosing it while it is a valid combat target.
+- `release_npc(actor_id: 'int', *controls: 'str') -> 'bool'` — Put back the named controls of an NPC, or all of them when none is named.
+- `remove_npc_package(actor_id: 'int', package_id: 'int') -> 'bool'` — Remove a package from the base NPC's list.
+- `set_npc_home(actor_id: 'int', ref_id: 'int') -> 'bool'` — Move the "editor location" that home packages (sandbox, sleep) use to a reference's place.
+- `set_npc_packages(actor_id: 'int', package_ids: 'Iterable[int]') -> 'bool'` — Replace the base NPC's package list (index 0 runs first); affects every copy of the NPC.
+- `set_voice_type(actor_id: 'int', voice_type_id: 'int') -> 'bool'` — Change the voice type of the base NPC; affects every copy of the NPC.
+
 ## `spf.plugins`
 
 - `generate_plugin_stubs(output_dir: 'Path') -> 'list[Path]'` — Generate external IDE `.pyi` stub files from registered C++ plugin schemas.

@@ -7,6 +7,7 @@
 #include "Engine/CombatRuleEngine.h"
 #include "Engine/EventBridge.h"
 #include "Engine/FormJournal.h"
+#include "Engine/NpcControl.h"
 #include "Engine/GameApi.h"
 #include "Engine/GameThreadDispatcher.h"
 #include "Papyrus/PapyrusBridge.h"
@@ -106,6 +107,7 @@ namespace
 			SPF::UI::ControlCenter::GetSingleton()->ResetControlsOnLoad();
 			SPF::Persistence::StorageEngine::GetSingleton()->RevertSaveData();
 			SPF::Engine::FormJournal::GetSingleton()->Revert();
+			SPF::Engine::NpcControl::GetSingleton()->OnRevert();
 			SPF::Papyrus::PythonCall::ClearOnRevert();
 		} catch (const std::exception& e) {
 			logger::error("[Serialization] OnRevert failed: {}", e.what());
@@ -121,6 +123,7 @@ namespace
 			storage->SaveCosave(a_intfc);
 			storage->SaveGlobalToDisk();
 			SPF::Engine::FormJournal::GetSingleton()->Save(a_intfc);
+			SPF::Engine::NpcControl::GetSingleton()->Save(a_intfc);
 		} catch (const std::exception& e) {
 			logger::error("[Serialization] OnSave failed: {}", e.what());
 		} catch (...) {
@@ -142,6 +145,8 @@ namespace
 					storage->LoadCosave(a_intfc, version, length);
 				} else if (type == SPF::Engine::FormJournal::kRecordType) {
 					SPF::Engine::FormJournal::GetSingleton()->Load(a_intfc, version, length);
+				} else if (type == SPF::Engine::NpcControl::kRecordType) {
+					SPF::Engine::NpcControl::GetSingleton()->Load(a_intfc, version, length);
 				}
 			}
 		} catch (const std::exception& e) {
@@ -176,6 +181,7 @@ namespace
 				SPF::Engine::GameApi::BuildActorValueNameCache();
 				SPF::Papyrus::PapyrusEventHook::GetSingleton()->Install();
 				SPF::Engine::ProjectileWatcher::GetSingleton()->InstallImpactHooks();
+				SPF::Engine::NpcControl::GetSingleton()->Install();
 				SPF::UI::ControlCenter::GetSingleton()->VerifyHooksAtDataLoaded();
 				SPF::UI::ControlCenter::GetSingleton()->InstallFallbackInputSinkIfNeeded();
 				SPF::UI::SmfPanel::Register();
@@ -198,6 +204,7 @@ namespace
 				}
 				SPF::Core::SessionManager::GetSingleton()->OnPreLoadGame();
 				SPF::Engine::GameThreadDispatcher::GetSingleton()->ClearSessionTasks();
+				SPF::Engine::NpcControl::GetSingleton()->OnPreLoad();
 				SPF::Engine::CombatRuleEngine::GetSingleton()->ClearSessionRules();
 				SPF::Papyrus::PapyrusBridge::ClearAllMailboxChunks();
 				SPF::UI::ControlCenter::GetSingleton()->ResetControlsOnLoad();
@@ -227,8 +234,10 @@ namespace
 						// so forms_restored handlers can safely use sync queries.
 						if (success) {
 							SPF::Engine::FormJournal::GetSingleton()->ReplayPending();
+							SPF::Engine::NpcControl::GetSingleton()->ApplyPendingUndo();
 						} else {
 							SPF::Engine::FormJournal::GetSingleton()->DiscardPending();
+							SPF::Engine::NpcControl::GetSingleton()->DiscardPending();
 						}
 						SPF::Engine::EventBridge::GetSingleton()->RefreshGamePausedState();
 						SPF::Engine::EventBridge::GetSingleton()->EmitLifecycleEvent(
@@ -251,6 +260,7 @@ namespace
 				break;
 
 			case SKSE::MessagingInterface::kSaveGame:
+				SPF::Engine::NpcControl::GetSingleton()->OnSaving();
 				SPF::Persistence::StorageEngine::GetSingleton()->SaveGlobalToDisk();
 				SPF::Engine::EventBridge::GetSingleton()->EmitLifecycleEvent("game_saving");
 				break;

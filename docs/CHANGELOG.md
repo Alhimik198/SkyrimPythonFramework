@@ -2,6 +2,9 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- **License: SPF is now GPL-3.0-or-later** (was MIT). CommonLibSSE-NG, linked into both DLLs, is GPL-3 (the old audit was wrong), and the new NPC control uses GPL code. Credits and license texts: `THIRD_PARTY_NOTICES.md`; both files ship in the package.
+- **NPC orders without an ESP**: `travel_to` (reference, cell or point), `follow_actor`, `wander`, and the event `npc_travel_end` (`arrived`, `combat`, `stuck`, `timeout`, `lost`, `dead`, `cancelled`, `refused`). `PackageFactory` assembles a private AI package in memory from a vanilla one; saves never contain it.
+- **`spf.npc_control`: reversible NPC control**, built on techniques from PKID, Horde and APMF. `override_package`, `set/insert/remove_npc_package`, `hold_position`, `follow_with_offset`, `pin_combat_target`, `block_combat`, `deny_combat_actions`, `force_sneak`, `set_voice_type`, `set_npc_home`, `override_actor_values`, `release_npc`; queries `get_npc_ai_state`, `get_npc_packages`, `npc_control_support`. Each change belongs to the calling module and is undone when it unloads; changes that got into a save are undone after loading it (cosave record `SPFN`).
 - Control Center: **Module Log** window (Log button per module; also an SMF page): the module's own `spf.log_*` / `print` lines, every event its handlers received (one compact line, form IDs in hex), its errors / timeouts / quarantine and load, reload and rollback notes. 1000 lines per module, filters by kind and text, pause, follow, copy.
 - Control Center: **Delete** a module (with confirmation): unloads it and moves its folder to the Recycle Bin; under MO2 the real folder in the mod is removed. Its Control Center settings are forgotten.
 - Hot reload works under Mod Organizer 2: the watcher resolves each module's real folder (USVFS) and polls it directly; edits made in `mods\<mod>\PythonScripts` used to go unnoticed.

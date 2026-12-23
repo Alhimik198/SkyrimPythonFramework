@@ -33,6 +33,9 @@ def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> Non
         json.dumps({"id": "last_stand_mechanic", "enabled": True}), encoding="utf-8"
     )
 
+    (fake_repo / "LICENSE").write_text("GPL", encoding="utf-8")
+    (fake_repo / "THIRD_PARTY_NOTICES.md").write_text("notices", encoding="utf-8")
+
     embed_src = tmp_path / "embed"
     embed_src.mkdir()
     (embed_src / "python313.dll").write_bytes(b"PY313")
@@ -58,6 +61,9 @@ def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> Non
     assert manifest["embedded_python_staged"] is True
 
     with zipfile.ZipFile(zip_path, "r") as zf:
+        shipped = set(zf.namelist())
+        assert "SKSE/Plugins/SkyrimPythonFramework/LICENSE" in shipped
+        assert "SKSE/Plugins/SkyrimPythonFramework/THIRD_PARTY_NOTICES.md" in shipped
         names = set(zf.namelist())
         assert "SKSE/Plugins/SkyrimPythonFramework.dll" in names
         assert "SKSE/Plugins/SkyrimPythonFramework/SkyrimPythonFrameworkCore.dll" in names

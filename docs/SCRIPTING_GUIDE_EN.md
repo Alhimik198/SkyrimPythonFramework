@@ -492,7 +492,7 @@ spf.is_quest_stage_done(quest_id, 20)
 spf.get_global_value(global_id)
 ```
 
-See [API_REFERENCE.md](API_REFERENCE.md) (`spf.api` and `spf.actor_ai` sections) for the complete function list.
+See [API_REFERENCE.md](API_REFERENCE.md) (`spf.api`, `spf.actor_ai` and `spf.npc_control` sections) for the complete function list.
 
 ---
 
@@ -554,6 +554,140 @@ To reiterate the main point: mutations are queued and executed on an upcoming fr
 - Session-bound mutations are rejected at the main menu and during loading screens.
 
 **Crime and relationships:** `set_crime_gold`, `mod_crime_gold`, `set_relationship_rank`, `set_faction_enemy`, etc. — see the `spf.actor_ai` section in the API reference.
+
+### Reversible NPC control
+
+`spf.npc_control` functions change an NPC's behaviour **temporarily**. Whatever a module changes belongs to it and is put back on its own: by `release_npc`, or when the module is unloaded, reloaded, disabled or deleted. No ESP is needed.
+
+```python
+# what the NPC is doing now
+st = spf.get_npc_ai_state(npc_id)      # NpcAiState | None
+if st and st.in_combat:
+    print(st.combat_target_id, st.combat_target_ids, st.controls)
+
+# movement
+spf.hold_position(npc_id)                                    # stand still; the AI is not frozen
+spf.follow_with_offset(npc_id, spf.PLAYER_FORM_ID, x=120, y=-150)   # stay near a target
+spf.release_npc(npc_id, "movement")
+
+# combat
+spf.pin_combat_target(npc_id, enemy_id)                      # fight this enemy
+spf.deny_combat_actions(npc_id, "melee", "shout")            # no melee attacks, no shouts
+spf.block_combat(npc_id, 30)                                 # leave combat, start none for 30 s
+
+# character
+spf.override_actor_values(npc_id, {"Aggression": 0, "Confidence": 4, "SpeedMult": 130})
+spf.force_sneak(npc_id)
+
+spf.release_npc(npc_id)                                      # put everything back
+```
+
+| Function | Name for `release_npc` | What it does |
+|---|---|---|
+| `override_package(npc, package)` | `"package"` | This NPC runs the given package ahead of its own list |
+| `travel_to`, `follow_actor`, `wander` | `"package"` | Orders: go, follow, wander (see below) |
+| `set_npc_packages`, `insert_npc_package`, `remove_npc_package` | `"packages"` | Edit the base record's package list; index 0 has the highest priority |
+| `hold_position`, `follow_with_offset` | `"movement"` | Stand still, or stay at an offset from a target |
+| `pin_combat_target(npc, target)` | `"target"` | Keep one combat target; starts the fight if there is none with it |
+| `block_combat(npc, seconds, stop_current=True)` | `"combat"` | Refuse to start combat for the given time |
+| `deny_combat_actions(npc, ...)` | `"actions"` | Forbid `melee`, `ranged`, `spell`, `shout`, `block`, `potion`, `flight` |
+| `force_sneak(npc)` | `"sneak"` | Sneak, in and out of combat |
+| `set_voice_type(npc, voice_type)` | `"voice"` | Change the base record's voice type |
+| `set_npc_home(npc, ref)` | `"home"` | Move the "home" point used by packages to a reference's place |
+| `override_actor_values(npc, {...})` | `"values"` | Set actor values temporarily |
+
+`get_npc_packages(npc_id)` reads the package list.
+
+**Orders: go, follow, wander.** SPF builds an AI package for the NPC in memory, so no ESP is needed. The NPC moves with the game's normal AI.
+
+```python
+spf.travel_to(npc_id, chest_id, radius=96, speed=spf.TRAVEL_JOG)   # to a reference
+spf.travel_to(npc_id, cell_id)                                     # into a cell
+spf.travel_to(npc_id, (x, y, z), stay=True)                        # to a point, and stay there
+
+spf.follow_actor(npc_id, spf.PLAYER_FORM_ID, 128, 256)             # follow like a follower
+spf.wander(npc_id, radius=600)                                     # wander where it stands
+spf.wander(npc_id, inn_marker_id, 1024)                            # or around a reference, cell, point
+
+spf.release_npc(npc_id, "package")                                 # back to its normal life
+```
+
+A journey always ends with the event `npc_travel_end`, so there is no distance to poll:
+
+```python
+@spf.async_task()
+async def deliver(npc_id: int, chest_id: int) -> None:
+    if not spf.travel_to(npc_id, chest_id, timeout=120):
+        return
+    ev = await spf.wait_for_event(
+        "npc_travel_end", predicate=lambda e: e.payload["actor_id"] == npc_id, timeout=130
+    )
+    if ev and ev.payload["arrived"]:
+        spf.show_notification("Arrived")
+    elif ev:
+        spf.log_info(f"did not arrive: {ev.payload['result']}")
+```
+
+| `result` | What happened |
+|---|---|
+| `arrived` | got there |
+| `combat` | entered combat (turn off with `stop_on_combat=False`) |
+| `stuck` | has not moved for 20 seconds |
+| `timeout` | the `timeout` ran out |
+| `lost` | the destination was deleted or unloaded |
+| `dead` | the NPC died or was disabled |
+| `cancelled` | the control was released or the NPC got another order |
+| `refused` | order not accepted: unusable NPC or destination, or a point outside the loaded area |
+
+- After arriving, the NPC returns to its normal life. With `stay=True` it waits there until `release_npc`.
+- An NPC has one order: `travel_to`, `follow_actor`, `wander` and `override_package` replace each other.
+- A point `(x, y, z)` must be in the loaded area near the NPC. For a distant place use a reference or a cell FormID.
+- `travel_to_ref` stays for older scripts. In new ones use `travel_to`: it reports arrival and is released together with the module.
+
+**Example: a bodyguard on a hotkey.**
+
+```python
+import spf
+
+guard_id = 0
+
+
+@spf.on_hotkey("G")
+def toggle(_ev):
+    global guard_id
+    if guard_id:
+        spf.release_npc(guard_id)
+        guard_id = 0
+        return
+    ref = spf.get_crosshair_ref()
+    if ref is None or spf.get_npc_ai_state(ref.form_id) is None:
+        return
+    guard_id = ref.form_id
+    spf.follow_with_offset(guard_id, spf.PLAYER_FORM_ID, x=100, y=-120)
+    spf.override_actor_values(guard_id, {"Confidence": 4, "SpeedMult": 120})
+
+
+@spf.on("game_loaded")
+def forget(_ev):
+    global guard_id
+    guard_id = 0        # loading has already released every control
+```
+
+**Good to know:**
+
+- **Loading a save releases every control.** Values that got into the save are put back right after loading (for NPCs in places that are not loaded yet, once they appear). If you still need a control, set it again in `game_loaded`.
+- **Before removing SPF itself**, release the controls and save: without the framework nothing can restore actor values changed in that save.
+- `"packages"` and `"voice"` change the **base** record, so every copy of that NPC is affected. For one character use `override_package`.
+- `override_package` ranks above the normal schedule, but combat, dialogue and quest scenes still come first. The package's own conditions and schedule are not checked.
+- `hold_position` and `follow_with_offset` need a loaded NPC. The offset is in game units, as in Papyrus `KeepOffsetFromActor`. Each replaces the other. If the NPC was unloaded with its cell and came back, call the function again.
+- A target stays pinned while it is alive, loaded and known to the NPC's group. If the NPC has lost it, the engine chooses.
+- Denying every attack does not end a fight: the NPC keeps moving and dodging. Use `block_combat` to end it.
+- `block_combat` does not stop others from attacking the NPC.
+- Do not hold current `Health`, `Magicka` or `Stamina` with `override_actor_values`: the NPC may die when they are put back.
+- If two modules control the same thing, the last call wins. The original state is captured once and is not lost.
+- These functions do not affect the player.
+- Supported versions are 1.5.97, 1.6.1170 and 1.6.1179. On others, movement, target, combat block and action deny are off and the function returns `False`. `spf.npc_control_support()` lists what is available.
+- As with all mutations, `True` means "queued". If the NPC or package was not usable, the log says so. An unknown action or control name raises `ValueError`.
 
 ---
 
@@ -1164,6 +1298,7 @@ Fields common to many events: `*_id` — FormID (0 if none); `*_is_player` — b
 | `crosshair_ref` | `ref_id`, `has_ref`, `name`, `is_actor` |
 | `camera_state` | `old_state`, `new_state` |
 | `projectile_impact` | fires the frame a projectile first hits something: `ref_id`, `base_id`, `shooter_id`, `shooter_is_player`, `kind` (`arrow`, `missile`, `grenade`, `beam`, `flame`, `cone`, `barrier`), `origin`, `prev_pos`, `pos`, `velocity` (each `{x,y,z}`), `living_time`, `impact_pos`, `impact_ref_id` (0 = ground/static). Grass and tree crowns have no collision: test the leg `prev_pos -> impact_pos` yourself |
+| `npc_travel_end` | a `travel_to` journey is over: `actor_id`, `result`, `arrived`, `destination_id` (0 for a point), `seconds`, `pos` (`{x,y,z}`), `owner` (module id) |
 | `projectile_expired` | a projectile vanished without any impact; same fields without `impact_*` |
 | `pre_health_damage` | `target_id`, `attacker_id`, `target_is_player`, `attacker_is_player`, `original_damage`, `final_damage`, `cancelled`, `matched_rules` |
 | `key_down` | `vk`, `scan_code`, `key`, `shift`, `ctrl`, `alt` |

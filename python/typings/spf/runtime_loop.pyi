@@ -4,12 +4,13 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
-from spf import exports, guard, sandbox
+from spf import exports, guard, module_log, sandbox
 from spf.api import clear_pending_papyrus_futures, expire_papyrus_futures, resolve_papyrus_future
 from spf.behaviors import behavior_manager
 from spf.events import bus
 from spf.hot_reload import ModuleManager
 from spf.mechanics import registry
+from spf.module_settings import combo_key
 from spf.tasks import task_runner
 from spf.timers import scheduler
 from spf.types import EventContext
@@ -25,7 +26,7 @@ def _handle_control_event(event: EventContext) -> bool: ...
 _repl_ns: dict[str, Any] = ...
 
 def _run_repl(code: str) -> None: ...
-def bootstrap(scripts_dir: str) -> None: ...
+def bootstrap(scripts_dir: str, settings_dir: str = "") -> None: ...
 
 IDLE_WAIT_SEC = ...
 

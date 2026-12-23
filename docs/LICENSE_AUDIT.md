@@ -1,31 +1,41 @@
 # License Audit — The Elder Python Scrolls (SPF)
 
-All runtime dependencies, dev tools, and conceptual reference repositories have been audited for license compatibility with an MIT-licensed SPF distribution.
+SPF is distributed under **GPL-3.0-or-later** (`LICENSE`). Attributions and license texts are in
+[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md); both files ship in the source archive and in
+`SKSE/Plugins/SkyrimPythonFramework/` of the release package.
+
+**Correction.** Earlier versions of this audit listed CommonLibSSE-NG (`alandtse`) as MIT. Its
+`COPYING.txt` and README say GPL-3.0-or-later (with the exceptions in `EXCEPTIONS.md`), and both SPF
+DLLs link it statically, so the released binaries have to be GPL-3 regardless of the NPC code below.
 
 ## 1. Linked / Bundled Runtime Components
 
-| Component | License | Commercial / Distribution Terms | Action Required |
+| Component | License | Compatible with GPL-3 | Action |
 |---|---|---|---|
-| **The Elder Python Scrolls** | MIT | Permissive | Include `LICENSE` |
-| **CommonLibSSE-NG** (`alandtse`) | MIT | Permissive | Retain MIT notice in source/binary attributions |
-| **CPython 3.13** | PSF-2.0 | Permissive; compatible with GPL/MIT/proprietary | Include PSF-2.0 attribution if redistributing `python313.dll` + `python313.zip` |
-| **pybind11** (`3.0.0`) | BSD-3-Clause | Permissive; no binary advertisement clause | Include copyright notice in `THIRD_PARTY_LICENSES` when packaging |
-| **spdlog** (`1.17.0`) | MIT | Permissive | Include copyright notice |
-| **fmt** (`12.2.1`) | MIT | Permissive | Include copyright notice |
-| **nlohmann/json** (`3.12.0`) | MIT | Permissive | Include copyright notice |
-| **DirectXTK** | MIT | Permissive | Include copyright notice |
-| **DirectXMath** | MIT | Permissive | Include copyright notice |
-| **rapidcsv** (`9.07`) | BSD-3-Clause | Permissive | Include copyright notice |
+| **CommonLibSSE-NG** (`alandtse`) | GPL-3.0-or-later + exceptions | Yes | SPF itself is GPL-3; ship source |
+| **CPython 3.13** | PSF-2.0 | Yes | Ship its `LICENSE.txt` (part of the embeddable zip) |
+| **pybind11** (`3.0.0`) | BSD-3-Clause | Yes | Notice |
+| **rapidcsv** (`9.07`) | BSD-3-Clause | Yes | Notice |
+| **Dear ImGui**, **spdlog**, **fmt**, **nlohmann/json**, **DirectXTK**, **DirectXMath** | MIT | Yes | Notice |
 
-## 2. Planned Future Dependencies (P1–P3)
+## 2. Ported Code (`NpcControl`)
+
+| Project | License | Usage |
+|---|---|---|
+| **PKID** 1.0.3 (destorydream) | GPL-3.0-or-later, no exceptions | Package list edit with snapshot, voice swap |
+| **Horde** (Heath Brown) | GPL-3.0-or-later + exceptions | Editor-location home with restore |
+| **APMF** (marth) | MIT | Package offer, movement, target pin, combat and action deny, sneak |
+
+PKID grants no linking exception, so SPF cannot add one for the combined work.
+
+## 3. Optional Tools
 
 | Component | License | Compatibility Notes |
 |---|---|---|
-| **Dear ImGui** | MIT | Compatible; planned for P1 Runtime Control Center |
 | **Tracy Profiler** | BSD-3-Clause | Compatible; optional opt-in profiling |
 | **Catch2** | BSL-1.0 | Compatible; C++ unit tests |
 
-## 3. Conceptual Reference Projects (Not Copied / Not Linked)
+## 4. Conceptual Reference Projects (Not Copied / Not Linked)
 
 | Project | License | Usage in SPF |
 |---|---|---|

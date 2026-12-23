@@ -5,13 +5,15 @@ import json
 import re
 import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import Any
+from spf import module_log
 from spf.types import (
     PLAYER_FORM_ID,
     ActorExtendedSnapshot,
     ActorSnapshot,
     ActorValueSnapshot,
+    CameraSnapshot,
     DamageRule,
     DiagnosticEntry,
     FormDetailsSnapshot,
@@ -21,6 +23,7 @@ from spf.types import (
     NearbyRefSnapshot,
     PapyrusFuture,
     PerfSnapshot,
+    ProjectileSnapshot,
     QuestSnapshot,
     WorldSnapshot,
 )
@@ -58,8 +61,11 @@ def get_references_in_range(
     max_results: int = 64,
     *,
     actors_only: bool = False,
+    base_form_types: Iterable[int] | None = None,
 ) -> list[NearbyRefSnapshot] | None: ...
 def get_crosshair_ref() -> NearbyRefSnapshot | None: ...
+def get_projectiles(shooter_id: int = 0, max_results: int = 16) -> list[ProjectileSnapshot]: ...
+def get_camera() -> CameraSnapshot | None: ...
 def get_graph_var_float(actor_id: int, var_name: str) -> float | None: ...
 def get_graph_var_int(actor_id: int, var_name: str) -> int | None: ...
 def get_graph_var_bool(actor_id: int, var_name: str) -> bool | None: ...

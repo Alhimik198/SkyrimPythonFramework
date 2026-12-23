@@ -16,6 +16,10 @@ class InMemoryAiMixin:
     quest_alias_refs: dict[tuple[int, int | str], dict[str, Any]]
 
     def _init_ai_mock_state(self) -> None:
+        self.npc_controls: dict[int, dict[int, str]] = {}  # actor -> {facet bit: owner}
+        self.npc_package_lists: dict[int, list[int]] = {}
+        self.npc_package_originals: dict[int, list[int]] = {}
+        self.npc_ai_states: dict[int, dict[str, Any]] = {}
         self.line_of_sight: dict[tuple[int, int], bool] = {}
         self.hostility: dict[tuple[int, int], bool] = {}
         self.relationship_ranks: dict[tuple[int, int], int] = {}
@@ -467,3 +471,141 @@ class InMemoryAiMixin:
 
     def set_player_ai_driven(self, enabled: bool = True) -> bool:
         return self._record_ai("set_player_ai_driven", enabled)
+
+    # -- spf.npc_control ---------------------------------------------------------------------
+
+    def npc_control_support(self) -> int:
+        return (1 << 10) - 1
+
+    def _npc_hold(self, actor_id: int, bit: int, owner: str) -> bool:
+        if not actor_id:
+            return False
+        self.npc_controls.setdefault(int(actor_id), {})[bit] = owner
+        return True
+
+    def npc_ai_state(self, actor_id: int) -> dict[str, Any] | None:
+        if self._actor_dict(int(actor_id)) is None:
+            return None
+        state = dict(self.npc_ai_states.get(int(actor_id), {}))
+        held = self.npc_controls.get(int(actor_id), {})
+        return {**state, "form_id": int(actor_id), "controls": sum(held)}
+
+    def npc_packages(self, actor_id: int) -> list[dict[str, Any]] | None:
+        ids = self.npc_package_lists.get(int(actor_id))
+        if ids is None:
+            return None
+        return [self.forms.get(i, {"form_id": i}) for i in ids]
+
+    def npc_override_package(self, actor_id: int, package_id: int, owner: str) -> bool:
+        self._record_ai("npc_override_package", actor_id, package_id)
+        return bool(package_id) and self._npc_hold(actor_id, 1 << 0, owner)
+
+    def npc_travel(
+        self,
+        actor_id: int,
+        form_id: int,
+        point: list[float] | None,
+        radius: float,
+        speed: int,
+        stay: bool,
+        stop_on_combat: bool,
+        timeout: float,
+        owner: str,
+    ) -> bool:
+        place = tuple(point) if point else form_id
+        self._record_ai("npc_travel", actor_id, place, radius, speed, stay, stop_on_combat, timeout)
+        return form_id != actor_id and self._npc_hold(actor_id, 1 << 0, owner)
+
+    def npc_follow(
+        self, actor_id: int, target_id: int, near: float, far: float, owner: str
+    ) -> bool:
+        self._record_ai("npc_follow", actor_id, target_id, near, far)
+        valid = bool(target_id) and target_id != actor_id
+        return valid and self._npc_hold(actor_id, 1 << 0, owner)
+
+    def npc_wander(
+        self, actor_id: int, form_id: int, point: list[float] | None, radius: float, owner: str
+    ) -> bool:
+        self._record_ai("npc_wander", actor_id, tuple(point) if point else form_id, radius)
+        return form_id != actor_id and self._npc_hold(actor_id, 1 << 0, owner)
+
+    def npc_edit_packages(
+        self, actor_id: int, mode: int, packages: list[int], index: int, owner: str
+    ) -> bool:
+        self._record_ai("npc_edit_packages", actor_id, mode, tuple(packages), index)
+        current = self.npc_package_lists.setdefault(int(actor_id), [])
+        self.npc_package_originals.setdefault(int(actor_id), list(current))
+        rest = [] if mode == 0 else [p for p in current if p not in packages]
+        if mode != 2:
+            at = len(rest) if index < 0 or mode == 0 else min(index, len(rest))
+            rest[at:at] = packages
+        self.npc_package_lists[int(actor_id)] = rest
+        return self._npc_hold(actor_id, 1 << 1, owner)
+
+    def npc_hold_position(self, actor_id: int, owner: str) -> bool:
+        self._record_ai("npc_hold_position", actor_id)
+        return self._npc_hold(actor_id, 1 << 2, owner)
+
+    def npc_follow_with_offset(
+        self,
+        actor_id: int,
+        target_id: int,
+        x: float,
+        y: float,
+        z: float,
+        catch_up: float,
+        follow: float,
+        owner: str,
+    ) -> bool:
+        self._record_ai("npc_follow_with_offset", actor_id, target_id, x, y, z, catch_up, follow)
+        valid = bool(target_id) and target_id != actor_id
+        return valid and self._npc_hold(actor_id, 1 << 2, owner)
+
+    def npc_pin_combat_target(self, actor_id: int, target_id: int, owner: str) -> bool:
+        self._record_ai("npc_pin_combat_target", actor_id, target_id)
+        valid = bool(target_id) and target_id != actor_id
+        return valid and self._npc_hold(actor_id, 1 << 3, owner)
+
+    def npc_block_combat(self, actor_id: int, seconds: float, stop: bool, owner: str) -> bool:
+        self._record_ai("npc_block_combat", actor_id, seconds, stop)
+        return seconds > 0 and self._npc_hold(actor_id, 1 << 4, owner)
+
+    def npc_deny_combat_actions(self, actor_id: int, mask: int, owner: str) -> bool:
+        self._record_ai("npc_deny_combat_actions", actor_id, mask)
+        return self._npc_hold(actor_id, 1 << 5, owner)
+
+    def npc_force_sneak(self, actor_id: int, owner: str) -> bool:
+        self._record_ai("npc_force_sneak", actor_id)
+        return self._npc_hold(actor_id, 1 << 6, owner)
+
+    def npc_set_voice_type(self, actor_id: int, voice_type_id: int, owner: str) -> bool:
+        self._record_ai("npc_set_voice_type", actor_id, voice_type_id)
+        return bool(voice_type_id) and self._npc_hold(actor_id, 1 << 7, owner)
+
+    def npc_set_home(self, actor_id: int, ref_id: int, owner: str) -> bool:
+        self._record_ai("npc_set_home", actor_id, ref_id)
+        return bool(ref_id) and self._npc_hold(actor_id, 1 << 8, owner)
+
+    def npc_override_actor_value(self, actor_id: int, name: str, value: float, owner: str) -> bool:
+        self._record_ai("npc_override_actor_value", actor_id, name, value)
+        return self._npc_hold(actor_id, 1 << 9, owner)
+
+    def _npc_drop(self, actor_id: int, bits: list[int]) -> None:
+        held = self.npc_controls.get(actor_id, {})
+        for bit in bits:
+            held.pop(bit, None)
+        if 1 << 1 in bits and actor_id in self.npc_package_originals:
+            self.npc_package_lists[actor_id] = self.npc_package_originals.pop(actor_id)
+        if not held:
+            self.npc_controls.pop(actor_id, None)
+
+    def npc_release(self, actor_id: int, facets: int) -> bool:
+        self._record_ai("npc_release", actor_id, facets)
+        held = self.npc_controls.get(int(actor_id), {})
+        self._npc_drop(int(actor_id), [bit for bit in held if bit & facets])
+        return bool(actor_id)
+
+    def npc_release_owner(self, owner: str) -> bool:
+        for actor_id, held in list(self.npc_controls.items()):
+            self._npc_drop(actor_id, [bit for bit, who in held.items() if who == owner])
+        return bool(owner)

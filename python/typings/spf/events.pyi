@@ -7,6 +7,7 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
+from spf import module_log, module_settings
 from spf.types import EventContext
 
 KEY_VK_MAP: dict[str, int] = ...
@@ -64,6 +65,11 @@ def on(
     throttle_sec: float = 0.0,
 ) -> Callable[[EventHandler], EventHandler]: ...
 def off(callback_or_id: EventHandler | int) -> int: ...
+
+_hotkey_registry: dict[str, list[dict[str, Any]]] = ...
+
+def module_hotkeys(owner: str) -> list[dict[str, Any]]: ...
+def forget_hotkeys(owner: str | None = None) -> None: ...
 def on_hotkey(
     key: str | int,
     *,

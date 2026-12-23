@@ -492,7 +492,7 @@ spf.is_quest_stage_done(quest_id, 20)
 spf.get_global_value(global_id)
 ```
 
-Полный список функций — в [API_REFERENCE.md](API_REFERENCE.md) (разделы `spf.api` и `spf.actor_ai`).
+Полный список функций — в [API_REFERENCE.md](API_REFERENCE.md) (разделы `spf.api`, `spf.actor_ai` и `spf.npc_control`).
 
 ---
 
@@ -554,6 +554,140 @@ spf.print_console("Строка в консоль игры")
 - Изменения, привязанные к игровой сессии, в главном меню и во время загрузки отклоняются.
 
 **Преступления и отношения:** `set_crime_gold`, `mod_crime_gold`, `set_relationship_rank`, `set_faction_enemy` и др. — в разделе `spf.actor_ai` справочника.
+
+### Управление NPC с возвратом
+
+Функции `spf.npc_control` меняют поведение NPC **на время**. Всё, что модуль поменял, принадлежит ему и возвращается само: при `release_npc`, выгрузке, перезагрузке, отключении или удалении модуля. ESP не нужен.
+
+```python
+# что NPC делает сейчас
+st = spf.get_npc_ai_state(npc_id)      # NpcAiState | None
+if st and st.in_combat:
+    print(st.combat_target_id, st.combat_target_ids, st.controls)
+
+# движение
+spf.hold_position(npc_id)                                    # стоять на месте, ИИ не замирает
+spf.follow_with_offset(npc_id, spf.PLAYER_FORM_ID, x=120, y=-150)   # держаться рядом с целью
+spf.release_npc(npc_id, "movement")
+
+# бой
+spf.pin_combat_target(npc_id, enemy_id)                      # драться именно с этим врагом
+spf.deny_combat_actions(npc_id, "melee", "shout")            # не бить вблизи и не кричать
+spf.block_combat(npc_id, 30)                                 # выйти из боя и 30 с не вступать в новый
+
+# характер
+spf.override_actor_values(npc_id, {"Aggression": 0, "Confidence": 4, "SpeedMult": 130})
+spf.force_sneak(npc_id)
+
+spf.release_npc(npc_id)                                      # вернуть всё сразу
+```
+
+| Функция | Имя для `release_npc` | Что делает |
+|---|---|---|
+| `override_package(npc, package)` | `"package"` | Этот NPC выполняет указанный пакет раньше своего списка |
+| `travel_to`, `follow_actor`, `wander` | `"package"` | Приказы: идти, следовать, бродить (см. ниже) |
+| `set_npc_packages`, `insert_npc_package`, `remove_npc_package` | `"packages"` | Правка списка пакетов базовой записи; индекс 0 — высший приоритет |
+| `hold_position`, `follow_with_offset` | `"movement"` | Стоять на месте или держаться на смещении от цели |
+| `pin_combat_target(npc, target)` | `"target"` | Закрепить цель в бою; если боя с ней нет, начинает его |
+| `block_combat(npc, seconds, stop_current=True)` | `"combat"` | Не давать начать бой указанное время |
+| `deny_combat_actions(npc, ...)` | `"actions"` | Запретить `melee`, `ranged`, `spell`, `shout`, `block`, `potion`, `flight` |
+| `force_sneak(npc)` | `"sneak"` | Красться, в бою и вне боя |
+| `set_voice_type(npc, voice_type)` | `"voice"` | Сменить тип голоса базовой записи |
+| `set_npc_home(npc, ref)` | `"home"` | Перенести «домашнюю» точку пакетов к месту объекта |
+| `override_actor_values(npc, {...})` | `"values"` | Временно задать характеристики |
+
+Список пакетов читает `get_npc_packages(npc_id)`.
+
+**Приказы: идти, следовать, бродить.** SPF создаёт для NPC собственный пакет ИИ прямо в памяти, ESP не нужен. Движется NPC обычным ИИ игры.
+
+```python
+spf.travel_to(npc_id, chest_id, radius=96, speed=spf.TRAVEL_JOG)   # к объекту
+spf.travel_to(npc_id, cell_id)                                     # войти в локацию
+spf.travel_to(npc_id, (x, y, z), stay=True)                        # в точку и остаться там
+
+spf.follow_actor(npc_id, spf.PLAYER_FORM_ID, 128, 256)             # следовать, как напарник
+spf.wander(npc_id, radius=600)                                     # бродить там, где стоит
+spf.wander(npc_id, inn_marker_id, 1024)                            # или вокруг объекта, локации, точки
+
+spf.release_npc(npc_id, "package")                                 # вернуть к обычным делам
+```
+
+Поход всегда заканчивается событием `npc_travel_end`, опрашивать расстояние не нужно:
+
+```python
+@spf.async_task()
+async def deliver(npc_id: int, chest_id: int) -> None:
+    if not spf.travel_to(npc_id, chest_id, timeout=120):
+        return
+    ev = await spf.wait_for_event(
+        "npc_travel_end", predicate=lambda e: e.payload["actor_id"] == npc_id, timeout=130
+    )
+    if ev and ev.payload["arrived"]:
+        spf.show_notification("Дошёл")
+    elif ev:
+        spf.log_info(f"не дошёл: {ev.payload['result']}")
+```
+
+| `result` | Что случилось |
+|---|---|
+| `arrived` | дошёл |
+| `combat` | вступил в бой (отключается `stop_on_combat=False`) |
+| `stuck` | 20 секунд не двигается с места |
+| `timeout` | вышло время `timeout` |
+| `lost` | цель удалена или выгружена |
+| `dead` | NPC погиб или отключён |
+| `cancelled` | управление снято или NPC получил другой приказ |
+| `refused` | приказ не принят: NPC или цель не подошли, точка вне загруженной местности |
+
+- После прибытия NPC возвращается к своим делам. С `stay=True` он ждёт на месте до `release_npc`.
+- У NPC один приказ: `travel_to`, `follow_actor`, `wander` и `override_package` заменяют друг друга.
+- Точка `(x, y, z)` должна лежать в загруженной местности рядом с NPC. В далёкое место отправляйте к объекту или в локацию (FormID ячейки).
+- `travel_to_ref` остался для старых скриптов. В новых берите `travel_to`: он сообщает о прибытии и снимается вместе с модулем.
+
+**Пример: телохранитель на горячей клавише.**
+
+```python
+import spf
+
+guard_id = 0
+
+
+@spf.on_hotkey("G")
+def toggle(_ev):
+    global guard_id
+    if guard_id:
+        spf.release_npc(guard_id)
+        guard_id = 0
+        return
+    ref = spf.get_crosshair_ref()
+    if ref is None or spf.get_npc_ai_state(ref.form_id) is None:
+        return
+    guard_id = ref.form_id
+    spf.follow_with_offset(guard_id, spf.PLAYER_FORM_ID, x=100, y=-120)
+    spf.override_actor_values(guard_id, {"Confidence": 4, "SpeedMult": 120})
+
+
+@spf.on("game_loaded")
+def forget(_ev):
+    global guard_id
+    guard_id = 0        # после загрузки управление уже снято
+```
+
+**Что важно знать:**
+
+- **Загрузка сейва снимает всё управление.** Значения, которые попали в сейв, SPF возвращает к исходным сразу после загрузки (для NPC из ещё не загруженных мест — когда они появятся). Если управление нужно и дальше, поставьте его заново в `game_loaded`.
+- **Перед удалением самого SPF** снимите управление и сохранитесь: без фреймворка изменённые характеристики в сейве вернуть некому.
+- `"packages"` и `"voice"` меняют **базовую** запись: изменение получат все копии этого NPC. Для одного персонажа берите `override_package`.
+- `override_package` стоит выше обычного распорядка, но бой, диалог и сцены квестов по-прежнему важнее. Условия и расписание самого пакета при этом не проверяются.
+- `hold_position` и `follow_with_offset` требуют загруженного NPC. Смещение задаётся в единицах игры, как в `KeepOffsetFromActor` из Papyrus. Они взаимно заменяют друг друга. Если NPC выгрузился вместе с локацией и вернулся, вызовите функцию ещё раз.
+- Цель закрепляется, пока она жива, загружена и известна группе NPC. Если он её потерял, выбирает движок.
+- Запрет всех атак не прекращает бой: NPC продолжит двигаться и уклоняться. Чтобы бой закончился, нужен `block_combat`.
+- `block_combat` не мешает другим нападать на этого NPC.
+- Не держите через `override_actor_values` текущие `Health`, `Magicka`, `Stamina`: при возврате NPC может погибнуть.
+- Если одним и тем же управляют два модуля, действует последний вызов. Исходное состояние запоминается один раз и не теряется.
+- На игрока эти функции не действуют.
+- Поддерживаются 1.5.97, 1.6.1170 и 1.6.1179. На других версиях движение, цель, блок боя и запрет действий выключены, и функция вернёт `False`. Что доступно, скажет `spf.npc_control_support()`.
+- Как и у всех изменений, `True` значит «принято в очередь». Если NPC или пакет не подошли, причина будет в логе. Неизвестное имя действия или управления — `ValueError`.
 
 ---
 
@@ -1164,6 +1298,7 @@ my_module._ouch(ev)
 | `crosshair_ref` | `ref_id`, `has_ref`, `name`, `is_actor` |
 | `camera_state` | `old_state`, `new_state` |
 | `projectile_impact` | кадр первого попадания заряда: `ref_id`, `base_id`, `shooter_id`, `shooter_is_player`, `kind` (`arrow`, `missile`, `grenade`, `beam`, `flame`, `cone`, `barrier`), `origin`, `prev_pos`, `pos`, `velocity` (`{x,y,z}`), `living_time`, `impact_pos`, `impact_ref_id` (0 = земля/статика). У травы и крон нет коллизии: проверяйте отрезок `prev_pos -> impact_pos` сами |
+| `npc_travel_end` | поход `travel_to` закончен: `actor_id`, `result`, `arrived`, `destination_id` (0 для точки), `seconds`, `pos` (`{x,y,z}`), `owner` (id модуля) |
 | `projectile_expired` | заряд исчез без попадания; те же поля без `impact_*` |
 | `pre_health_damage` | `target_id`, `attacker_id`, `target_is_player`, `attacker_is_player`, `original_damage`, `final_damage`, `cancelled`, `matched_rules` |
 | `key_down` | `vk`, `scan_code`, `key`, `shift`, `ctrl`, `alt` |
