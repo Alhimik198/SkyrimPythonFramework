@@ -16,6 +16,7 @@ class InMemoryAiMixin:
     quest_alias_refs: dict[tuple[int, int | str], dict[str, Any]]
 
     def _init_ai_mock_state(self) -> None:
+        self.refused_animations: set[str | int] = set()
         self.npc_controls: dict[int, dict[int, str]] = {}  # actor -> {facet bit: owner}
         self.npc_package_lists: dict[int, list[int]] = {}
         self.npc_package_originals: dict[int, list[int]] = {}
@@ -229,6 +230,13 @@ class InMemoryAiMixin:
 
     def play_idle(self, actor_id: int, idle_id: int, target_ref_id: int = 0) -> bool:
         return self._record_ai("play_idle", actor_id, idle_id, target_ref_id)
+
+    def play_animation(
+        self, actor_id: int, event_name: str = "", idle_id: int = 0, target_ref_id: int = 0
+    ) -> bool | None:
+        if (event_name or idle_id) in self.refused_animations:
+            return False
+        return self._record_ai("play_animation", actor_id, event_name or idle_id, target_ref_id)
 
     def stop_current_idle(self, actor_id: int, force: bool = True) -> bool:
         return self._record_ai("stop_current_idle", actor_id, force)

@@ -18,13 +18,14 @@ DLLs link it statically, so the released binaries have to be GPL-3 regardless of
 | **rapidcsv** (`9.07`) | BSD-3-Clause | Yes | Notice |
 | **Dear ImGui**, **spdlog**, **fmt**, **nlohmann/json**, **DirectXTK**, **DirectXMath** | MIT | Yes | Notice |
 
-## 2. Ported Code (`NpcControl`)
+## 2. Ported Code (`NpcControl`, `AnimationEvents`)
 
 | Project | License | Usage |
 |---|---|---|
 | **PKID** 1.0.3 (destorydream) | GPL-3.0-or-later, no exceptions | Package list edit with snapshot, voice swap |
 | **Horde** (Heath Brown) | GPL-3.0-or-later + exceptions | Editor-location home with restore |
 | **APMF** (marth) | MIT | Package offer, movement, target pin, combat and action deny, sneak |
+| **Payload Interpreter** (d7ry) | MIT | Animation graph event hook |
 
 PKID grants no linking exception, so SPF cannot add one for the combined work.
 

@@ -705,6 +705,26 @@ namespace SPF::Engine
 			});
 	}
 
+	std::optional<bool> GameApi::PlayAnimation(
+		RE::FormID a_actorId, std::string a_eventName, RE::FormID a_idleId, RE::FormID a_targetRefId)
+	{
+		if (a_actorId == 0 || (a_eventName.empty() && a_idleId == 0)) return std::nullopt;
+		return GameThreadDispatcher::GetSingleton()->RunSyncQuery<bool>(
+			"PlayAnimation",
+			[a_actorId, name = std::move(a_eventName), a_idleId, a_targetRefId]() -> bool {
+				auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
+				if (!actor || actor->IsDeleted() || actor->IsDead() || !actor->Is3DLoaded()) return false;
+				if (a_idleId == 0) return actor->NotifyAnimationGraph(RE::BSFixedString(name));
+
+				auto* idle = RE::TESForm::LookupByID<RE::TESIdleForm>(a_idleId);
+				auto* target = a_targetRefId != 0
+					? ObjectHandle::ResolveRefrByIdOnGameThread(a_targetRefId)
+					: actor;
+				auto* proc = actor->GetActorRuntimeData().currentProcess;
+				return idle && target && proc && proc->PlayIdle(actor, idle, target);
+			});
+	}
+
 	bool GameApi::StopCurrentIdle(RE::FormID a_actorId, bool a_force)
 	{
 		if (a_actorId == 0) return false;

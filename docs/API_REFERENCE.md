@@ -87,6 +87,16 @@
 - `trespass_alarm(actor_id: 'int', trespasser_id: 'int', *, ownership_id: 'int' = 0, crime: 'int' = -1) -> 'bool'` — Make `actor_id` issue a trespassing alarm against `trespasser_id`.
 - `unlock_word(actor_id: 'int', word_id: 'int') -> 'bool'` — Unlock a `TESWordOfPower` on `actor_id`.
 
+## `spf.animation`
+
+- **class `AnimStep`** — One step of `play_sequence`.
+- **class `SequenceResult`** — Outcome of `play_sequence`.
+- `on_animation_command(name: 'str', *, priority: 'int' = 0, owner: 'str | None' = None, throttle_sec: 'float' = 0.0) -> 'Callable[[EventHandler], EventHandler]'` — Call a handler for the annotation `<event>.@SPF|<name>|arg|arg` in any actor's animation.
+- `on_animation_event(event_names: 'str | Iterable[str]', *, actor_id: 'int | None' = None, priority: 'int' = 0, owner: 'str | None' = None, throttle_sec: 'float' = 0.0) -> 'Callable[[EventHandler], EventHandler]'` — Call a handler when an animation reaches an event, e.g. `weaponSwing` or `FootLeft`.
+- `play_animation(actor_id: 'int', animation: 'str | int', target_id: 'int' = 0) -> 'bool | None'` — Play an animation event (`str`) or an idle form (FormID) and tell if the actor took it.
+- `play_sequence(actor_id: 'int', steps: 'Sequence[AnimStep]', *, finish: 'str' = 'IdleStop', recover: 'str' = 'IdleForceDefaultState') -> 'SequenceResult'` — Play animations one after another on an actor; await it inside an async task.
+- `wait_for_animation_event(actor_id: 'int', event_name: 'str', timeout: 'float | None' = 5.0) -> 'Awaitable[EventContext | None]'` — Suspend an async task until the actor's animation reaches an event; `None` on timeout.
+
 ## `spf.api`
 
 - `add_damage_rule(rule_id: 'str', *, target_form_id: 'int' = 0, attacker_form_id: 'int' = 0, target_player_only: 'bool' = False, attacker_player_only: 'bool' = False, multiplier: 'float' = 1.0, flat_delta: 'float' = 0.0, cancel: 'bool' = False, duration_ms: 'int' = 0, session_bound: 'bool' = True, owner: 'str | None' = None) -> 'None'`

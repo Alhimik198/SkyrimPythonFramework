@@ -1,4 +1,5 @@
 #include "Engine/EventBridge.h"
+#include "Engine/AnimationEvents.h"
 #include "Engine/ProjectileWatcher.h"
 #include "Papyrus/PapyrusEventHook.h"
 #include "Core/Config.h"
@@ -199,6 +200,9 @@ namespace SPF::Engine
 				papyrusEvents.push_back(name.substr(8));
 				continue;
 			}
+			if (AnimationEvents::IsSubscription(name)) {
+				continue;  // AnimationEvents::SetFilter below reads these
+			}
 			if (name == "actor_hit") mask |= kActorHit;
 			else if (name == "combat_state") mask |= kCombatState;
 			else if (name == "actor_equip") mask |= kActorEquip;
@@ -221,6 +225,7 @@ namespace SPF::Engine
 		}
 		activeMask_.store(mask, std::memory_order_release);
 		ProjectileWatcher::GetSingleton()->SetEnabled((mask & kProjectile) != 0);
+		AnimationEvents::GetSingleton()->SetFilter(a_eventNames);
 		Papyrus::PapyrusEventHook::GetSingleton()->SetFilter(std::move(papyrusEvents));
 	}
 

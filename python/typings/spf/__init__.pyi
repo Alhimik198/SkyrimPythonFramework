@@ -85,6 +85,15 @@ from spf.actor_ai import (
     trespass_alarm,
     unlock_word,
 )
+from spf.animation import (
+    AnimStep,
+    SequenceResult,
+    on_animation_command,
+    on_animation_event,
+    play_animation,
+    play_sequence,
+    wait_for_animation_event,
+)
 from spf.api import (
     add_damage_rule,
     add_item,
@@ -549,6 +558,13 @@ __all__ = [
     "probe_optional_skyrim_plugins",
     "put_created_package",
     "travel_to_ref",
+    "AnimStep",
+    "SequenceResult",
+    "on_animation_command",
+    "on_animation_event",
+    "play_animation",
+    "play_sequence",
+    "wait_for_animation_event",
     "NpcAiState",
     "block_combat",
     "deny_combat_actions",

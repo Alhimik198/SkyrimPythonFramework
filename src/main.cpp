@@ -2,6 +2,7 @@
 #include "Core/Diagnostics.h"
 #include "Core/Paths.h"
 #include "Core/SessionManager.h"
+#include "Engine/AnimationEvents.h"
 #include "Engine/CombatHook.h"
 #include "Engine/ProjectileWatcher.h"
 #include "Engine/CombatRuleEngine.h"
@@ -182,6 +183,7 @@ namespace
 				SPF::Papyrus::PapyrusEventHook::GetSingleton()->Install();
 				SPF::Engine::ProjectileWatcher::GetSingleton()->InstallImpactHooks();
 				SPF::Engine::NpcControl::GetSingleton()->Install();
+				SPF::Engine::AnimationEvents::GetSingleton()->Install();
 				SPF::UI::ControlCenter::GetSingleton()->VerifyHooksAtDataLoaded();
 				SPF::UI::ControlCenter::GetSingleton()->InstallFallbackInputSinkIfNeeded();
 				SPF::UI::SmfPanel::Register();

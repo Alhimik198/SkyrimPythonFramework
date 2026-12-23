@@ -1,0 +1,184 @@
+"""Animation events, commands written into animations, and animation sequences.
+
+Bus names used here: ``anim:<tag>``, ``anim:<tag>@<HEXID>``, ``anim:*@<HEXID>`` and
+``animcmd:<name>``. The native side forwards only what somebody is subscribed to.
+
+Hook point adapted from Payload Interpreter: see THIRD_PARTY_NOTICES.md.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable, Iterable, Sequence
+from dataclasses import dataclass
+
+from spf._backend import get_backend
+from spf.events import EventHandler, bus, on
+from spf.tasks import sleep, wait_for_event
+from spf.types import EventContext
+
+# actor -> token of the sequence that owns the actor's animation now
+_running: dict[int, object] = {}
+
+
+def _bus_name(event_name: str, actor_id: int | None) -> str:
+    tag = str(event_name).strip().lower()
+    if not tag:
+        raise ValueError("an animation event needs a name")
+    if actor_id is None:
+        if tag == "*":
+            raise ValueError(
+                '"*" (every event) needs actor_id: all events of all actors are too many'
+            )
+        return f"anim:{tag}"
+    if int(actor_id) <= 0:
+        raise ValueError("actor_id must be a FormID")
+    return f"anim:{tag}@{int(actor_id):x}"
+
+
+def on_animation_event(
+    event_names: str | Iterable[str],
+    *,
+    actor_id: int | None = None,
+    priority: int = 0,
+    owner: str | None = None,
+    throttle_sec: float = 0.0,
+) -> Callable[[EventHandler], EventHandler]:
+    """Call a handler when an animation reaches an event, e.g. `weaponSwing` or `FootLeft`.
+
+    `event_names` is one name or several (any case); `actor_id` limits it to one actor, and only
+    then may the name be `"*"`. Payload: `actor_id`, `event`, `payload`, `actor_is_player`.
+    """
+    names = [event_names] if isinstance(event_names, str) else list(event_names)
+    keys = list(dict.fromkeys(_bus_name(name, actor_id) for name in names))
+    if not keys:
+        raise ValueError("name at least one animation event")
+
+    def _decorator(fn: EventHandler) -> EventHandler:
+        for key in keys:
+            on(key, priority=priority, owner=owner, throttle_sec=throttle_sec)(fn)
+        return fn
+
+    return _decorator
+
+
+def on_animation_command(
+    name: str, *, priority: int = 0, owner: str | None = None, throttle_sec: float = 0.0
+) -> Callable[[EventHandler], EventHandler]:
+    """Call a handler for the annotation `<event>.@SPF|<name>|arg|arg` in any actor's animation.
+
+    Payload: the fields of `on_animation_event` plus `command` and `args` (a list of strings).
+    """
+    key = str(name).strip().lower()
+    if not key or "|" in key:
+        raise ValueError(f"bad animation command name {name!r}")
+    return on(f"animcmd:{key}", priority=priority, owner=owner, throttle_sec=throttle_sec)
+
+
+def wait_for_animation_event(
+    actor_id: int, event_name: str, timeout: float | None = 5.0
+) -> Awaitable[EventContext | None]:
+    """Suspend an async task until the actor's animation reaches an event; `None` on timeout."""
+    return wait_for_event(_bus_name(event_name, actor_id), timeout=timeout)
+
+
+def play_animation(actor_id: int, animation: str | int, target_id: int = 0) -> bool | None:
+    """Play an animation event (`str`) or an idle form (FormID) and tell if the actor took it.
+
+    Unlike `send_animation_event` and `play_idle` it waits for the game's answer: `False` when
+    the actor refused, is dead or not loaded; `None` when the game did not answer.
+    """
+    event, idle = ("", int(animation)) if isinstance(animation, int) else (str(animation), 0)
+    if not event and idle <= 0:
+        raise ValueError("animation must be an event name or an idle FormID")
+    result = get_backend().play_animation(int(actor_id), event, idle, int(target_id))
+    return None if result is None else bool(result)
+
+
+@dataclass(frozen=True, slots=True)
+class AnimStep:
+    """One step of `play_sequence`.
+
+    `play` is an animation event name or an idle FormID. The step ends at the animation event
+    `until`, or after `seconds`; without `until` it simply lasts `seconds`.
+    """
+
+    play: str | int
+    until: str = ""
+    seconds: float = 5.0
+    target_id: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class SequenceResult:
+    """Outcome of `play_sequence`.
+
+    `reason` is `"done"`, `"refused"` (the actor did not take a step) or `"replaced"` (another
+    sequence started on the actor). `timed_out` lists the steps whose `until` never came.
+    """
+
+    ok: bool
+    reason: str
+    completed: int
+    timed_out: tuple[int, ...] = ()
+
+
+def _generation() -> int:
+    return int(get_backend().get_session_info().get("generation", 0))
+
+
+async def play_sequence(
+    actor_id: int,
+    steps: Sequence[AnimStep],
+    *,
+    finish: str = "IdleStop",
+    recover: str = "IdleForceDefaultState",
+) -> SequenceResult:
+    """Play animations one after another on an actor; await it inside an async task.
+
+    `finish` is the event sent after the last step (`""` keeps the last pose). `recover` is sent
+    when the sequence breaks off: a refused step, an error, a cancelled task, a module reload.
+    """
+    actor = int(actor_id)
+    plan = list(steps)
+    waits = [_bus_name(step.until, actor) if step.until else "" for step in plan]
+    if not plan:
+        return SequenceResult(True, "done", 0)
+
+    token = object()
+    # Taking over from another sequence makes its pose ours to clean up.
+    started = actor in _running
+    _running[actor] = token
+    generation = _generation()
+    timed_out: list[int] = []
+    done = False
+    try:
+        for index, (step, key) in enumerate(zip(plan, waits, strict=True)):
+            # Subscribed before the animation starts, or an early event would be missed. The
+            # predicate rejects everything: this only keeps the native filter open.
+            hold = bus.subscribe(key, lambda _ev: None, predicate=lambda _ev: False) if key else 0
+            try:
+                if play_animation(actor, step.play, step.target_id) is not True:
+                    return SequenceResult(False, "refused", index, tuple(timed_out))
+                started = True
+                seconds = max(0.0, float(step.seconds))
+                if key:
+                    hit = await wait_for_event(key, timeout=seconds)
+                else:
+                    await sleep(seconds)
+                    hit = None
+            finally:
+                if hold:
+                    bus.unsubscribe(hold)
+            if _running.get(actor) is not token:
+                return SequenceResult(False, "replaced", index, tuple(timed_out))
+            if key and hit is None:
+                timed_out.append(index)
+        done = True
+        return SequenceResult(True, "done", len(plan), tuple(timed_out))
+    finally:
+        # Cancelling closes the coroutine, so this also runs then: no await in here.
+        if _running.get(actor) is token:
+            del _running[actor]
+            event = finish if done else recover
+            if started and event and _generation() == generation:
+                play_animation(actor, event)

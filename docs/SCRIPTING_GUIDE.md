@@ -689,6 +689,70 @@ def forget(_ev):
 - Поддерживаются 1.5.97, 1.6.1170 и 1.6.1179. На других версиях движение, цель, блок боя и запрет действий выключены, и функция вернёт `False`. Что доступно, скажет `spf.npc_control_support()`.
 - Как и у всех изменений, `True` значит «принято в очередь». Если NPC или пакет не подошли, причина будет в логе. Неизвестное имя действия или управления — `ValueError`.
 
+### Анимации: события, команды, последовательности
+
+Простой запуск — `send_animation_event(actor_id, "IdleWave")` или `play_idle(actor_id, idle_id)`. Функции `spf.animation` добавляют обратную связь: скрипт узнаёт, что происходит в анимации.
+
+**События анимации.** В файлах анимаций и в поведении отмечены моменты: взмах, удар, шаг. На них можно подписаться:
+
+```python
+# взмахи только игрока
+@spf.on_animation_event(["weaponSwing", "weaponLeftSwing"], actor_id=spf.PLAYER_FORM_ID)
+def swing(ev: spf.EventContext) -> None:
+    spf.log_info(f"{ev.payload['event']}")
+```
+
+- Имя события одно или списком, регистр не важен. Без `actor_id` приходят события всех актёров.
+- `"*"` — все события, но только с `actor_id`. Удобно, чтобы узнать, какие имена даёт анимация; в готовом скрипте подписывайтесь на конкретные.
+- В `payload`: `actor_id`, `event`, `payload` (текст после точки в аннотации), `actor_is_player`.
+- Есть и `throttle_sec`: шаги (`FootLeft`, `FootRight`) в толпе идут часто.
+- В `async`-задаче: `ev = await spf.wait_for_animation_event(actor_id, "HitFrame", timeout=3)`; `None` — не дождались.
+
+**Команды внутри анимации.** В аннотацию анимации можно вписать команду для скрипта: `событие.@SPF|имя|параметр|параметр`. Например, `weaponSwing.@SPF|cast|12FCD`:
+
+```python
+# args — всегда строки
+@spf.on_animation_command("cast")
+def cast(ev: spf.EventContext) -> None:
+    spell_id = int(ev.payload["args"][0], 16)
+    spf.cast_spell(ev.payload["actor_id"], spell_id)
+```
+
+Команда сработает, если событие перед точкой есть в поведении персонажа. Пустое событие `PIE`, которое можно ставить в любой момент анимации, добавляет патч Nemesis из мода Payload Interpreter. Сам он наши команды не трогает, как и мы его.
+
+**Последовательности.** `play_sequence` играет шаги по очереди и убирает за собой:
+
+```python
+@spf.async_task()
+async def greet(npc_id: int) -> None:
+    result = await spf.play_sequence(npc_id, [
+        spf.AnimStep("IdleWave", seconds=2.5),                    # просто длится 2,5 с
+        spf.AnimStep("attackStart", until="HitFrame", seconds=3),  # до события, но не дольше 3 с
+    ])
+    if not result.ok:
+        spf.log_warn(f"{result.reason}, {result.completed}")
+```
+
+| Поле `AnimStep` | Смысл |
+|---|---|
+| `play` | имя события анимации (`str`) или FormID формы IDLE |
+| `until` | событие, которое завершает шаг; без него шаг длится `seconds` |
+| `seconds` | сколько длится шаг или сколько ждать `until` (5 с по умолчанию) |
+| `target_id` | цель для формы IDLE |
+
+- Итог — `SequenceResult`: `ok`, `reason`, `completed` (сколько шагов пройдено), `timed_out` (номера шагов, где `until` не пришёл; последовательность при этом идёт дальше).
+- `reason`: `done`; `refused` — актёр не принял шаг, мёртв или не загружен; `replaced` — на нём началась другая последовательность.
+- В конце отправляется `finish="IdleStop"`; `finish=""` оставит последнюю позу. Если всё прервалось (отказ, ошибка, отмена задачи, перезагрузка модуля), отправляется `recover="IdleForceDefaultState"`. При загрузке сейва ничего не отправляется.
+- `play_animation(actor_id, "IdleWave")` — один запуск с ответом: `True` — принято, `False` — отказ, `None` — игра не ответила. Он ждёт игровой поток, поэтому в частых обработчиках берите `send_animation_event`.
+
+**Что важно знать:**
+
+- Скрипт узнаёт о событии примерно на следующем кадре. Для эффектов, звука и заклинаний этого достаточно; отменить или изменить сам удар уже поздно.
+- Приходят события, которые выдаёт граф анимации. Имя, отправленное через `send_animation_event`, само по себе событием не станет.
+- У NPC анимацию может перебить его ИИ. Поставьте на время `spf.hold_position(npc_id)`.
+- Имена событий у людей и существ разные. Те, что есть только в модах, без этих модов не сработают.
+- Новые файлы анимаций так не добавить: их подключают Open Animation Replacer или Nemesis.
+
 ---
 
 ## 11. Формы: поиск, клоны, правки
@@ -1298,6 +1362,7 @@ my_module._ouch(ev)
 | `crosshair_ref` | `ref_id`, `has_ref`, `name`, `is_actor` |
 | `camera_state` | `old_state`, `new_state` |
 | `projectile_impact` | кадр первого попадания заряда: `ref_id`, `base_id`, `shooter_id`, `shooter_is_player`, `kind` (`arrow`, `missile`, `grenade`, `beam`, `flame`, `cone`, `barrier`), `origin`, `prev_pos`, `pos`, `velocity` (`{x,y,z}`), `living_time`, `impact_pos`, `impact_ref_id` (0 = земля/статика). У травы и крон нет коллизии: проверяйте отрезок `prev_pos -> impact_pos` сами |
+| `anim:…`, `animcmd:…` | события и команды анимаций: `actor_id`, `event`, `payload`, `actor_is_player`; у команд ещё `command`, `args`. Подписка — через `on_animation_event` и `on_animation_command` |
 | `npc_travel_end` | поход `travel_to` закончен: `actor_id`, `result`, `arrived`, `destination_id` (0 для точки), `seconds`, `pos` (`{x,y,z}`), `owner` (id модуля) |
 | `projectile_expired` | заряд исчез без попадания; те же поля без `impact_*` |
 | `pre_health_damage` | `target_id`, `attacker_id`, `target_is_player`, `attacker_is_player`, `original_damage`, `final_damage`, `cancelled`, `matched_rules` |

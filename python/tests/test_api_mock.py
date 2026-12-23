@@ -201,7 +201,7 @@ def test_form_authoring_world_and_papyrus_v3_apis(isolated_spf_runtime) -> None:
 def test_typings_examples_and_staging_tool(tmp_path) -> None:
     root = _repo_root()
     stub_files = list((root / "python" / "typings" / "spf").glob("*.pyi"))
-    assert len(stub_files) == 22
+    assert len(stub_files) == 23
     for stub in stub_files:
         ast.parse(stub.read_text(encoding="utf-8"), filename=str(stub))
 

@@ -530,6 +530,9 @@ namespace SPF::Engine
 		static bool SetExpression(RE::FormID a_actorId, std::uint32_t a_idx, float a_value);
 		static bool ClearExpressionOverride(RE::FormID a_actorId);
 		static bool PlayIdle(RE::FormID a_actorId, RE::FormID a_idleId, RE::FormID a_targetRefId = 0);
+		// Plays a graph event (or an idle form when a_idleId != 0) and reports whether the actor took it.
+		static std::optional<bool> PlayAnimation(
+			RE::FormID a_actorId, std::string a_eventName, RE::FormID a_idleId, RE::FormID a_targetRefId);
 		static bool StopCurrentIdle(RE::FormID a_actorId, bool a_force = true);
 		static bool ClearFurniture(RE::FormID a_actorId);
 		static bool InterruptCast(RE::FormID a_actorId, bool a_restoreMagicka = false);

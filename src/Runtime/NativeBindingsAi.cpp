@@ -328,6 +328,14 @@ namespace SPF::Runtime
 			py::arg("actor_id"), py::arg("idx"), py::arg("value"));
 		a_m.def("clear_expression_override", &SPF::Engine::GameApi::ClearExpressionOverride,
 			py::arg("actor_id"));
+		a_m.def("play_animation", [](std::uint32_t a_actorId, std::string a_event, std::uint32_t a_idleId, std::uint32_t a_targetId) -> py::object {
+			std::optional<bool> res;
+			{
+				SPF::Runtime::WorkerRelease release;
+				res = SPF::Engine::GameApi::PlayAnimation(a_actorId, std::move(a_event), a_idleId, a_targetId);
+			}
+			return res ? py::object(py::bool_(*res)) : py::none();
+		}, py::arg("actor_id"), py::arg("event_name") = "", py::arg("idle_id") = 0, py::arg("target_ref_id") = 0);
 		a_m.def("play_idle", &SPF::Engine::GameApi::PlayIdle,
 			py::arg("actor_id"), py::arg("idle_id"), py::arg("target_ref_id") = 0);
 		a_m.def("stop_current_idle", &SPF::Engine::GameApi::StopCurrentIdle,

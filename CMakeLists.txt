@@ -72,6 +72,7 @@ set(CORE_SOURCES
     src/Engine/GameApi.cpp
     src/Engine/GameApiAi.cpp
     src/Engine/GameThreadDispatcher.cpp
+    src/Engine/AnimationEvents.cpp
     src/Engine/NpcControl.cpp
     src/Engine/PackageFactory.cpp
     src/Engine/ObjectHandle.cpp

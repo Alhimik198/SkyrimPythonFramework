@@ -689,6 +689,70 @@ def forget(_ev):
 - Supported versions are 1.5.97, 1.6.1170 and 1.6.1179. On others, movement, target, combat block and action deny are off and the function returns `False`. `spf.npc_control_support()` lists what is available.
 - As with all mutations, `True` means "queued". If the NPC or package was not usable, the log says so. An unknown action or control name raises `ValueError`.
 
+### Animations: events, commands, sequences
+
+The plain way to play something is `send_animation_event(actor_id, "IdleWave")` or `play_idle(actor_id, idle_id)`. `spf.animation` adds feedback: the script learns what happens inside the animation.
+
+**Animation events.** Animation files and behaviours mark moments: a swing, a hit, a footstep. Subscribe to them:
+
+```python
+# only the player's swings
+@spf.on_animation_event(["weaponSwing", "weaponLeftSwing"], actor_id=spf.PLAYER_FORM_ID)
+def swing(ev: spf.EventContext) -> None:
+    spf.log_info(f"{ev.payload['event']}")
+```
+
+- One event name or a list, in any case. Without `actor_id` you get the events of all actors.
+- `"*"` means every event, but only together with `actor_id`. It is handy for finding out which names an animation gives; in a finished script subscribe to specific ones.
+- The `payload` has `actor_id`, `event`, `payload` (the annotation text after the dot) and `actor_is_player`.
+- There is `throttle_sec` too: footsteps (`FootLeft`, `FootRight`) in a crowd come often.
+- In an `async` task: `ev = await spf.wait_for_animation_event(actor_id, "HitFrame", timeout=3)`; `None` means it never came.
+
+**Commands inside an animation.** An annotation may carry a command for a script: `event.@SPF|name|arg|arg`. For example, `weaponSwing.@SPF|cast|12FCD`:
+
+```python
+# args are always strings
+@spf.on_animation_command("cast")
+def cast(ev: spf.EventContext) -> None:
+    spell_id = int(ev.payload["args"][0], 16)
+    spf.cast_spell(ev.payload["actor_id"], spell_id)
+```
+
+The command works if the event before the dot exists in the character's behaviour. The empty event `PIE`, which can be put at any moment of an animation, comes from the Nemesis patch of the Payload Interpreter mod. That mod ignores our commands, and we ignore its own.
+
+**Sequences.** `play_sequence` plays steps in order and cleans up after itself:
+
+```python
+@spf.async_task()
+async def greet(npc_id: int) -> None:
+    result = await spf.play_sequence(npc_id, [
+        spf.AnimStep("IdleWave", seconds=2.5),                    # simply lasts 2.5 s
+        spf.AnimStep("attackStart", until="HitFrame", seconds=3),  # until the event, 3 s at most
+    ])
+    if not result.ok:
+        spf.log_warn(f"{result.reason}, {result.completed}")
+```
+
+| `AnimStep` field | Meaning |
+|---|---|
+| `play` | animation event name (`str`) or the FormID of an IDLE form |
+| `until` | the event that ends the step; without it the step lasts `seconds` |
+| `seconds` | how long the step lasts, or how long to wait for `until` (5 s by default) |
+| `target_id` | target for an IDLE form |
+
+- The outcome is a `SequenceResult`: `ok`, `reason`, `completed` (steps passed), `timed_out` (indices of the steps whose `until` never came; the sequence goes on in that case).
+- `reason`: `done`; `refused` — the actor did not take the step, is dead or not loaded; `replaced` — another sequence started on the actor.
+- `finish="IdleStop"` is sent at the end; `finish=""` keeps the last pose. If the sequence breaks off (refusal, error, cancelled task, module reload), `recover="IdleForceDefaultState"` is sent. Nothing is sent when a save is loaded.
+- `play_animation(actor_id, "IdleWave")` is a single start with an answer: `True` — taken, `False` — refused, `None` — the game did not answer. It waits for the game thread, so use `send_animation_event` in handlers that run often.
+
+**Good to know:**
+
+- The script learns about an event roughly one frame later. That is enough for effects, sounds and spells, but too late to cancel or change the hit itself.
+- You receive the events that the animation graph emits. A name sent with `send_animation_event` does not become an event by itself.
+- An NPC's AI may interrupt the animation. Use `spf.hold_position(npc_id)` meanwhile.
+- People and creatures have different event names. Names that only mods add do not work without those mods.
+- New animation files cannot be added this way: Open Animation Replacer or Nemesis does that.
+
 ---
 
 ## 11. Forms: Lookup, Clones, Edits
@@ -1298,6 +1362,7 @@ Fields common to many events: `*_id` — FormID (0 if none); `*_is_player` — b
 | `crosshair_ref` | `ref_id`, `has_ref`, `name`, `is_actor` |
 | `camera_state` | `old_state`, `new_state` |
 | `projectile_impact` | fires the frame a projectile first hits something: `ref_id`, `base_id`, `shooter_id`, `shooter_is_player`, `kind` (`arrow`, `missile`, `grenade`, `beam`, `flame`, `cone`, `barrier`), `origin`, `prev_pos`, `pos`, `velocity` (each `{x,y,z}`), `living_time`, `impact_pos`, `impact_ref_id` (0 = ground/static). Grass and tree crowns have no collision: test the leg `prev_pos -> impact_pos` yourself |
+| `anim:…`, `animcmd:…` | animation events and commands: `actor_id`, `event`, `payload`, `actor_is_player`; commands add `command`, `args`. Subscribe with `on_animation_event` and `on_animation_command` |
 | `npc_travel_end` | a `travel_to` journey is over: `actor_id`, `result`, `arrived`, `destination_id` (0 for a point), `seconds`, `pos` (`{x,y,z}`), `owner` (module id) |
 | `projectile_expired` | a projectile vanished without any impact; same fields without `impact_*` |
 | `pre_health_damage` | `target_id`, `attacker_id`, `target_is_player`, `attacker_is_player`, `original_damage`, `final_damage`, `cancelled`, `matched_rules` |
