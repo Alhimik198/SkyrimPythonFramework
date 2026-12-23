@@ -32,7 +32,8 @@ def _bus_name(event_name: str, actor_id: int | None) -> str:
         return f"anim:{tag}"
     if int(actor_id) <= 0:
         raise ValueError("actor_id must be a FormID")
-    return f"anim:{tag}@{int(actor_id):x}"
+    # Upper-case hex, exactly as AnimationEvents.cpp names the event: the bus compares names as is.
+    return f"anim:{tag}@{int(actor_id):X}"
 
 
 def on_animation_event(

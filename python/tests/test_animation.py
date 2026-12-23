@@ -36,6 +36,14 @@ def test_event_subscription_names() -> None:
             spf.on_animation_event(bad)
 
 
+def test_actor_id_is_upper_case_hex() -> None:
+    # The literal is what AnimationEvents.cpp sends (fmt "{:X}") for actor 0x12077EF4.
+    seen: list[str] = []
+    spf.on_animation_event("*", actor_id=0x12077EF4)(lambda ev: seen.append(ev.name))
+    _fire("anim:*@12077EF4")
+    assert seen == ["anim:*@12077EF4"]
+
+
 def test_command() -> None:
     seen = []
     spf.on_animation_command("Sparks")(lambda ev: seen.append(ev.payload["args"]))
@@ -62,7 +70,7 @@ def test_sequence_runs_on_events_and_time(isolated_spf_runtime) -> None:
         spf.AnimStep("C", seconds=1),
     ]
     task = spf.spawn_task(spf.play_sequence(NPC, steps))
-    _fire(f"anim:hit@{NPC:x}")
+    _fire(f"anim:hit@{NPC:X}")
     assert _played(isolated_spf_runtime) == ["A", "B"]
     now = time.monotonic()
     scheduler.tick(now + 2)
@@ -78,7 +86,7 @@ def test_sequence_refused_recovers(isolated_spf_runtime) -> None:
     task = spf.spawn_task(
         spf.play_sequence(NPC, [spf.AnimStep("A", until="Hit"), spf.AnimStep("B")])
     )
-    _fire(f"anim:hit@{NPC:x}")
+    _fire(f"anim:hit@{NPC:X}")
     assert task.result == spf.SequenceResult(False, "refused", 1)
     assert _played(isolated_spf_runtime) == ["A", "IdleForceDefaultState"]
 
@@ -86,7 +94,7 @@ def test_sequence_refused_recovers(isolated_spf_runtime) -> None:
 def test_sequence_replaced_by_a_new_one(isolated_spf_runtime) -> None:
     old = spf.spawn_task(spf.play_sequence(NPC, [spf.AnimStep("A", until="Hit")]))
     new = spf.spawn_task(spf.play_sequence(NPC, [spf.AnimStep("B", until="Hit")], finish=""))
-    _fire(f"anim:hit@{NPC:x}")
+    _fire(f"anim:hit@{NPC:X}")
     assert old.result.reason == "replaced"
     assert new.result.ok
     assert _played(isolated_spf_runtime) == ["A", "B"]
