@@ -190,6 +190,78 @@ namespace SPF::Engine
 		};
 
 		// ------------------------------------------------------------------
+		// Package deletion guard. A package deleted while an NPC still runs it crashes the game in its
+		// next AI update. Packages of ours, and those a controlled NPC still runs, are kept instead
+		// (a leak of a few hundred bytes), and the log names who was deleting them.
+		// ------------------------------------------------------------------
+		RE::FormID ControlledUserOf(const RE::TESPackage* a_package)
+		{
+			if (g_hotCount.load(std::memory_order_acquire) == 0) return 0;
+			std::vector<RE::FormID> ids;
+			{
+				std::shared_lock lk(g_hotLock);
+				for (const auto& [id, hot] : g_hot) {
+					if (hot.package) ids.push_back(id);
+				}
+			}
+			for (const auto id : ids) {
+				const auto* actor = RE::TESForm::LookupByID<RE::Actor>(id);
+				const auto* process = actor ? actor->GetActorRuntimeData().currentProcess : nullptr;
+				if (!process) continue;
+				if (process->currentPackage.package == a_package ||
+					(process->middleHigh && process->middleHigh->runOncePackage.package == a_package)) {
+					return id;
+				}
+			}
+			return 0;
+		}
+
+		std::string CallerChain()
+		{
+			std::array<void*, 14> frames{};
+			const auto            count = ::RtlCaptureStackBackTrace(2, static_cast<DWORD>(frames.size()), frames.data(), nullptr);
+			std::string           out;
+			for (std::size_t i = 0; i < count; ++i) {
+				HMODULE module = nullptr;
+				char    path[MAX_PATH]{};
+				if (!::GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+						static_cast<LPCSTR>(frames[i]), &module) ||
+					!::GetModuleFileNameA(module, path, MAX_PATH)) {
+					continue;
+				}
+				std::string_view name{ path };
+				if (const auto slash = name.find_last_of('\\'); slash != std::string_view::npos) name.remove_prefix(slash + 1);
+				out += std::format("{}{}+{:X}", out.empty() ? "" : " < ", name,
+					reinterpret_cast<std::uintptr_t>(frames[i]) - reinterpret_cast<std::uintptr_t>(module));
+			}
+			return out;
+		}
+
+		struct DeletePackageHook
+		{
+			static void* thunk(RE::TESPackage* a_this, std::uint32_t a_flags)
+			{
+				const bool ours = PackageFactory::Owns(a_this);
+				const auto user = ours ? 0 : ControlledUserOf(a_this);
+				if (!ours && user == 0) return func(a_this, a_flags);
+
+				static std::atomic<std::uint32_t> reports{ 0 };
+				if (reports.fetch_add(1, std::memory_order_relaxed) < 20) {
+					try {
+						logger::warn("[NpcControl] kept a package from deletion: {:08X}, {}, type {}, flags {:X}, refs {}; by {}",
+							a_this->GetFormID(), ours ? std::string("made by SPF") : std::format("still run by {:08X}", user),
+							static_cast<std::uint32_t>(a_this->packData.packType.underlying()),
+							static_cast<std::uint32_t>(a_this->packData.packFlags.underlying()),
+							static_cast<std::uint32_t>(a_this->refCount), CallerChain());
+					} catch (...) {
+					}
+				}
+				return a_this;
+			}
+			static inline REL::Relocation<decltype(thunk)> func;
+		};
+
+		// ------------------------------------------------------------------
 		// Sneak: the engine's own update compares what the actor should do with what it does.
 		// Setting its two inputs right before that makes the NPC really sneak (body and detection).
 		// ------------------------------------------------------------------
@@ -805,6 +877,12 @@ namespace SPF::Engine
 			UpdateHook::func = slots[0xAD];
 			charVt.write_vfunc(0xAD, UpdateHook::thunk);
 			mask |= kPackage | kSneak;
+
+			REL::Relocation<std::uintptr_t> packageVt{ RE::VTABLE_TESPackage[0] };
+			if (VtableNames(packageVt.address(), "AVTESPackage@@")) {
+				DeletePackageHook::func = reinterpret_cast<const std::uintptr_t*>(packageVt.address())[0];
+				packageVt.write_vfunc(0, DeletePackageHook::thunk);
+			}
 		}
 
 		if (IsVerifiedRuntime()) {

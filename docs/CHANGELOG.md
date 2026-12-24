@@ -2,6 +2,7 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- **Guard against a crash in NPC orders**: the game crashed in `wander` right after `follow_actor` because the NPC's current AI package had already been deleted. SPF's own packages can no longer be deleted by the game, a package that an NPC under an SPF order still runs is kept, and the log names who tried to delete it.
 - **`spf.animation`: scripts hear animations.** `on_animation_event` / `wait_for_animation_event` (graph events such as `weaponSwing`, filtered natively by name and actor), `on_animation_command` (annotation `event.@SPF|name|args` calls a script), `play_animation` (tells whether the actor took it) and `play_sequence` (steps until an event or a time, returns the actor to normal when it breaks off). Hook point from Payload Interpreter.
 - **License: SPF is now GPL-3.0-or-later** (was MIT). CommonLibSSE-NG, linked into both DLLs, is GPL-3 (the old audit was wrong), and the new NPC control uses GPL code. Credits and license texts: `THIRD_PARTY_NOTICES.md`; both files ship in the package.
 - **NPC orders without an ESP**: `travel_to` (reference, cell or point), `follow_actor`, `wander`, and the event `npc_travel_end` (`arrived`, `combat`, `stuck`, `timeout`, `lost`, `dead`, `cancelled`, `refused`). `PackageFactory` assembles a private AI package in memory from a vanilla one; saves never contain it.

@@ -86,7 +86,7 @@ def play_animation(actor_id: int, animation: str | int, target_id: int = 0) -> b
     """Play an animation event (`str`) or an idle form (FormID) and tell if the actor took it.
 
     Unlike `send_animation_event` and `play_idle` it waits for the game's answer: `False` when
-    the actor refused, is dead or not loaded; `None` when the game did not answer.
+    the actor refused (e.g. sits), is dead or not loaded; `None` when the game did not answer.
     """
     event, idle = ("", int(animation)) if isinstance(animation, int) else (str(animation), 0)
     if not event and idle <= 0:

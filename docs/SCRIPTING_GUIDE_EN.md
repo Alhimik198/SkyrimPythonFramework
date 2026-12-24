@@ -743,7 +743,7 @@ async def greet(npc_id: int) -> None:
 - The outcome is a `SequenceResult`: `ok`, `reason`, `completed` (steps passed), `timed_out` (indices of the steps whose `until` never came; the sequence goes on in that case).
 - `reason`: `done`; `refused` — the actor did not take the step, is dead or not loaded; `replaced` — another sequence started on the actor.
 - `finish="IdleStop"` is sent at the end; `finish=""` keeps the last pose. If the sequence breaks off (refusal, error, cancelled task, module reload), `recover="IdleForceDefaultState"` is sent. Nothing is sent when a save is loaded.
-- `play_animation(actor_id, "IdleWave")` is a single start with an answer: `True` — taken, `False` — refused, `None` — the game did not answer. It waits for the game thread, so use `send_animation_event` in handlers that run often.
+- `play_animation(actor_id, "IdleWave")` is a single start with an answer: `True` — taken, `False` — refused, `None` — the game did not answer. A sitting NPC usually refuses: check `spf.get_actor(actor_id).sit_sleep_state` (0 — standing). The call waits for the game thread, so use `send_animation_event` in handlers that run often.
 
 **Good to know:**
 

@@ -59,6 +59,11 @@ namespace SPF::Engine::PackageFactory
 		std::vector<Swap>    g_swaps;
 		std::atomic<bool>    g_hasSwaps{ false };
 
+		std::shared_mutex                  g_ownedLock;
+		std::vector<const RE::TESPackage*> g_owned;  // for Owns(): never shrinks
+
+		// The game deletes a "created" package when its last reference goes. This one is ours for good.
+		constexpr std::uint32_t kOwnReference = 1;
 		constexpr std::uint64_t kReuseDelayMs = 10'000;  // engine job threads may still hold the pointer
 
 		std::uintptr_t VtableOf(const void* a_object) { return *static_cast<const std::uintptr_t*>(a_object); }
@@ -156,6 +161,12 @@ namespace SPF::Engine::PackageFactory
 			// Already in its loaded form: InitItem would read the pointers above as form ids.
 			package->formFlags |= RE::TESForm::RecordFlags::kInitialized;
 
+			package->refCount = kOwnReference;
+			{
+				std::unique_lock lk(g_ownedLock);
+				g_owned.push_back(package);
+			}
+
 			a_entry.package = package;
 			a_entry.source = source;
 			return true;
@@ -166,7 +177,11 @@ namespace SPF::Engine::PackageFactory
 			const auto now = ::GetTickCount64();
 			for (auto& entry : g_entries) {
 				if (entry.kind == a_kind && !entry.used && now - entry.retiredAt > kReuseDelayMs &&
-					entry.package->refCount == 0) {
+					entry.package->refCount == kOwnReference) {
+					if (entry.package->packData.packFlags.any(RE::PACKAGE_DATA::GeneralFlag::kCreated)) {
+						logger::warn("[PackageFactory] {:08X} was marked for deletion by the game or another mod; unmarked", entry.package->GetFormID());
+						entry.package->packData.packFlags.reset(RE::PACKAGE_DATA::GeneralFlag::kCreated);
+					}
 					entry.used = true;
 					entry.actor = a_actorId;
 					return &entry;
@@ -250,6 +265,12 @@ namespace SPF::Engine::PackageFactory
 				entry.retiredAt = ::GetTickCount64();
 			}
 		}
+	}
+
+	bool Owns(const RE::TESPackage* a_package)
+	{
+		std::shared_lock lk(g_ownedLock);
+		return std::ranges::find(g_owned, a_package) != g_owned.end();
 	}
 
 	void BeforeSave()

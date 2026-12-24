@@ -25,6 +25,9 @@ namespace SPF::Engine::PackageFactory
 	// The package is no longer offered to its actor; reused once the engine let go of it.
 	void Retire(RE::TESPackage* a_package);
 
+	// True for a package made here. Any thread.
+	bool Owns(const RE::TESPackage* a_package);
+
 	// A package made here does not exist after a restart, so a save must not name it. While the
 	// game writes one, its actors point at the vanilla package it was made from.
 	void BeforeSave();
