@@ -12,6 +12,7 @@ from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 
 from spf._backend import get_backend
+from spf.api import get_actor
 from spf.events import EventHandler, bus, on
 from spf.tasks import sleep, wait_for_event
 from spf.types import EventContext
@@ -127,6 +128,25 @@ def _generation() -> int:
     return int(get_backend().get_session_info().get("generation", 0))
 
 
+async def _start_step(actor: int, step: AnimStep, still_ours: Callable[[], bool]) -> bool:
+    """Start one step; an actor still busy with an earlier idle is led out of it first."""
+    if play_animation(actor, step.play, step.target_id) is True:
+        return True
+    state = get_actor(actor)
+    if state is None or state.is_dead or state.sit_sleep_state != 0:
+        return False
+    # A looping idle (eating, playing the lute) takes no other animation until it has ended.
+    for leave, tries in (("IdleStop", 5), ("IdleForceDefaultState", 2)):
+        play_animation(actor, leave)
+        for _ in range(tries):
+            await sleep(0.3)
+            if not still_ours():
+                return False
+            if play_animation(actor, step.play, step.target_id) is True:
+                return True
+    return False
+
+
 async def play_sequence(
     actor_id: int,
     steps: Sequence[AnimStep],
@@ -138,6 +158,8 @@ async def play_sequence(
 
     `finish` is the event sent after the last step (`""` keeps the last pose). `recover` is sent
     when the sequence breaks off: a refused step, an error, a cancelled task, a module reload.
+    A step that a standing actor refuses is tried again for about 2 seconds while the actor leaves
+    its current idle.
     """
     actor = int(actor_id)
     plan = list(steps)
@@ -158,8 +180,9 @@ async def play_sequence(
             # predicate rejects everything: this only keeps the native filter open.
             hold = bus.subscribe(key, lambda _ev: None, predicate=lambda _ev: False) if key else 0
             try:
-                if play_animation(actor, step.play, step.target_id) is not True:
-                    return SequenceResult(False, "refused", index, tuple(timed_out))
+                if not await _start_step(actor, step, lambda: _running.get(actor) is token):
+                    reason = "refused" if _running.get(actor) is token else "replaced"
+                    return SequenceResult(False, reason, index, tuple(timed_out))
                 started = True
                 seconds = max(0.0, float(step.seconds))
                 if key:

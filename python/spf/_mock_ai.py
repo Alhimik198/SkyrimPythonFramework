@@ -554,6 +554,10 @@ class InMemoryAiMixin:
         self._record_ai("npc_hold_position", actor_id)
         return self._npc_hold(actor_id, 1 << 2, owner)
 
+    def npc_turn_to(self, actor_id: int, target_id: int, x: float, y: float, owner: str) -> bool:
+        self._record_ai("npc_turn_to", actor_id, target_id, x, y)
+        return self._npc_hold(actor_id, 1 << 2, owner)
+
     def npc_follow_with_offset(
         self,
         actor_id: int,

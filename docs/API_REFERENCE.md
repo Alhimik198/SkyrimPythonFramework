@@ -18,7 +18,7 @@
 - `apply_effect_shader(ref_id: 'int', shader_id: 'int', duration: 'float' = -1.0) -> 'bool'` — Apply a visual `TESEffectShader` onto `ref_id`.
 - `clear_all_crime_gold(faction_id: 'int' = 0) -> 'bool'` — Clear player crime gold for `faction_id` (or all factions when `0`).
 - `clear_expression_override(actor_id: 'int') -> 'bool'` — Clear FaceGen facial expression override on `actor_id`.
-- `clear_furniture(actor_id: 'int') -> 'bool'` — Clear current furniture usage (`AIProcess::ClearFurniture`) on `actor_id`.
+- `clear_furniture(actor_id: 'int') -> 'bool'` — Make a sitting or sleeping NPC stand up; for a standing one, forget its furniture.
 - `clear_headtrack_target(actor_id: 'int', track_type: 'int' = 2, *, default_hold: 'bool' = False) -> 'bool'` — Clear an actor's active headtrack target for `track_type`.
 - `clear_look_at(actor_id: 'int') -> 'PapyrusFuture'` — Invoke `Actor.ClearLookAt` via PapyrusBridge.
 - `clear_quest_alias(quest_id: 'int', alias: 'int | str' = 0, *, alias_id: 'int' = 0, alias_name: 'str' = '') -> 'bool'` — Clear a `ReferenceAlias` on an ESP/ESM quest via native VM dispatch.
@@ -325,6 +325,7 @@
 - `follow_actor(actor_id: 'int', target_id: 'int', min_distance: 'float' = 128.0, max_distance: 'float' = 256.0) -> 'bool'` — Make an NPC follow an actor the way followers do, until released (`"package"`).
 - `force_sneak(actor_id: 'int') -> 'bool'` — Make an NPC sneak, in and out of combat, until released (`"sneak"`).
 - `travel_to(actor_id: 'int', destination: 'int | Sequence[float]', radius: 'float' = 96.0, speed: 'int' = 0, *, stay: 'bool' = False, stop_on_combat: 'bool' = True, timeout: 'float' = 0.0) -> 'bool'` — Send an NPC to a reference, a cell or a point `(x, y, z)`; ends with `npc_travel_end`.
+- `turn_to(actor_id: 'int', target: 'int | Sequence[float]') -> 'bool'` — Turn a loaded NPC to face a reference or a point, then hold the position.
 - `wander(actor_id: 'int', around: 'int | Sequence[float] | None' = None, radius: 'float' = 512.0) -> 'bool'` — Let an NPC live around a place (walk, sit, eat, talk) until released (`"package"`).
 - `get_npc_ai_state(actor_id: 'int') -> 'NpcAiState | None'` — Return the current package, combat targets, sneaking and active SPF controls of an NPC.
 - `get_npc_packages(actor_id: 'int') -> 'list[FormSnapshot] | None'` — Return the AI package list of the NPC's base record, highest priority first.

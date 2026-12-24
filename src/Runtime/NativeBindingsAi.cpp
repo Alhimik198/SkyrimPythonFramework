@@ -213,6 +213,7 @@ namespace SPF::Runtime
 				d["combat_target_id"] = state->combatTarget;
 				d["combat_target_ids"] = state->combatTargets;
 				d["controls"] = state->controls;
+				d["scene_id"] = state->scene;
 				return d;
 			}, py::arg("actor_id"));
 			a_m.def("npc_packages", [](RE::FormID a_actorId) -> py::object {
@@ -234,6 +235,9 @@ namespace SPF::Runtime
 			});
 			a_m.def("npc_hold_position", [](RE::FormID a_actor, std::string a_owner) {
 				return Npc::GetSingleton()->HoldPosition(a_actor, std::move(a_owner));
+			});
+			a_m.def("npc_turn_to", [](RE::FormID a_actor, RE::FormID a_target, float a_x, float a_y, std::string a_owner) {
+				return Npc::GetSingleton()->TurnTo(a_actor, a_target, a_x, a_y, std::move(a_owner));
 			});
 			a_m.def("npc_follow_with_offset", [](RE::FormID a_actor, RE::FormID a_target, float a_x, float a_y, float a_z, float a_catchUp, float a_follow, std::string a_owner) {
 				return Npc::GetSingleton()->FollowWithOffset(a_actor, a_target, a_x, a_y, a_z, a_catchUp, a_follow, std::move(a_owner));

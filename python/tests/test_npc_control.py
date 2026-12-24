@@ -25,6 +25,16 @@ def test_package_list_edit_and_release(isolated_spf_runtime) -> None:
     assert spf.get_npc_packages(0x999) is None
 
 
+def test_turn_to(isolated_spf_runtime) -> None:
+    assert spf.turn_to(NPC, 0x14) and spf.turn_to(NPC, (1, 2, 3))
+    turns = [args for name, args in isolated_spf_runtime.mutations if name == "npc_turn_to"]
+    assert turns == [(NPC, 0x14, 0.0, 0.0), (NPC, 0, 1.0, 2.0)]
+    isolated_spf_runtime.actors[NPC] = {"form_id": NPC}
+    isolated_spf_runtime.npc_ai_states[NPC] = {"scene_id": 7}
+    state = spf.get_npc_ai_state(NPC)
+    assert state is not None and state.controls == ("movement",) and state.scene_id == 7
+
+
 def test_ai_state_reports_controls(isolated_spf_runtime) -> None:
     isolated_spf_runtime.actors[NPC] = {"form_id": NPC}
     isolated_spf_runtime.npc_ai_states[NPC] = {

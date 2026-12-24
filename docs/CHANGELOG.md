@@ -2,6 +2,10 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- `turn_to(npc, target_or_point)`: an NPC turns smoothly to face something and stands; ends with the event `npc_turn_end`.
+- `play_sequence` leads a standing NPC out of its earlier animation instead of failing with `refused`.
+- `clear_furniture` really makes a sitting NPC stand up. It used to leave the NPC frozen in the sitting pose, unable to walk or play animations.
+- `NpcAiState.scene_id`: the scene an NPC takes part in; orders do not work while it plays.
 - `get_references_in_range` skips disabled (invisible) references, such as quest NPCs whose quest has not started; `include_disabled=True` returns them too. Inside `spf.Batch` its `base_form_types` filter was silently ignored; fixed.
 - **Guard against a crash in NPC orders**: the game crashed in `wander` right after `follow_actor` because the NPC's current AI package had already been deleted. SPF's own packages can no longer be deleted by the game, a package that an NPC under an SPF order still runs is kept, and the log names who tried to delete it.
 - **`spf.animation`: scripts hear animations.** `on_animation_event` / `wait_for_animation_event` (graph events such as `weaponSwing`, filtered natively by name and actor), `on_animation_command` (annotation `event.@SPF|name|args` calls a script), `play_animation` (tells whether the actor took it) and `play_sequence` (steps until an event or a time, returns the actor to normal when it breaks off). Hook point from Payload Interpreter.

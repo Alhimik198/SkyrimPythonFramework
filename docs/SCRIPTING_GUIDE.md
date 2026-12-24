@@ -570,6 +570,7 @@ if st and st.in_combat:
 # движение
 spf.hold_position(npc_id)                                    # стоять на месте, ИИ не замирает
 spf.follow_with_offset(npc_id, spf.PLAYER_FORM_ID, x=120, y=-150)   # держаться рядом с целью
+spf.turn_to(npc_id, spf.PLAYER_FORM_ID)                      # повернуться лицом и стоять
 spf.release_npc(npc_id, "movement")
 
 # бой
@@ -589,7 +590,7 @@ spf.release_npc(npc_id)                                      # вернуть в
 | `override_package(npc, package)` | `"package"` | Этот NPC выполняет указанный пакет раньше своего списка |
 | `travel_to`, `follow_actor`, `wander` | `"package"` | Приказы: идти, следовать, бродить (см. ниже) |
 | `set_npc_packages`, `insert_npc_package`, `remove_npc_package` | `"packages"` | Правка списка пакетов базовой записи; индекс 0 — высший приоритет |
-| `hold_position`, `follow_with_offset` | `"movement"` | Стоять на месте или держаться на смещении от цели |
+| `hold_position`, `turn_to`, `follow_with_offset` | `"movement"` | Стоять на месте, повернуться к цели или держаться на смещении от неё |
 | `pin_combat_target(npc, target)` | `"target"` | Закрепить цель в бою; если боя с ней нет, начинает его |
 | `block_combat(npc, seconds, stop_current=True)` | `"combat"` | Не давать начать бой указанное время |
 | `deny_combat_actions(npc, ...)` | `"actions"` | Запретить `melee`, `ranged`, `spell`, `shout`, `block`, `potion`, `flight` |
@@ -681,7 +682,10 @@ def forget(_ev):
 - **Перед удалением самого SPF** снимите управление и сохранитесь: без фреймворка изменённые характеристики в сейве вернуть некому.
 - `"packages"` и `"voice"` меняют **базовую** запись: изменение получат все копии этого NPC. Для одного персонажа берите `override_package`.
 - `override_package` стоит выше обычного распорядка, но бой, диалог и сцены квестов по-прежнему важнее. Условия и расписание самого пакета при этом не проверяются.
-- `hold_position` и `follow_with_offset` требуют загруженного NPC. Смещение задаётся в единицах игры, как в `KeepOffsetFromActor` из Papyrus. Они взаимно заменяют друг друга. Если NPC выгрузился вместе с локацией и вернулся, вызовите функцию ещё раз.
+- `hold_position` и `follow_with_offset` требуют загруженного NPC. Смещение задаётся в единицах игры, как в `KeepOffsetFromActor` из Papyrus. Они и `turn_to` взаимно заменяют друг друга. Если NPC выгрузился вместе с локацией и вернулся, вызовите функцию ещё раз.
+- `turn_to(npc, цель_или_точка)` плавно поворачивает NPC и оставляет стоять. Конец поворота — событие `npc_turn_end`: `actor_id`, `result` (`done`, `timeout`, `lost`, `cancelled`, `refused`), `degrees_left`.
+- Пока NPC участвует в сцене (песня барда, сцена квеста), приказы и пакеты он не выполняет. Проверьте `spf.get_npc_ai_state(npc_id).scene_id`: 0 — сцены нет.
+- `clear_furniture(npc)` поднимает сидящего NPC. Перед приказами она не нужна: `travel_to`, `follow_actor` и `wander` поднимают его сами.
 - Цель закрепляется, пока она жива, загружена и известна группе NPC. Если он её потерял, выбирает движок.
 - Запрет всех атак не прекращает бой: NPC продолжит двигаться и уклоняться. Чтобы бой закончился, нужен `block_combat`.
 - `block_combat` не мешает другим нападать на этого NPC.
@@ -743,6 +747,7 @@ async def greet(npc_id: int) -> None:
 | `target_id` | цель для формы IDLE |
 
 - Итог — `SequenceResult`: `ok`, `reason`, `completed` (сколько шагов пройдено), `timed_out` (номера шагов, где `until` не пришёл; последовательность при этом идёт дальше).
+- Стоящий актёр, занятый прошлой анимацией (ест, играет на лютне), сначала выводится из неё: отказ шага проверяется повторно около 2 секунд.
 - `reason`: `done`; `refused` — актёр не принял шаг, мёртв или не загружен; `replaced` — на нём началась другая последовательность.
 - В конце отправляется `finish="IdleStop"`; `finish=""` оставит последнюю позу. Если всё прервалось (отказ, ошибка, отмена задачи, перезагрузка модуля), отправляется `recover="IdleForceDefaultState"`. При загрузке сейва ничего не отправляется.
 - `play_animation(actor_id, "IdleWave")` — один запуск с ответом: `True` — принято, `False` — отказ, `None` — игра не ответила. Сидящий NPC обычно отказывает: проверьте `spf.get_actor(actor_id).sit_sleep_state` (0 — стоит). Вызов ждёт игровой поток, поэтому в частых обработчиках берите `send_animation_event`.
@@ -751,6 +756,8 @@ async def greet(npc_id: int) -> None:
 
 - Скрипт узнаёт о событии примерно на следующем кадре. Для эффектов, звука и заклинаний этого достаточно; отменить или изменить сам удар уже поздно.
 - Приходят события, которые выдаёт граф анимации. Имя, отправленное через `send_animation_event`, само по себе событием не станет.
+- Проверены в игре на обычных NPC. Разовые: `IdleWave`, `IdleApplaud2`, `IdleSalute`, `IdleSilentBow`, `IdleComeThisWay`, `IdleWipeBrow`, `IdleLaugh`, `IdleCivilWarCheer`, `IdlePointClose`, `IdleGive`, `IdleTake`, `IdlePickup_Ground`, `IdleExamine`, `IdleDrinkPotion`, `IdleCiceroDance1`, `IdleCiceroDance2`, `IdleCiceroDance3`. Длятся до `IdleStop`: `IdleEatingStandingStart`, `IdleDrinkingStandingStart`, `IdleLuteStart`, `IdleFluteStart`, `IdleDrumStart`, `IdleHammerWallEnter`, `IdlePrayCrouchedEnter`, `IdleWarmHandsCrouched`, `IdleHandsBehindBack`, `IdleSitCrossLeggedEnter`, `IdleLayDownEnter`, `IdleCowerEnter`, `IdleStudy`, `IdleNoteRead`.
+- Пока NPC держит длящаяся анимация, другую он не примет: сначала `IdleStop`, потом около секунды паузы. `play_sequence` делает это сама.
 - У NPC анимацию может перебить его ИИ. Поставьте на время `spf.hold_position(npc_id)`.
 - Имена событий у людей и существ разные. Те, что есть только в модах, без этих модов не сработают.
 - Новые файлы анимаций так не добавить: их подключают Open Animation Replacer или Nemesis.
@@ -1366,6 +1373,7 @@ my_module._ouch(ev)
 | `projectile_impact` | кадр первого попадания заряда: `ref_id`, `base_id`, `shooter_id`, `shooter_is_player`, `kind` (`arrow`, `missile`, `grenade`, `beam`, `flame`, `cone`, `barrier`), `origin`, `prev_pos`, `pos`, `velocity` (`{x,y,z}`), `living_time`, `impact_pos`, `impact_ref_id` (0 = земля/статика). У травы и крон нет коллизии: проверяйте отрезок `prev_pos -> impact_pos` сами |
 | `anim:…`, `animcmd:…` | события и команды анимаций: `actor_id`, `event`, `payload`, `actor_is_player`; у команд ещё `command`, `args`. Подписка — через `on_animation_event` и `on_animation_command` |
 | `npc_travel_end` | поход `travel_to` закончен: `actor_id`, `result`, `arrived`, `destination_id` (0 для точки), `seconds`, `pos` (`{x,y,z}`), `owner` (id модуля) |
+| `npc_turn_end` | поворот `turn_to` закончен: `actor_id`, `result`, `degrees_left`, `owner` |
 | `projectile_expired` | заряд исчез без попадания; те же поля без `impact_*` |
 | `pre_health_damage` | `target_id`, `attacker_id`, `target_is_player`, `attacker_is_player`, `original_damage`, `final_damage`, `cancelled`, `matched_rules` |
 | `key_down` | `vk`, `scan_code`, `key`, `shift`, `ctrl`, `alt` |

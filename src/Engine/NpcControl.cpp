@@ -12,6 +12,8 @@
 
 #include "Engine/NpcControl.h"
 
+#include <numbers>
+
 #include "Core/Diagnostics.h"
 #include "Engine/EventBridge.h"
 #include "Engine/GameThreadDispatcher.h"
@@ -97,8 +99,17 @@ namespace SPF::Engine
 			float                     still{ 0.0f };
 			RE::NiPoint3              lastPos;
 		};
+		struct Turn
+		{
+			RE::FormID    target{ 0 };  // 0 = the point
+			float         x{ 0.0f };
+			float         y{ 0.0f };
+			std::uint64_t until{ 0 };
+			std::string   owner;
+		};
 		struct Cold
 		{
+			std::optional<Turn>                  turn;
 			std::optional<Order>                 order;
 			std::map<std::uint32_t, std::string> owners;  // Facet -> owner
 			bool                                 sneakWas{ false };
@@ -133,6 +144,9 @@ namespace SPF::Engine
 		std::vector<Undo>                            g_pending;
 		std::atomic<bool>                            g_pendingLive{ false };  // retry from OnFrame
 		std::atomic<bool>                            g_travelling{ false };   // OnFrame watches the orders
+		std::atomic<bool>                            g_turning{ false };
+		constexpr float                              kTurnedEnough = 0.07f;  // 4 degrees
+		constexpr std::uint64_t                      kTurnTimeoutMs = 5'000;
 		std::uint64_t                                g_lastWatch{ 0 };
 
 		// ------------------------------------------------------------------
@@ -487,11 +501,11 @@ namespace SPF::Engine
 		}
 
 		void NativeKeepOffset(RE::Actor* a_actor, const RE::ActorHandle& a_target, const RE::NiPoint3& a_offset,
-			float a_catchUp, float a_follow)
+			float a_catchUp, float a_follow, float a_turn = 0.0f)
 		{
 			using func_t = void (*)(RE::Actor*, const RE::ActorHandle&, const RE::NiPoint3&, const RE::NiPoint3&, float, float);
 			static REL::Relocation<func_t> func{ RELOCATION_ID(36870, 37894) };
-			const RE::NiPoint3             angle{};
+			const RE::NiPoint3             angle{ 0.0f, 0.0f, a_turn };
 			func(a_actor, a_target, a_offset, angle, a_catchUp, a_follow);
 		}
 
@@ -500,6 +514,22 @@ namespace SPF::Engine
 			using func_t = void (*)(RE::Actor*);
 			static REL::Relocation<func_t> func{ RELOCATION_ID(36871, 37895) };
 			func(a_actor);
+		}
+
+		void EmitTurnEnd(RE::FormID a_id, const char* a_result, float a_left, const std::string& a_owner)
+		{
+			EventBridge::GetSingleton()->EmitSyntheticEvent("npc_turn_end", "native",
+				nlohmann::json{ { "actor_id", a_id }, { "result", a_result },
+					{ "degrees_left", a_left * 180.0f / std::numbers::pi_v<float> }, { "owner", a_owner } });
+		}
+
+		// Another movement order, or a release, takes over: whoever waits for the turn must hear it.
+		void CancelTurn(RE::FormID a_id, Cold& a_cold)
+		{
+			if (!a_cold.turn) return;
+			const auto owner = a_cold.turn->owner;
+			a_cold.turn.reset();
+			EmitTurnEnd(a_id, "cancelled", 0.0f, owner);
 		}
 
 		void ReleaseMovement(RE::Actor* a_actor)
@@ -762,7 +792,10 @@ namespace SPF::Engine
 				EditHot(a_id, [](Hot& h) { h.sneak = false; });
 				if (actor) ClearSneakInputs(actor, cold.sneakWas);
 			}
-			if (take(NpcControl::kMovement) && actor) ReleaseMovement(actor);
+			if (take(NpcControl::kMovement)) {
+				CancelTurn(a_id, cold);
+				if (actor) ReleaseMovement(actor);
+			}
 			if (take(NpcControl::kHome)) {
 				if (actor && cold.home) WriteHome(actor, *cold.home);
 				cold.home.reset();
@@ -809,6 +842,53 @@ namespace SPF::Engine
 			}
 		}
 
+		void StandStill(RE::Actor* a_actor)
+		{
+			NativeKeepOffset(a_actor, a_actor->GetHandle(), RE::NiPoint3{}, 20.0f, 10.0f);
+			NativeSetDontMove(a_actor, true);
+		}
+
+		// Keeping an offset of an angle from itself makes an actor turn. Fed the angle that is left,
+		// it slows down by itself near the end.
+		void WatchTurns()
+		{
+			bool any = false;
+			for (auto& [id, cold] : g_cold) {
+				if (!cold.turn) continue;
+				const char* result = nullptr;
+				float       left = 0.0f;
+				auto*       actor = ControllableNpc(id);
+				auto        x = cold.turn->x;
+				auto        y = cold.turn->y;
+				if (cold.turn->target) {
+					if (const auto* target = RE::TESForm::LookupByID<RE::TESObjectREFR>(cold.turn->target); target && !target->IsDeleted()) {
+						x = target->GetPositionX();
+						y = target->GetPositionY();
+					} else {
+						result = "lost";
+					}
+				}
+				if (!actor || actor->IsDead() || !actor->Is3DLoaded()) result = "lost";
+				if (!result) {
+					left = std::remainder(std::atan2(x - actor->GetPositionX(), y - actor->GetPositionY()) - actor->data.angle.z, 2.0f * std::numbers::pi_v<float>);
+					if (std::abs(left) <= kTurnedEnough) {
+						result = "done";
+					} else if (NowMs() >= cold.turn->until) {
+						result = "timeout";
+					}
+				}
+				if (!result) {
+					any = true;
+					NativeKeepOffset(actor, actor->GetHandle(), RE::NiPoint3{}, 20.0f, 10.0f, left);
+					continue;
+				}
+				cold.turn.reset();
+				if (actor && !actor->IsDead() && actor->Is3DLoaded()) StandStill(actor);
+				EmitTurnEnd(id, result, left, cold.owners[NpcControl::kMovement]);
+			}
+			g_turning.store(any, std::memory_order_release);
+		}
+
 		// The world is going away: keep the packages for reuse, touch nothing in it.
 		void AbandonOrders()
 		{
@@ -816,6 +896,7 @@ namespace SPF::Engine
 				if (cold.order) PackageFactory::Retire(cold.order->package);
 			}
 			g_travelling.store(false, std::memory_order_release);
+			g_turning.store(false, std::memory_order_release);
 			PackageFactory::ForgetSwaps();
 		}
 
@@ -941,6 +1022,7 @@ namespace SPF::Engine
 				out.packageType = static_cast<std::int32_t>(pkg->packData.packType.underlying());
 				if (rt.currentProcess) out.procedureIndex = rt.currentProcess->currentPackage.currentProcedureIndex;
 			}
+			if (const auto* scene = actor->GetCurrentScene()) out.scene = scene->GetFormID();
 			out.sneaking = actor->IsSneaking();
 			out.inCombat = actor->IsInCombat();
 			if (const auto target = rt.currentCombatTarget.get()) out.combatTarget = target->GetFormID();
@@ -1123,9 +1205,28 @@ namespace SPF::Engine
 		return Post("NpcHoldPosition", [=]() {
 			auto* actor = ControllableNpc(a_actorId);
 			if (!actor || actor->IsDead() || !actor->Is3DLoaded()) return Refused("hold_position", a_actorId);
-			g_cold[a_actorId].owners[kMovement] = a_owner;
-			NativeKeepOffset(actor, actor->GetHandle(), RE::NiPoint3{}, 20.0f, 10.0f);
-			NativeSetDontMove(actor, true);
+			auto& cold = g_cold[a_actorId];
+			CancelTurn(a_actorId, cold);
+			cold.owners[kMovement] = a_owner;
+			StandStill(actor);
+		});
+	}
+
+	bool NpcControl::TurnTo(RE::FormID a_actorId, RE::FormID a_targetId, float a_x, float a_y, std::string a_owner)
+	{
+		if (!a_actorId || a_actorId == a_targetId || !std::isfinite(a_x) || !std::isfinite(a_y) || !(SupportedFacets() & kMovement)) return false;
+		return Post("NpcTurnTo", [=]() {
+			auto* actor = ControllableNpc(a_actorId);
+			if (!actor || actor->IsDead() || !actor->Is3DLoaded()) {
+				EmitTurnEnd(a_actorId, "refused", 0.0f, a_owner);
+				return Refused("turn_to", a_actorId);
+			}
+			auto& cold = g_cold[a_actorId];
+			if (cold.owners.contains(kMovement)) NativeSetDontMove(actor, false);  // was holding
+			cold.owners[kMovement] = a_owner;
+			CancelTurn(a_actorId, cold);
+			cold.turn = Turn{ a_targetId, a_x, a_y, NowMs() + kTurnTimeoutMs, a_owner };
+			g_turning.store(true, std::memory_order_release);
 		});
 	}
 
@@ -1144,6 +1245,7 @@ namespace SPF::Engine
 				return Refused("follow_with_offset", a_actorId);
 			}
 			auto& owners = g_cold[a_actorId].owners;
+			CancelTurn(a_actorId, g_cold[a_actorId]);
 			if (owners.contains(kMovement)) NativeSetDontMove(actor, false);  // was holding
 			owners[kMovement] = a_owner;
 			NativeKeepOffset(actor, target->GetHandle(), RE::NiPoint3{ a_x, a_y, a_z },
@@ -1323,6 +1425,12 @@ namespace SPF::Engine
 			const auto                        now = NowMs();
 			auto                              due = nextWatch.load(std::memory_order_relaxed);
 			if (now >= due && nextWatch.compare_exchange_strong(due, now + 250)) Post("NpcWatchTravel", WatchTravel);
+		}
+		if (g_turning.load(std::memory_order_acquire) && !EventBridge::GetSingleton()->IsGamePaused()) {
+			static std::atomic<std::uint64_t> nextTurn{ 0 };
+			const auto                        now = NowMs();
+			auto                              due = nextTurn.load(std::memory_order_relaxed);
+			if (now >= due && nextTurn.compare_exchange_strong(due, now + 30)) Post("NpcWatchTurns", WatchTurns);
 		}
 		if (!g_pendingLive.load(std::memory_order_acquire)) return;
 		static std::atomic<std::uint64_t> next{ 0 };

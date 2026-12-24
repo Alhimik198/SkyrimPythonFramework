@@ -256,6 +256,7 @@ from spf.npc_control import (
     set_npc_packages,
     set_voice_type,
     travel_to,
+    turn_to,
     wander,
 )
 from spf.plugins import (
@@ -572,6 +573,7 @@ __all__ = [
     "follow_actor",
     "force_sneak",
     "travel_to",
+    "turn_to",
     "wander",
     "get_npc_ai_state",
     "get_npc_packages",

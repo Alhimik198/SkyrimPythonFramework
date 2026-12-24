@@ -66,6 +66,7 @@ namespace SPF::Engine
 			RE::FormID                 combatTarget{ 0 };
 			std::vector<RE::FormID>    combatTargets;
 			std::uint32_t              controls{ 0 };  // Facet mask held through SPF
+			RE::FormID                 scene{ 0 };     // scene the actor takes part in; it outranks orders
 		};
 
 		static NpcControl* GetSingleton();
@@ -82,6 +83,9 @@ namespace SPF::Engine
 		bool EditPackages(RE::FormID a_actorId, std::uint32_t a_mode, std::vector<RE::FormID> a_packages,
 			std::int32_t a_index, std::string a_owner);
 		bool HoldPosition(RE::FormID a_actorId, std::string a_owner);
+		// Turns towards a reference, or a point when a_targetId is 0, then holds the position.
+		// Ends with the event npc_turn_end.
+		bool TurnTo(RE::FormID a_actorId, RE::FormID a_targetId, float a_x, float a_y, std::string a_owner);
 		bool FollowWithOffset(RE::FormID a_actorId, RE::FormID a_targetId, float a_x, float a_y, float a_z,
 			float a_catchUpRadius, float a_followRadius, std::string a_owner);
 		bool PinCombatTarget(RE::FormID a_actorId, RE::FormID a_targetId, std::string a_owner);
@@ -114,7 +118,7 @@ namespace SPF::Engine
 		bool Release(RE::FormID a_actorId, std::uint32_t a_facets);
 		bool ReleaseOwner(std::string a_owner);
 
-		void OnFrame();           // any thread: watches travel orders, retries undo of unloaded actors
+		void OnFrame();           // any thread: watches travel orders and turns, retries undo of unloaded actors
 		void OnSaving();          // the game is about to write a save
 		void OnPreLoad();         // the running world is about to be discarded
 		void OnRevert();          // base records back to their originals, all state dropped

@@ -3,6 +3,7 @@
 from __future__ import annotations
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
+from spf.api import get_actor
 from spf.events import EventHandler, bus, on
 from spf.tasks import sleep, wait_for_event
 from spf.types import EventContext
@@ -40,6 +41,7 @@ class SequenceResult:
     timed_out: tuple[int, ...] = ...
 
 def _generation() -> int: ...
+async def _start_step(actor: int, step: AnimStep, still_ours: Callable[[], bool]) -> bool: ...
 async def play_sequence(
     actor_id: int,
     steps: Sequence[AnimStep],

@@ -262,7 +262,7 @@ def stop_current_idle(actor_id: int, *, force: bool = True) -> bool:
 
 
 def clear_furniture(actor_id: int) -> bool:
-    """Clear current furniture usage (`AIProcess::ClearFurniture`) on `actor_id`."""
+    """Make a sitting or sleeping NPC stand up; for a standing one, forget its furniture."""
     return bool(get_backend().clear_furniture(int(actor_id)))
 
 

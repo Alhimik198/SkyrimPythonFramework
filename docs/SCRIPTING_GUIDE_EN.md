@@ -570,6 +570,7 @@ if st and st.in_combat:
 # movement
 spf.hold_position(npc_id)                                    # stand still; the AI is not frozen
 spf.follow_with_offset(npc_id, spf.PLAYER_FORM_ID, x=120, y=-150)   # stay near a target
+spf.turn_to(npc_id, spf.PLAYER_FORM_ID)                      # turn to face it and stand
 spf.release_npc(npc_id, "movement")
 
 # combat
@@ -589,7 +590,7 @@ spf.release_npc(npc_id)                                      # put everything ba
 | `override_package(npc, package)` | `"package"` | This NPC runs the given package ahead of its own list |
 | `travel_to`, `follow_actor`, `wander` | `"package"` | Orders: go, follow, wander (see below) |
 | `set_npc_packages`, `insert_npc_package`, `remove_npc_package` | `"packages"` | Edit the base record's package list; index 0 has the highest priority |
-| `hold_position`, `follow_with_offset` | `"movement"` | Stand still, or stay at an offset from a target |
+| `hold_position`, `turn_to`, `follow_with_offset` | `"movement"` | Stand still, turn to a target, or stay at an offset from it |
 | `pin_combat_target(npc, target)` | `"target"` | Keep one combat target; starts the fight if there is none with it |
 | `block_combat(npc, seconds, stop_current=True)` | `"combat"` | Refuse to start combat for the given time |
 | `deny_combat_actions(npc, ...)` | `"actions"` | Forbid `melee`, `ranged`, `spell`, `shout`, `block`, `potion`, `flight` |
@@ -681,7 +682,10 @@ def forget(_ev):
 - **Before removing SPF itself**, release the controls and save: without the framework nothing can restore actor values changed in that save.
 - `"packages"` and `"voice"` change the **base** record, so every copy of that NPC is affected. For one character use `override_package`.
 - `override_package` ranks above the normal schedule, but combat, dialogue and quest scenes still come first. The package's own conditions and schedule are not checked.
-- `hold_position` and `follow_with_offset` need a loaded NPC. The offset is in game units, as in Papyrus `KeepOffsetFromActor`. Each replaces the other. If the NPC was unloaded with its cell and came back, call the function again.
+- `hold_position` and `follow_with_offset` need a loaded NPC. The offset is in game units, as in Papyrus `KeepOffsetFromActor`. They and `turn_to` replace each other. If the NPC was unloaded with its cell and came back, call the function again.
+- `turn_to(npc, target_or_point)` turns the NPC smoothly and leaves it standing. The turn ends with the event `npc_turn_end`: `actor_id`, `result` (`done`, `timeout`, `lost`, `cancelled`, `refused`), `degrees_left`.
+- While an NPC takes part in a scene (a bard's song, a quest scene), it does not follow orders or packages. Check `spf.get_npc_ai_state(npc_id).scene_id`: 0 means no scene.
+- `clear_furniture(npc)` makes a sitting NPC stand up. You do not need it before orders: `travel_to`, `follow_actor` and `wander` get the NPC up themselves.
 - A target stays pinned while it is alive, loaded and known to the NPC's group. If the NPC has lost it, the engine chooses.
 - Denying every attack does not end a fight: the NPC keeps moving and dodging. Use `block_combat` to end it.
 - `block_combat` does not stop others from attacking the NPC.
@@ -743,6 +747,7 @@ async def greet(npc_id: int) -> None:
 | `target_id` | target for an IDLE form |
 
 - The outcome is a `SequenceResult`: `ok`, `reason`, `completed` (steps passed), `timed_out` (indices of the steps whose `until` never came; the sequence goes on in that case).
+- A standing actor busy with an earlier animation (eating, playing the lute) is led out of it first: a refused step is tried again for about 2 seconds.
 - `reason`: `done`; `refused` — the actor did not take the step, is dead or not loaded; `replaced` — another sequence started on the actor.
 - `finish="IdleStop"` is sent at the end; `finish=""` keeps the last pose. If the sequence breaks off (refusal, error, cancelled task, module reload), `recover="IdleForceDefaultState"` is sent. Nothing is sent when a save is loaded.
 - `play_animation(actor_id, "IdleWave")` is a single start with an answer: `True` — taken, `False` — refused, `None` — the game did not answer. A sitting NPC usually refuses: check `spf.get_actor(actor_id).sit_sleep_state` (0 — standing). The call waits for the game thread, so use `send_animation_event` in handlers that run often.
@@ -751,6 +756,8 @@ async def greet(npc_id: int) -> None:
 
 - The script learns about an event roughly one frame later. That is enough for effects, sounds and spells, but too late to cancel or change the hit itself.
 - You receive the events that the animation graph emits. A name sent with `send_animation_event` does not become an event by itself.
+- Checked in the game on ordinary NPCs. One-shot: `IdleWave`, `IdleApplaud2`, `IdleSalute`, `IdleSilentBow`, `IdleComeThisWay`, `IdleWipeBrow`, `IdleLaugh`, `IdleCivilWarCheer`, `IdlePointClose`, `IdleGive`, `IdleTake`, `IdlePickup_Ground`, `IdleExamine`, `IdleDrinkPotion`, `IdleCiceroDance1`, `IdleCiceroDance2`, `IdleCiceroDance3`. Lasting until `IdleStop`: `IdleEatingStandingStart`, `IdleDrinkingStandingStart`, `IdleLuteStart`, `IdleFluteStart`, `IdleDrumStart`, `IdleHammerWallEnter`, `IdlePrayCrouchedEnter`, `IdleWarmHandsCrouched`, `IdleHandsBehindBack`, `IdleSitCrossLeggedEnter`, `IdleLayDownEnter`, `IdleCowerEnter`, `IdleStudy`, `IdleNoteRead`.
+- While a lasting animation holds an NPC, it takes no other one: send `IdleStop`, then wait about a second. `play_sequence` does this itself.
 - An NPC's AI may interrupt the animation. Use `spf.hold_position(npc_id)` meanwhile.
 - People and creatures have different event names. Names that only mods add do not work without those mods.
 - New animation files cannot be added this way: Open Animation Replacer or Nemesis does that.
@@ -1366,6 +1373,7 @@ Fields common to many events: `*_id` — FormID (0 if none); `*_is_player` — b
 | `projectile_impact` | fires the frame a projectile first hits something: `ref_id`, `base_id`, `shooter_id`, `shooter_is_player`, `kind` (`arrow`, `missile`, `grenade`, `beam`, `flame`, `cone`, `barrier`), `origin`, `prev_pos`, `pos`, `velocity` (each `{x,y,z}`), `living_time`, `impact_pos`, `impact_ref_id` (0 = ground/static). Grass and tree crowns have no collision: test the leg `prev_pos -> impact_pos` yourself |
 | `anim:…`, `animcmd:…` | animation events and commands: `actor_id`, `event`, `payload`, `actor_is_player`; commands add `command`, `args`. Subscribe with `on_animation_event` and `on_animation_command` |
 | `npc_travel_end` | a `travel_to` journey is over: `actor_id`, `result`, `arrived`, `destination_id` (0 for a point), `seconds`, `pos` (`{x,y,z}`), `owner` (module id) |
+| `npc_turn_end` | a `turn_to` turn is over: `actor_id`, `result`, `degrees_left`, `owner` |
 | `projectile_expired` | a projectile vanished without any impact; same fields without `impact_*` |
 | `pre_health_damage` | `target_id`, `attacker_id`, `target_is_player`, `attacker_is_player`, `original_damage`, `final_damage`, `cancelled`, `matched_rules` |
 | `key_down` | `vk`, `scan_code`, `key`, `shift`, `ctrl`, `alt` |

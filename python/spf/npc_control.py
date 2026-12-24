@@ -75,6 +75,9 @@ class NpcAiState:
     combat_target_id: int
     combat_target_ids: tuple[int, ...]
     controls: tuple[str, ...]
+    # The scene the NPC takes part in (a bard's song, a quest scene), 0 = none. While it plays,
+    # the NPC ignores orders.
+    scene_id: int = 0
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> NpcAiState:
@@ -90,6 +93,7 @@ class NpcAiState:
             combat_target_id=int(data.get("combat_target_id", 0)),
             combat_target_ids=tuple(int(i) for i in data.get("combat_target_ids", ())),
             controls=_names(int(data.get("controls", 0))),
+            scene_id=int(data.get("scene_id", 0)),
         )
 
 
@@ -206,6 +210,18 @@ def remove_npc_package(actor_id: int, package_id: int) -> bool:
 def hold_position(actor_id: int) -> bool:
     """Make a loaded NPC stand still, without freezing its AI, until released (`"movement"`)."""
     return bool(get_backend().npc_hold_position(int(actor_id), _owner()))
+
+
+def turn_to(actor_id: int, target: int | Sequence[float]) -> bool:
+    """Turn a loaded NPC to face a reference or a point, then hold the position.
+
+    Takes up to a second or two and ends with the event `npc_turn_end`: `actor_id`, `result`
+    (`"done"`, `"timeout"`, `"lost"`, `"cancelled"`, `"refused"`), `degrees_left`. Release with
+    `"movement"`.
+    """
+    form_id, point = _place(target)
+    x, y = (point[0], point[1]) if point else (0.0, 0.0)
+    return bool(get_backend().npc_turn_to(int(actor_id), form_id, x, y, _owner()))
 
 
 def follow_with_offset(
