@@ -2,6 +2,9 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- `release_npc` no longer drops the controls that other modules hold on the NPC; `force=True` does.
+- `play_sequence` works on seated NPCs (eating, drinking, reading at a table) and never throws them out of the chair.
+- `play_sequence` waits for an actor that is still kneeling or lying down before it ends that pose.
 - `use_furniture(npc, furniture)`: an NPC walks to the chosen chair, bed or workbench and uses it until released; ends with `npc_travel_end`.
 - `stop_animation(npc)` ends any lasting animation, also kneeling, lying and cowering ones that ignore `IdleStop`; `play_sequence` uses it.
 - `spf.Batch` reads `get_ref_details` and `get_npc_ai_state`.

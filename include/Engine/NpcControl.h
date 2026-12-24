@@ -118,7 +118,8 @@ namespace SPF::Engine
 		bool Follow(RE::FormID a_actorId, RE::FormID a_targetId, float a_min, float a_max, std::string a_owner);
 		bool Wander(RE::FormID a_actorId, Where a_where, float a_radius, std::string a_owner);
 
-		bool Release(RE::FormID a_actorId, std::uint32_t a_facets);
+		// Only what a_owner holds; with a_force, whoever holds it.
+		bool Release(RE::FormID a_actorId, std::uint32_t a_facets, std::string a_owner, bool a_force);
 		bool ReleaseOwner(std::string a_owner);
 
 		void OnFrame();           // any thread: watches travel orders and turns, retries undo of unloaded actors

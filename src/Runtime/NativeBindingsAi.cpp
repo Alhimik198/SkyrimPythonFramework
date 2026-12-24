@@ -287,8 +287,8 @@ namespace SPF::Runtime
 			a_m.def("npc_wander", [](RE::FormID a_actor, RE::FormID a_form, Point a_point, float a_radius, std::string a_owner) {
 				return Npc::GetSingleton()->Wander(a_actor, where(a_form, a_point), a_radius, std::move(a_owner));
 			});
-			a_m.def("npc_release", [](RE::FormID a_actor, std::uint32_t a_facets) {
-				return Npc::GetSingleton()->Release(a_actor, a_facets);
+			a_m.def("npc_release", [](RE::FormID a_actor, std::uint32_t a_facets, std::string a_owner, bool a_force) {
+				return Npc::GetSingleton()->Release(a_actor, a_facets, std::move(a_owner), a_force);
 			});
 			a_m.def("npc_release_owner", [](std::string a_owner) {
 				return Npc::GetSingleton()->ReleaseOwner(std::move(a_owner));

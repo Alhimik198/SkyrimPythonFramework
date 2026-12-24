@@ -619,10 +619,11 @@ class InMemoryAiMixin:
         if not held:
             self.npc_controls.pop(actor_id, None)
 
-    def npc_release(self, actor_id: int, facets: int) -> bool:
+    def npc_release(self, actor_id: int, facets: int, owner: str, force: bool) -> bool:
         self._record_ai("npc_release", actor_id, facets)
         held = self.npc_controls.get(int(actor_id), {})
-        self._npc_drop(int(actor_id), [bit for bit in held if bit & facets])
+        ours = [bit for bit, who in held.items() if bit & facets and (force or who == owner)]
+        self._npc_drop(int(actor_id), ours)
         return bool(actor_id)
 
     def npc_release_owner(self, owner: str) -> bool:

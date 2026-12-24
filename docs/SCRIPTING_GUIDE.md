@@ -692,6 +692,8 @@ def forget(_ev):
 - Запрет всех атак не прекращает бой: NPC продолжит двигаться и уклоняться. Чтобы бой закончился, нужен `block_combat`.
 - `block_combat` не мешает другим нападать на этого NPC.
 - Не держите через `override_actor_values` текущие `Health`, `Magicka`, `Stamina`: при возврате NPC может погибнуть.
+- `release_npc` снимает только то, что поставил ваш модуль: приказ другого модуля останется. Снять всё — `release_npc(npc, force=True)`.
+- Прежде чем брать NPC, проверьте `spf.get_npc_ai_state(npc_id).controls`: если список не пуст, им уже управляет какой-то модуль.
 - Если одним и тем же управляют два модуля, действует последний вызов. Исходное состояние запоминается один раз и не теряется.
 - На игрока эти функции не действуют.
 - Поддерживаются 1.5.97, 1.6.1170 и 1.6.1179. На других версиях движение, цель, блок боя и запрет действий выключены, и функция вернёт `False`. Что доступно, скажет `spf.npc_control_support()`.
@@ -749,7 +751,7 @@ async def greet(npc_id: int) -> None:
 | `target_id` | цель для формы IDLE |
 
 - Итог — `SequenceResult`: `ok`, `reason`, `completed` (сколько шагов пройдено), `timed_out` (номера шагов, где `until` не пришёл; последовательность при этом идёт дальше).
-- Актёр, занятый прошлой анимацией (ест, играет на лютне, стоит на коленях), сначала выводится из неё: обычно меньше секунды, с земли — до 5 секунд. Сидящий на мебели остаётся сидеть, и шаг, который он не принял, даёт `refused`.
+- Актёр, занятый прошлой анимацией (ест, играет на лютне, стоит на коленях), сначала выводится из неё: обычно меньше секунды, с земли — до 8 секунд. Сидящий на мебели остаётся сидеть: ему шаг предлагается несколько раз, потому что он сам крутит мелкие анимации и во время них ничего не принимает.
 - `reason`: `done`; `refused` — актёр не принял шаг, мёртв или не загружен; `replaced` — на нём началась другая последовательность.
 - В конце отправляется `finish="IdleStop"`; `finish=""` оставит последнюю позу. Если всё прервалось (отказ, ошибка, отмена задачи, перезагрузка модуля), отправляется `recover="IdleForceDefaultState"`. При загрузке сейва ничего не отправляется.
 - `play_animation(actor_id, "IdleWave")` — один запуск с ответом: `True` — принято, `False` — отказ, `None` — игра не ответила. Сидящий NPC обычно отказывает: проверьте `spf.get_actor(actor_id).sit_sleep_state` (0 — стоит). Вызов ждёт игровой поток, поэтому в частых обработчиках берите `send_animation_event`.
@@ -759,7 +761,8 @@ async def greet(npc_id: int) -> None:
 - Скрипт узнаёт о событии примерно на следующем кадре. Для эффектов, звука и заклинаний этого достаточно; отменить или изменить сам удар уже поздно.
 - Приходят события, которые выдаёт граф анимации. Имя, отправленное через `send_animation_event`, само по себе событием не станет.
 - Проверены в игре на обычных NPC. Разовые: `IdleWave`, `IdleApplaud2`, `IdleSalute`, `IdleSilentBow`, `IdleComeThisWay`, `IdleWipeBrow`, `IdleLaugh`, `IdleCivilWarCheer`, `IdlePointClose`, `IdleGive`, `IdleTake`, `IdlePickup_Ground`, `IdleExamine`, `IdleDrinkPotion`, `IdleCiceroDance1`, `IdleCiceroDance2`, `IdleCiceroDance3`. Длятся до `stop_animation`: `IdleEatingStandingStart`, `IdleDrinkingStandingStart`, `IdleLuteStart`, `IdleFluteStart`, `IdleDrumStart`, `IdleHammerWallEnter`, `IdlePrayCrouchedEnter`, `IdleWarmHandsCrouched`, `IdleHandsBehindBack`, `IdleSitCrossLeggedEnter`, `IdleLayDownEnter`, `IdleCowerEnter`, `IdleStudy`, `IdleNoteRead`.
-- Пока NPC держит длящаяся анимация, другую он не примет. `spf.stop_animation(npc_id)` закончит любую: одного `IdleStop` мало, если NPC стоит на коленях, лежит или съёжился. Дальше нужна пауза: около секунды, с земли до 4 секунд. `play_sequence` делает это сама.
+- Для сидящих. На стульях и скамьях: `ChairEatingStart`, `ChairDrinkingStart`, `ChairReadingStart`; на барных табуретах: `IdleTableDrinkEnter`, `IdleTablePassOutEnter`. Все длятся до `stop_animation`, NPC остаётся на месте. Жесты вроде `IdleWave` или `IdleApplaud2` поднимут его со стула.
+- Пока NPC держит длящаяся анимация, другую он не примет. `spf.stop_animation(npc_id)` закончит любую: одного `IdleStop` мало, если NPC стоит на коленях, лежит или съёжился. Дальше нужна пауза: около секунды, с земли до 4 секунд. `False` значит, что NPC ещё принимает позу (до 3 секунд) или сидит на мебели: повторите чуть позже. `play_sequence` делает это сама.
 - У NPC анимацию может перебить его ИИ. Поставьте на время `spf.hold_position(npc_id)`.
 - Имена событий у людей и существ разные. Те, что есть только в модах, без этих модов не сработают.
 - Новые файлы анимаций так не добавить: их подключают Open Animation Replacer или Nemesis.

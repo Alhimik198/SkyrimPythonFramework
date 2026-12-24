@@ -315,7 +315,10 @@ def override_actor_values(actor_id: int, values: Mapping[str, float]) -> bool:
     return bool(results) and all(results)
 
 
-def release_npc(actor_id: int, *controls: str) -> bool:
-    """Put back the named controls of an NPC, or all of them when none is named."""
+def release_npc(actor_id: int, *controls: str, force: bool = False) -> bool:
+    """Put back the named controls of an NPC, or all of them when none is named.
+
+    Only what this module holds; `force=True` also drops the controls of other modules.
+    """
     mask = _mask(controls, _FACETS, "control") if controls else _ALL_FACETS
-    return bool(get_backend().npc_release(int(actor_id), mask))
+    return bool(get_backend().npc_release(int(actor_id), mask, _owner(), bool(force)))

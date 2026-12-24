@@ -692,6 +692,8 @@ def forget(_ev):
 - Denying every attack does not end a fight: the NPC keeps moving and dodging. Use `block_combat` to end it.
 - `block_combat` does not stop others from attacking the NPC.
 - Do not hold current `Health`, `Magicka` or `Stamina` with `override_actor_values`: the NPC may die when they are put back.
+- `release_npc` drops only what your module holds: another module's order stays. To drop everything: `release_npc(npc, force=True)`.
+- Before you take an NPC, check `spf.get_npc_ai_state(npc_id).controls`: if it is not empty, some module already controls the NPC.
 - If two modules control the same thing, the last call wins. The original state is captured once and is not lost.
 - These functions do not affect the player.
 - Supported versions are 1.5.97, 1.6.1170 and 1.6.1179. On others, movement, target, combat block and action deny are off and the function returns `False`. `spf.npc_control_support()` lists what is available.
@@ -749,7 +751,7 @@ async def greet(npc_id: int) -> None:
 | `target_id` | target for an IDLE form |
 
 - The outcome is a `SequenceResult`: `ok`, `reason`, `completed` (steps passed), `timed_out` (indices of the steps whose `until` never came; the sequence goes on in that case).
-- An actor busy with an earlier animation (eating, playing the lute, kneeling) is led out of it first: usually in under a second, from the ground in up to 5 seconds. An actor in furniture stays there, and a step it does not take gives `refused`.
+- An actor busy with an earlier animation (eating, playing the lute, kneeling) is led out of it first: usually in under a second, from the ground in up to 8 seconds. An actor in furniture stays there: the step is offered several times, because a seated actor plays small idles by itself and takes nothing else during them.
 - `reason`: `done`; `refused` — the actor did not take the step, is dead or not loaded; `replaced` — another sequence started on the actor.
 - `finish="IdleStop"` is sent at the end; `finish=""` keeps the last pose. If the sequence breaks off (refusal, error, cancelled task, module reload), `recover="IdleForceDefaultState"` is sent. Nothing is sent when a save is loaded.
 - `play_animation(actor_id, "IdleWave")` is a single start with an answer: `True` — taken, `False` — refused, `None` — the game did not answer. A sitting NPC usually refuses: check `spf.get_actor(actor_id).sit_sleep_state` (0 — standing). The call waits for the game thread, so use `send_animation_event` in handlers that run often.
@@ -759,7 +761,8 @@ async def greet(npc_id: int) -> None:
 - The script learns about an event roughly one frame later. That is enough for effects, sounds and spells, but too late to cancel or change the hit itself.
 - You receive the events that the animation graph emits. A name sent with `send_animation_event` does not become an event by itself.
 - Checked in the game on ordinary NPCs. One-shot: `IdleWave`, `IdleApplaud2`, `IdleSalute`, `IdleSilentBow`, `IdleComeThisWay`, `IdleWipeBrow`, `IdleLaugh`, `IdleCivilWarCheer`, `IdlePointClose`, `IdleGive`, `IdleTake`, `IdlePickup_Ground`, `IdleExamine`, `IdleDrinkPotion`, `IdleCiceroDance1`, `IdleCiceroDance2`, `IdleCiceroDance3`. Lasting until `stop_animation`: `IdleEatingStandingStart`, `IdleDrinkingStandingStart`, `IdleLuteStart`, `IdleFluteStart`, `IdleDrumStart`, `IdleHammerWallEnter`, `IdlePrayCrouchedEnter`, `IdleWarmHandsCrouched`, `IdleHandsBehindBack`, `IdleSitCrossLeggedEnter`, `IdleLayDownEnter`, `IdleCowerEnter`, `IdleStudy`, `IdleNoteRead`.
-- While a lasting animation holds an NPC, it takes no other one. `spf.stop_animation(npc_id)` ends any of them: `IdleStop` alone is not enough for an NPC that kneels, lies or cowers. Then wait: about a second, up to 4 seconds from the ground. `play_sequence` does this itself.
+- For seated NPCs. On chairs and benches: `ChairEatingStart`, `ChairDrinkingStart`, `ChairReadingStart`; on bar stools: `IdleTableDrinkEnter`, `IdleTablePassOutEnter`. All last until `stop_animation`, and the NPC keeps its seat. Gestures such as `IdleWave` or `IdleApplaud2` get it up from the chair.
+- While a lasting animation holds an NPC, it takes no other one. `spf.stop_animation(npc_id)` ends any of them: `IdleStop` alone is not enough for an NPC that kneels, lies or cowers. Then wait: about a second, up to 4 seconds from the ground. `False` means that the NPC is still getting into the pose (up to 3 seconds) or sits on furniture: ask again a little later. `play_sequence` does this itself.
 - An NPC's AI may interrupt the animation. Use `spf.hold_position(npc_id)` meanwhile.
 - People and creatures have different event names. Names that only mods add do not work without those mods.
 - New animation files cannot be added this way: Open Animation Replacer or Nemesis does that.

@@ -1413,17 +1413,21 @@ namespace SPF::Engine
 		});
 	}
 
-	bool NpcControl::Release(RE::FormID a_actorId, std::uint32_t a_facets)
+	bool NpcControl::Release(RE::FormID a_actorId, std::uint32_t a_facets, std::string a_owner, bool a_force)
 	{
 		if (!a_actorId || !(a_facets & kAll)) return false;
 		return Post("NpcRelease", [=]() {
-			ReleaseActor(a_actorId, a_facets, nullptr);
+			ReleaseActor(a_actorId, a_facets, a_force ? nullptr : &a_owner);
 			if (!(a_facets & (kPackages | kVoice))) return;
 			auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
 			auto* base = actor ? actor->GetActorBase() : nullptr;
 			if (!base) return;
-			if (a_facets & kPackages) RestoreBasePackages(base->GetFormID(), true);
-			if (a_facets & kVoice) RestoreBaseVoice(base->GetFormID());
+			const auto ours = [&](const auto& a_entries) {
+				const auto it = a_entries.find(base->GetFormID());
+				return it != a_entries.end() && (a_force || it->second.owner == a_owner);
+			};
+			if ((a_facets & kPackages) && ours(g_basePackages)) RestoreBasePackages(base->GetFormID(), true);
+			if ((a_facets & kVoice) && ours(g_baseVoices)) RestoreBaseVoice(base->GetFormID());
 		});
 	}
 

@@ -82,6 +82,16 @@ def test_values_and_simple_setters(isolated_spf_runtime) -> None:
     assert "actions" in spf.npc_control_support()
 
 
+def test_release_leaves_the_orders_of_other_modules(isolated_spf_runtime) -> None:
+    with module_owner_context("other"):
+        spf.follow_actor(NPC, 0x14)
+    spf.force_sneak(NPC)
+    spf.release_npc(NPC)
+    assert isolated_spf_runtime.npc_controls[NPC] == {1 << 0: "other"}
+    spf.release_npc(NPC, "package", force=True)
+    assert not isolated_spf_runtime.npc_controls.get(NPC)
+
+
 def test_orders(isolated_spf_runtime) -> None:
     done = isolated_spf_runtime.mutations
     assert spf.travel_to(NPC, 0x700, speed=spf.TRAVEL_RUN, timeout=60)

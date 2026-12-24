@@ -337,7 +337,7 @@
 - `override_actor_values(actor_id: 'int', values: 'Mapping[str, float]') -> 'bool'` — Set actor values, e.g. `{"Aggression": 0, "SpeedMult": 130}`, until released (`"values"`).
 - `override_package(actor_id: 'int', package_id: 'int') -> 'bool'` — Make this one NPC run `package_id` ahead of its own list, until released (`"package"`).
 - `pin_combat_target(actor_id: 'int', target_id: 'int') -> 'bool'` — Make an NPC fight `target_id` and keep choosing it while it is a valid combat target.
-- `release_npc(actor_id: 'int', *controls: 'str') -> 'bool'` — Put back the named controls of an NPC, or all of them when none is named.
+- `release_npc(actor_id: 'int', *controls: 'str', force: 'bool' = False) -> 'bool'` — Put back the named controls of an NPC, or all of them when none is named.
 - `remove_npc_package(actor_id: 'int', package_id: 'int') -> 'bool'` — Remove a package from the base NPC's list.
 - `set_npc_home(actor_id: 'int', ref_id: 'int') -> 'bool'` — Move the "editor location" that home packages (sandbox, sleep) use to a reference's place.
 - `set_npc_packages(actor_id: 'int', package_ids: 'Iterable[int]') -> 'bool'` — Replace the base NPC's package list (index 0 runs first); affects every copy of the NPC.

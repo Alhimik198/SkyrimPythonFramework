@@ -105,7 +105,8 @@ def stop_animation(actor_id: int) -> bool:
     """End the lasting animation of an actor, whatever its kind; True if the actor obeyed.
 
     Looping idles answer to `IdleStop`, kneeling, lying and cowering ones to another event; getting
-    up from those takes 1 to 4 seconds. An actor in a chair or a bed stays there.
+    up from those takes 1 to 4 seconds. False while the actor is still getting into the pose (up to
+    3 seconds): ask again. An actor in a chair or a bed stays there.
     """
     actor = int(actor_id)
     if play_animation(actor, "IdleStop") is True:
@@ -154,20 +155,48 @@ async def _start_step(actor: int, step: AnimStep, still_ours: Callable[[], bool]
         return False
     # Kneeling and lying idles count as sitting too, but only furniture really holds an actor.
     if state.sit_sleep_state != 0 and _in_furniture(actor):
-        return False
-    # A lasting idle takes no other animation until the actor has got out of it.
-    for force, tries in ((False, 16), (True, 3)):
-        if force:
-            play_animation(actor, "IdleForceDefaultState")
-        elif not stop_animation(actor):
-            continue
-        for _ in range(tries):
+        # A seated actor plays small idles by itself and takes nothing else during one.
+        for _ in range(6):
+            stop_animation(actor)
             await sleep(0.3)
             if not still_ours():
                 return False
             if play_animation(actor, step.play, step.target_id) is True:
                 return True
+        return False
+    # A lasting idle takes no other animation until the actor has got out of it, and it cannot be
+    # ended before the actor has got into it.
+    obeyed = False
+    patience = 12
+    while patience > 0:
+        patience -= 1
+        if not obeyed and stop_animation(actor):
+            obeyed = True
+            state = get_actor(actor)
+            patience = 16 if state is not None and state.sit_sleep_state != 0 else 5
+        await sleep(0.3)
+        if not still_ours():
+            return False
+        if play_animation(actor, step.play, step.target_id) is True:
+            return True
+    play_animation(actor, "IdleForceDefaultState")
+    for _ in range(3):
+        await sleep(0.3)
+        if not still_ours():
+            return False
+        if play_animation(actor, step.play, step.target_id) is True:
+            return True
     return False
+
+
+async def _stop_patiently(actor: int, still_ours: Callable[[], bool]) -> None:
+    """End the last pose, waiting for an actor that is still getting into it."""
+    for _ in range(12):
+        if stop_animation(actor) or _in_furniture(actor):
+            return
+        await sleep(0.3)
+        if not still_ours():
+            return
 
 
 async def play_sequence(
@@ -182,7 +211,7 @@ async def play_sequence(
     `finish` is the event sent after the last step (`""` keeps the last pose). `recover` is sent
     when the sequence breaks off: a refused step, an error, a cancelled task, a module reload.
     A refused step is tried again while the actor leaves its current idle: usually under a second,
-    up to 5 seconds when it has to get up from the ground. An actor in furniture stays there.
+    up to 8 seconds when it has to get up from the ground. An actor in furniture stays there.
     """
     actor = int(actor_id)
     plan = list(steps)
@@ -220,6 +249,9 @@ async def play_sequence(
                 return SequenceResult(False, "replaced", index, tuple(timed_out))
             if key and hit is None:
                 timed_out.append(index)
+        if finish == "IdleStop":
+            await _stop_patiently(actor, lambda: _running.get(actor) is token)
+            finish = ""
         done = True
         return SequenceResult(True, "done", len(plan), tuple(timed_out))
     finally:
@@ -227,8 +259,7 @@ async def play_sequence(
         if _running.get(actor) is token:
             del _running[actor]
             event = finish if done else recover
+            if event == "IdleForceDefaultState" and _in_furniture(actor):
+                event = "IdleStop"  # the other one would throw the actor out of its chair
             if started and event and _generation() == generation:
-                if event == "IdleStop":
-                    stop_animation(actor)
-                else:
-                    play_animation(actor, event)
+                play_animation(actor, event)
