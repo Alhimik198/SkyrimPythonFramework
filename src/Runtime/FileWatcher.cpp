@@ -185,9 +185,9 @@ namespace SPF::Runtime
 				continue;
 			}
 			const auto realDir = Core::Paths::ResolveRealFile(manifest).parent_path();
-			std::error_code eqEc;
-			if (realDir.empty() || std::filesystem::equivalent(realDir, it->path(), eqEc) ||
-				_wcsicmp(realDir.c_str(), it->path().c_str()) == 0) {
+			// Compare the paths, not the files: under MO2 both paths open the same file, yet directory
+			// listings of the virtual folder keep the old times and sizes, so edits would go unnoticed.
+			if (realDir.empty() || _wcsicmp(realDir.c_str(), it->path().c_str()) == 0) {
 				continue;  // not redirected: the main watch already covers it
 			}
 			RealRoot root;

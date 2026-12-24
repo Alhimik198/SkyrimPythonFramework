@@ -21,7 +21,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from spf import _backend, actor_ai, api
+from spf import _backend, actor_ai, api, npc_control
 
 __all__ = ["Batch", "BatchResult", "SUPPORTED_OPS", "read_many"]
 
@@ -39,6 +39,8 @@ SUPPORTED_OPS: dict[str, Callable[..., Any]] = {
     "get_inventory": api.get_inventory,
     "get_quest": api.get_quest,
     "get_form_details": api.get_form_details,
+    "get_ref_details": actor_ai.get_ref_details,
+    "get_npc_ai_state": npc_control.get_npc_ai_state,
     "has_perk": api.has_perk,
     "has_spell": api.has_spell,
     "has_keyword": api.has_keyword,

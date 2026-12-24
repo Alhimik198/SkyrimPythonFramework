@@ -588,13 +588,13 @@ spf.release_npc(npc_id)                                      # вернуть в
 | Функция | Имя для `release_npc` | Что делает |
 |---|---|---|
 | `override_package(npc, package)` | `"package"` | Этот NPC выполняет указанный пакет раньше своего списка |
-| `travel_to`, `follow_actor`, `wander` | `"package"` | Приказы: идти, следовать, бродить (см. ниже) |
+| `travel_to`, `use_furniture`, `follow_actor`, `wander` | `"package"` | Приказы: идти, занять мебель, следовать, бродить (см. ниже) |
 | `set_npc_packages`, `insert_npc_package`, `remove_npc_package` | `"packages"` | Правка списка пакетов базовой записи; индекс 0 — высший приоритет |
 | `hold_position`, `turn_to`, `follow_with_offset` | `"movement"` | Стоять на месте, повернуться к цели или держаться на смещении от неё |
 | `pin_combat_target(npc, target)` | `"target"` | Закрепить цель в бою; если боя с ней нет, начинает его |
 | `block_combat(npc, seconds, stop_current=True)` | `"combat"` | Не давать начать бой указанное время |
 | `deny_combat_actions(npc, ...)` | `"actions"` | Запретить `melee`, `ranged`, `spell`, `shout`, `block`, `potion`, `flight` |
-| `force_sneak(npc)` | `"sneak"` | Красться, в бою и вне боя |
+| `force_sneak(npc)` | `"sneak"` | Красться, в бою и вне боя (сидящий начнёт, когда встанет) |
 | `set_voice_type(npc, voice_type)` | `"voice"` | Сменить тип голоса базовой записи |
 | `set_npc_home(npc, ref)` | `"home"` | Перенести «домашнюю» точку пакетов к месту объекта |
 | `override_actor_values(npc, {...})` | `"values"` | Временно задать характеристики |
@@ -608,6 +608,7 @@ spf.travel_to(npc_id, chest_id, radius=96, speed=spf.TRAVEL_JOG)   # к объе
 spf.travel_to(npc_id, cell_id)                                     # войти в локацию
 spf.travel_to(npc_id, (x, y, z), stay=True)                        # в точку и остаться там
 
+spf.use_furniture(npc_id, chair_id)                                # сесть на этот стул, лечь, встать к станку
 spf.follow_actor(npc_id, spf.PLAYER_FORM_ID, 128, 256)             # следовать, как напарник
 spf.wander(npc_id, radius=600)                                     # бродить там, где стоит
 spf.wander(npc_id, inn_marker_id, 1024)                            # или вокруг объекта, локации, точки
@@ -643,7 +644,8 @@ async def deliver(npc_id: int, chest_id: int) -> None:
 | `refused` | приказ не принят: NPC или цель не подошли, точка вне загруженной местности |
 
 - После прибытия NPC возвращается к своим делам. С `stay=True` он ждёт на месте до `release_npc`.
-- У NPC один приказ: `travel_to`, `follow_actor`, `wander` и `override_package` заменяют друг друга.
+- `use_furniture(npc, мебель)` ведёт NPC к стулу, кровати или станку и оставляет там до `release_npc`. Тоже заканчивается `npc_travel_end`: `arrived` — NPC уже сел, лёг или работает; `refused` — объект не мебель. Если место занято, NPC не сядет: придёт `stuck` или `timeout`.
+- У NPC один приказ: `travel_to`, `use_furniture`, `follow_actor`, `wander` и `override_package` заменяют друг друга.
 - Точка `(x, y, z)` должна лежать в загруженной местности рядом с NPC. В далёкое место отправляйте к объекту или в локацию (FormID ячейки).
 - `travel_to_ref` остался для старых скриптов. В новых берите `travel_to`: он сообщает о прибытии и снимается вместе с модулем.
 
@@ -682,10 +684,10 @@ def forget(_ev):
 - **Перед удалением самого SPF** снимите управление и сохранитесь: без фреймворка изменённые характеристики в сейве вернуть некому.
 - `"packages"` и `"voice"` меняют **базовую** запись: изменение получат все копии этого NPC. Для одного персонажа берите `override_package`.
 - `override_package` стоит выше обычного распорядка, но бой, диалог и сцены квестов по-прежнему важнее. Условия и расписание самого пакета при этом не проверяются.
-- `hold_position` и `follow_with_offset` требуют загруженного NPC. Смещение задаётся в единицах игры, как в `KeepOffsetFromActor` из Papyrus. Они и `turn_to` взаимно заменяют друг друга. Если NPC выгрузился вместе с локацией и вернулся, вызовите функцию ещё раз.
-- `turn_to(npc, цель_или_точка)` плавно поворачивает NPC и оставляет стоять. Конец поворота — событие `npc_turn_end`: `actor_id`, `result` (`done`, `timeout`, `lost`, `cancelled`, `refused`), `degrees_left`.
+- `hold_position` и `follow_with_offset` требуют загруженного NPC. Смещение задаётся в единицах игры, как в `KeepOffsetFromActor` из Papyrus. `follow_with_offset` ведёт NPC по прямой и не обходит препятствия: сначала подведите его поближе (`travel_to`), в помещениях берите `follow_actor`. Они и `turn_to` взаимно заменяют друг друга. Если NPC выгрузился вместе с локацией и вернулся, вызовите функцию ещё раз.
+- `turn_to(npc, цель_или_точка)` плавно поворачивает NPC и оставляет стоять. Конец поворота — событие `npc_turn_end`: `actor_id`, `result` (`done`, `timeout`, `lost`, `cancelled`, `refused`), `degrees_left`. Сидящий повернуться не может (`refused`).
 - Пока NPC участвует в сцене (песня барда, сцена квеста), приказы и пакеты он не выполняет. Проверьте `spf.get_npc_ai_state(npc_id).scene_id`: 0 — сцены нет.
-- `clear_furniture(npc)` поднимает сидящего NPC. Перед приказами она не нужна: `travel_to`, `follow_actor` и `wander` поднимают его сами.
+- `clear_furniture(npc)` поднимает сидящего NPC. Перед приказами она не нужна: `travel_to`, `follow_actor` и `wander` поднимают его сами. Без приказа NPC вскоре сядет снова: так велит его распорядок. Чтобы он остался стоять, дайте `travel_to(npc, его_точка, stay=True)`.
 - Цель закрепляется, пока она жива, загружена и известна группе NPC. Если он её потерял, выбирает движок.
 - Запрет всех атак не прекращает бой: NPC продолжит двигаться и уклоняться. Чтобы бой закончился, нужен `block_combat`.
 - `block_combat` не мешает другим нападать на этого NPC.
@@ -747,7 +749,7 @@ async def greet(npc_id: int) -> None:
 | `target_id` | цель для формы IDLE |
 
 - Итог — `SequenceResult`: `ok`, `reason`, `completed` (сколько шагов пройдено), `timed_out` (номера шагов, где `until` не пришёл; последовательность при этом идёт дальше).
-- Стоящий актёр, занятый прошлой анимацией (ест, играет на лютне), сначала выводится из неё: отказ шага проверяется повторно около 2 секунд.
+- Актёр, занятый прошлой анимацией (ест, играет на лютне, стоит на коленях), сначала выводится из неё: обычно меньше секунды, с земли — до 5 секунд. Сидящий на мебели остаётся сидеть, и шаг, который он не принял, даёт `refused`.
 - `reason`: `done`; `refused` — актёр не принял шаг, мёртв или не загружен; `replaced` — на нём началась другая последовательность.
 - В конце отправляется `finish="IdleStop"`; `finish=""` оставит последнюю позу. Если всё прервалось (отказ, ошибка, отмена задачи, перезагрузка модуля), отправляется `recover="IdleForceDefaultState"`. При загрузке сейва ничего не отправляется.
 - `play_animation(actor_id, "IdleWave")` — один запуск с ответом: `True` — принято, `False` — отказ, `None` — игра не ответила. Сидящий NPC обычно отказывает: проверьте `spf.get_actor(actor_id).sit_sleep_state` (0 — стоит). Вызов ждёт игровой поток, поэтому в частых обработчиках берите `send_animation_event`.
@@ -756,8 +758,8 @@ async def greet(npc_id: int) -> None:
 
 - Скрипт узнаёт о событии примерно на следующем кадре. Для эффектов, звука и заклинаний этого достаточно; отменить или изменить сам удар уже поздно.
 - Приходят события, которые выдаёт граф анимации. Имя, отправленное через `send_animation_event`, само по себе событием не станет.
-- Проверены в игре на обычных NPC. Разовые: `IdleWave`, `IdleApplaud2`, `IdleSalute`, `IdleSilentBow`, `IdleComeThisWay`, `IdleWipeBrow`, `IdleLaugh`, `IdleCivilWarCheer`, `IdlePointClose`, `IdleGive`, `IdleTake`, `IdlePickup_Ground`, `IdleExamine`, `IdleDrinkPotion`, `IdleCiceroDance1`, `IdleCiceroDance2`, `IdleCiceroDance3`. Длятся до `IdleStop`: `IdleEatingStandingStart`, `IdleDrinkingStandingStart`, `IdleLuteStart`, `IdleFluteStart`, `IdleDrumStart`, `IdleHammerWallEnter`, `IdlePrayCrouchedEnter`, `IdleWarmHandsCrouched`, `IdleHandsBehindBack`, `IdleSitCrossLeggedEnter`, `IdleLayDownEnter`, `IdleCowerEnter`, `IdleStudy`, `IdleNoteRead`.
-- Пока NPC держит длящаяся анимация, другую он не примет: сначала `IdleStop`, потом около секунды паузы. `play_sequence` делает это сама.
+- Проверены в игре на обычных NPC. Разовые: `IdleWave`, `IdleApplaud2`, `IdleSalute`, `IdleSilentBow`, `IdleComeThisWay`, `IdleWipeBrow`, `IdleLaugh`, `IdleCivilWarCheer`, `IdlePointClose`, `IdleGive`, `IdleTake`, `IdlePickup_Ground`, `IdleExamine`, `IdleDrinkPotion`, `IdleCiceroDance1`, `IdleCiceroDance2`, `IdleCiceroDance3`. Длятся до `stop_animation`: `IdleEatingStandingStart`, `IdleDrinkingStandingStart`, `IdleLuteStart`, `IdleFluteStart`, `IdleDrumStart`, `IdleHammerWallEnter`, `IdlePrayCrouchedEnter`, `IdleWarmHandsCrouched`, `IdleHandsBehindBack`, `IdleSitCrossLeggedEnter`, `IdleLayDownEnter`, `IdleCowerEnter`, `IdleStudy`, `IdleNoteRead`.
+- Пока NPC держит длящаяся анимация, другую он не примет. `spf.stop_animation(npc_id)` закончит любую: одного `IdleStop` мало, если NPC стоит на коленях, лежит или съёжился. Дальше нужна пауза: около секунды, с земли до 4 секунд. `play_sequence` делает это сама.
 - У NPC анимацию может перебить его ИИ. Поставьте на время `spf.hold_position(npc_id)`.
 - Имена событий у людей и существ разные. Те, что есть только в модах, без этих модов не сработают.
 - Новые файлы анимаций так не добавить: их подключают Open Animation Replacer или Nemesis.
@@ -1170,7 +1172,7 @@ print(player.value.health, enemy.value.name, dist.value, los.value)
 player, world = spf.read_many([("get_player",), ("get_world",)])
 ```
 
-Результаты преобразуются так же, как у одноимённых функций `spf.*` (`ActorSnapshot` и т. д.). Поддерживаются только чтения: `get_player`, `get_actor`, `get_actor_extended`, `get_actor_value`, `lookup_form`, `lookup_form_by_editor_id`, `get_world`, `get_crosshair_ref`, `get_references_in_range`, `get_inventory`, `get_quest`, `get_form_details`, `has_perk`, `has_spell`, `has_keyword`, `get_detection_level`, `get_graph_var_*`, `get_global_value`, `get_faction_rank`, `is_quest_stage_done`, `has_line_of_sight`, `is_hostile_to_actor`, `get_relationship_rank`, `get_faction_reaction`, `get_distance`, `get_heading_angle`, `has_magic_effect_with_keyword`, `form_list_has_form`.
+Результаты преобразуются так же, как у одноимённых функций `spf.*` (`ActorSnapshot` и т. д.). Поддерживаются только чтения: `get_player`, `get_actor`, `get_actor_extended`, `get_actor_value`, `lookup_form`, `lookup_form_by_editor_id`, `get_world`, `get_crosshair_ref`, `get_references_in_range`, `get_inventory`, `get_quest`, `get_form_details`, `get_ref_details`, `get_npc_ai_state`, `has_perk`, `has_spell`, `has_keyword`, `get_detection_level`, `get_graph_var_*`, `get_global_value`, `get_faction_rank`, `is_quest_stage_done`, `has_line_of_sight`, `is_hostile_to_actor`, `get_relationship_rank`, `get_faction_reaction`, `get_distance`, `get_heading_angle`, `has_magic_effect_with_keyword`, `form_list_has_form`.
 
 ---
 
@@ -1372,7 +1374,7 @@ my_module._ouch(ev)
 | `camera_state` | `old_state`, `new_state` |
 | `projectile_impact` | кадр первого попадания заряда: `ref_id`, `base_id`, `shooter_id`, `shooter_is_player`, `kind` (`arrow`, `missile`, `grenade`, `beam`, `flame`, `cone`, `barrier`), `origin`, `prev_pos`, `pos`, `velocity` (`{x,y,z}`), `living_time`, `impact_pos`, `impact_ref_id` (0 = земля/статика). У травы и крон нет коллизии: проверяйте отрезок `prev_pos -> impact_pos` сами |
 | `anim:…`, `animcmd:…` | события и команды анимаций: `actor_id`, `event`, `payload`, `actor_is_player`; у команд ещё `command`, `args`. Подписка — через `on_animation_event` и `on_animation_command` |
-| `npc_travel_end` | поход `travel_to` закончен: `actor_id`, `result`, `arrived`, `destination_id` (0 для точки), `seconds`, `pos` (`{x,y,z}`), `owner` (id модуля) |
+| `npc_travel_end` | поход `travel_to` или `use_furniture` закончен: `actor_id`, `result`, `arrived`, `destination_id` (0 для точки), `seconds`, `pos` (`{x,y,z}`), `owner` (id модуля) |
 | `npc_turn_end` | поворот `turn_to` закончен: `actor_id`, `result`, `degrees_left`, `owner` |
 | `projectile_expired` | заряд исчез без попадания; те же поля без `impact_*` |
 | `pre_health_damage` | `target_id`, `attacker_id`, `target_is_player`, `attacker_is_player`, `original_damage`, `final_damage`, `cancelled`, `matched_rules` |

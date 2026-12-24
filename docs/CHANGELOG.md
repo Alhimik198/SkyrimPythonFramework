@@ -2,6 +2,10 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- `use_furniture(npc, furniture)`: an NPC walks to the chosen chair, bed or workbench and uses it until released; ends with `npc_travel_end`.
+- `stop_animation(npc)` ends any lasting animation, also kneeling, lying and cowering ones that ignore `IdleStop`; `play_sequence` uses it.
+- `spf.Batch` reads `get_ref_details` and `get_npc_ai_state`.
+- Automatic hot reload works under Mod Organizer 2: the real mod folders were taken for the virtual one and never watched.
 - `turn_to(npc, target_or_point)`: an NPC turns smoothly to face something and stands; ends with the event `npc_turn_end`.
 - `play_sequence` leads a standing NPC out of its earlier animation instead of failing with `refused`.
 - `clear_furniture` really makes a sitting NPC stand up. It used to leave the NPC frozen in the sitting pose, unable to walk or play animations.

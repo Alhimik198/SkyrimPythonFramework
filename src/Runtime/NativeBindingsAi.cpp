@@ -12,6 +12,23 @@ namespace py = pybind11;
 
 namespace
 {
+	py::dict AiStateToDict(RE::FormID a_actorId, const SPF::Engine::NpcControl::AiState& a_state)
+	{
+		py::dict d;
+		d["form_id"] = a_actorId;
+		d["package"] = a_state.package ? py::object(SPF::Runtime::FormSnapshotToPyDict(*a_state.package)) : py::object(py::none());
+		d["package_type"] = a_state.packageType;
+		d["procedure_index"] = a_state.procedureIndex;
+		d["in_combat"] = a_state.inCombat;
+		d["is_fleeing"] = a_state.fleeing;
+		d["is_sneaking"] = a_state.sneaking;
+		d["combat_target_id"] = a_state.combatTarget;
+		d["combat_target_ids"] = a_state.combatTargets;
+		d["controls"] = a_state.controls;
+		d["scene_id"] = a_state.scene;
+		return d;
+	}
+
 	py::dict RefDetailsToDict(const SPF::Engine::RefDetailsSnapshot& a_r)
 	{
 		py::dict d;
@@ -202,19 +219,7 @@ namespace SPF::Runtime
 					state = Npc::GetSingleton()->GetAiState(a_actorId);
 				}
 				if (!state) return py::none();
-				py::dict d;
-				d["form_id"] = a_actorId;
-				d["package"] = state->package ? py::object(FormSnapshotToPyDict(*state->package)) : py::object(py::none());
-				d["package_type"] = state->packageType;
-				d["procedure_index"] = state->procedureIndex;
-				d["in_combat"] = state->inCombat;
-				d["is_fleeing"] = state->fleeing;
-				d["is_sneaking"] = state->sneaking;
-				d["combat_target_id"] = state->combatTarget;
-				d["combat_target_ids"] = state->combatTargets;
-				d["controls"] = state->controls;
-				d["scene_id"] = state->scene;
-				return d;
+				return AiStateToDict(a_actorId, *state);
 			}, py::arg("actor_id"));
 			a_m.def("npc_packages", [](RE::FormID a_actorId) -> py::object {
 				std::optional<std::vector<SPF::Engine::FormSnapshot>> packages;
@@ -272,6 +277,9 @@ namespace SPF::Runtime
 			};
 			a_m.def("npc_travel", [](RE::FormID a_actor, RE::FormID a_form, Point a_point, float a_radius, std::uint8_t a_speed, bool a_stay, bool a_stopOnCombat, float a_timeout, std::string a_owner) {
 				return Npc::GetSingleton()->Travel(a_actor, where(a_form, a_point), { a_radius, a_speed, a_stay, a_stopOnCombat, a_timeout }, std::move(a_owner));
+			});
+			a_m.def("npc_use_furniture", [](RE::FormID a_actor, RE::FormID a_furniture, bool a_stopOnCombat, float a_timeout, std::string a_owner) {
+				return Npc::GetSingleton()->UseFurniture(a_actor, a_furniture, { .stay = true, .stopOnCombat = a_stopOnCombat, .timeout = a_timeout }, std::move(a_owner));
 			});
 			a_m.def("npc_follow", [](RE::FormID a_actor, RE::FormID a_target, float a_min, float a_max, std::string a_owner) {
 				return Npc::GetSingleton()->Follow(a_actor, a_target, a_min, a_max, std::move(a_owner));
@@ -424,5 +432,20 @@ namespace SPF::Runtime
 			py::arg("enabled") = true);
 		a_m.def("set_player_ai_driven", &SPF::Engine::GameApi::SetPlayerAiDriven,
 			py::arg("enabled") = true);
+	}
+}
+
+namespace SPF::Runtime
+{
+	std::function<py::object()> BatchRefDetails(std::uint32_t a_refId)
+	{
+		auto snap = Engine::GameApi::GetRefDetails(a_refId);
+		return [snap = std::move(snap)]() -> py::object { return (snap && snap->valid) ? py::object(RefDetailsToDict(*snap)) : py::none(); };
+	}
+
+	std::function<py::object()> BatchAiState(std::uint32_t a_actorId)
+	{
+		auto state = Engine::NpcControl::GetSingleton()->GetAiState(a_actorId);
+		return [a_actorId, state = std::move(state)]() -> py::object { return state ? py::object(AiStateToDict(a_actorId, *state)) : py::none(); };
 	}
 }

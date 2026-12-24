@@ -5,6 +5,8 @@
 #include <pybind11/pybind11.h>
 #pragma warning(pop)
 
+#include <cstdint>
+#include <functional>
 #include <optional>
 
 #include "Runtime/ScriptWatchdog.h"
@@ -25,6 +27,10 @@ namespace SPF::Runtime
 	pybind11::dict Vec3ToPyDict(const SPF::Engine::Vec3& a_v);
 	pybind11::dict FormSnapshotToPyDict(const SPF::Engine::FormSnapshot& a_form);
 	void           RegisterGameApiV5Bindings(pybind11::module_& a_module);
+
+	// Reads for run_read_batch: called on the game thread; the result converts under the GIL.
+	std::function<pybind11::object()> BatchRefDetails(std::uint32_t a_refId);
+	std::function<pybind11::object()> BatchAiState(std::uint32_t a_actorId);
 
 	// Releases the GIL for a game-thread round trip and pauses the script watchdog clock, so a
 	// slow frame (cell load) is not billed to the calling script as handler time.

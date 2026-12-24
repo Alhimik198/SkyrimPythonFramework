@@ -165,6 +165,20 @@ def travel_to(
     )
 
 
+def use_furniture(
+    actor_id: int, furniture_id: int, *, stop_on_combat: bool = True, timeout: float = 0.0
+) -> bool:
+    """Make an NPC walk to a chair, bed or workbench and use it until released (`"package"`).
+
+    Ends with `npc_travel_end` like `travel_to`; `"arrived"` means the NPC sits, lies or works.
+    """
+    return bool(
+        get_backend().npc_use_furniture(
+            int(actor_id), int(furniture_id), bool(stop_on_combat), float(timeout), _owner()
+        )
+    )
+
+
 def follow_actor(
     actor_id: int, target_id: int, min_distance: float = 128.0, max_distance: float = 256.0
 ) -> bool:
@@ -234,7 +248,11 @@ def follow_with_offset(
     catch_up_radius: float = 20.0,
     follow_radius: float = 5.0,
 ) -> bool:
-    """Keep a loaded NPC at an offset from a target (Papyrus `KeepOffsetFromActor`)."""
+    """Keep a loaded NPC at an offset from a target (Papyrus `KeepOffsetFromActor`).
+
+    The NPC walks straight at its place and does not go around obstacles: bring it near first and
+    use it in the open. `follow_actor` finds its way indoors.
+    """
     return bool(
         get_backend().npc_follow_with_offset(
             int(actor_id),

@@ -22,6 +22,8 @@ namespace SPF::Engine::PackageFactory
 	RE::TESPackage* MakeSandbox(RE::FormID a_actorId, const Place& a_place);
 	RE::TESPackage* MakeFollow(RE::FormID a_actorId, RE::ObjectRefHandle a_target, float a_min, float a_max);
 
+	RE::TESPackage* MakeUse(RE::FormID a_actorId, RE::ObjectRefHandle a_furniture);
+
 	// The package is no longer offered to its actor; reused once the engine let go of it.
 	void Retire(RE::TESPackage* a_package);
 

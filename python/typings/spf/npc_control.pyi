@@ -45,6 +45,9 @@ def travel_to(
     stop_on_combat: bool = True,
     timeout: float = 0.0,
 ) -> bool: ...
+def use_furniture(
+    actor_id: int, furniture_id: int, *, stop_on_combat: bool = True, timeout: float = 0.0
+) -> bool: ...
 def follow_actor(
     actor_id: int, target_id: int, min_distance: float = 128.0, max_distance: float = 256.0
 ) -> bool: ...

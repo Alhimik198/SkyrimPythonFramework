@@ -93,6 +93,7 @@ from spf.animation import (
     on_animation_event,
     play_animation,
     play_sequence,
+    stop_animation,
     wait_for_animation_event,
 )
 from spf.api import (
@@ -258,6 +259,7 @@ from spf.npc_control import (
     set_voice_type,
     travel_to,
     turn_to,
+    use_furniture,
     wander,
 )
 from spf.plugins import (
@@ -567,6 +569,7 @@ __all__ = [
     "on_animation_event",
     "play_animation",
     "play_sequence",
+    "stop_animation",
     "wait_for_animation_event",
     "NpcAiState",
     "block_combat",
@@ -576,6 +579,7 @@ __all__ = [
     "force_sneak",
     "travel_to",
     "turn_to",
+    "use_furniture",
     "wander",
     "get_npc_ai_state",
     "get_npc_packages",

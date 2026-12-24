@@ -1300,6 +1300,12 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 				return Converter([s] { return (s && s->valid) ? py::object(QuestSnapshotToDict(*s)) : py::none(); });
 			};
 		};
+		b["get_ref_details"] = [u32](const py::tuple& a) -> GtOp {
+			return [id = u32(a, 0)] { return SPF::Runtime::BatchRefDetails(id); };
+		};
+		b["get_npc_ai_state"] = [u32](const py::tuple& a) -> GtOp {
+			return [id = u32(a, 0)] { return SPF::Runtime::BatchAiState(id); };
+		};
 		b["get_form_details"] = [u32](const py::tuple& a) -> GtOp {
 			return [id = u32(a, 0)] {
 				auto s = GA::GameApi::GetFormDetails(id);

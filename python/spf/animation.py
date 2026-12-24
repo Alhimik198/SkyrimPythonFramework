@@ -12,7 +12,7 @@ from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 
 from spf._backend import get_backend
-from spf.api import get_actor
+from spf.api import get_actor, get_actor_extended
 from spf.events import EventHandler, bus, on
 from spf.tasks import sleep, wait_for_event
 from spf.types import EventContext
@@ -96,6 +96,23 @@ def play_animation(actor_id: int, animation: str | int, target_id: int = 0) -> b
     return None if result is None else bool(result)
 
 
+def _in_furniture(actor: int) -> bool:
+    ext = get_actor_extended(actor)
+    return ext is not None and ext.occupied_furniture_ref_id != 0
+
+
+def stop_animation(actor_id: int) -> bool:
+    """End the lasting animation of an actor, whatever its kind; True if the actor obeyed.
+
+    Looping idles answer to `IdleStop`, kneeling, lying and cowering ones to another event; getting
+    up from those takes 1 to 4 seconds. An actor in a chair or a bed stays there.
+    """
+    actor = int(actor_id)
+    if play_animation(actor, "IdleStop") is True:
+        return True
+    return not _in_furniture(actor) and play_animation(actor, "IdleChairExitStart") is True
+
+
 @dataclass(frozen=True, slots=True)
 class AnimStep:
     """One step of `play_sequence`.
@@ -133,11 +150,17 @@ async def _start_step(actor: int, step: AnimStep, still_ours: Callable[[], bool]
     if play_animation(actor, step.play, step.target_id) is True:
         return True
     state = get_actor(actor)
-    if state is None or state.is_dead or state.sit_sleep_state != 0:
+    if state is None or state.is_dead:
         return False
-    # A looping idle (eating, playing the lute) takes no other animation until it has ended.
-    for leave, tries in (("IdleStop", 5), ("IdleForceDefaultState", 2)):
-        play_animation(actor, leave)
+    # Kneeling and lying idles count as sitting too, but only furniture really holds an actor.
+    if state.sit_sleep_state != 0 and _in_furniture(actor):
+        return False
+    # A lasting idle takes no other animation until the actor has got out of it.
+    for force, tries in ((False, 16), (True, 3)):
+        if force:
+            play_animation(actor, "IdleForceDefaultState")
+        elif not stop_animation(actor):
+            continue
         for _ in range(tries):
             await sleep(0.3)
             if not still_ours():
@@ -158,8 +181,8 @@ async def play_sequence(
 
     `finish` is the event sent after the last step (`""` keeps the last pose). `recover` is sent
     when the sequence breaks off: a refused step, an error, a cancelled task, a module reload.
-    A step that a standing actor refuses is tried again for about 2 seconds while the actor leaves
-    its current idle.
+    A refused step is tried again while the actor leaves its current idle: usually under a second,
+    up to 5 seconds when it has to get up from the ground. An actor in furniture stays there.
     """
     actor = int(actor_id)
     plan = list(steps)
@@ -205,4 +228,7 @@ async def play_sequence(
             del _running[actor]
             event = finish if done else recover
             if started and event and _generation() == generation:
-                play_animation(actor, event)
+                if event == "IdleStop":
+                    stop_animation(actor)
+                else:
+                    play_animation(actor, event)

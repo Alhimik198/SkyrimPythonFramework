@@ -3,7 +3,7 @@
 from __future__ import annotations
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
-from spf.api import get_actor
+from spf.api import get_actor, get_actor_extended
 from spf.events import EventHandler, bus, on
 from spf.tasks import sleep, wait_for_event
 from spf.types import EventContext
@@ -26,6 +26,8 @@ def wait_for_animation_event(
     actor_id: int, event_name: str, timeout: float | None = 5.0
 ) -> Awaitable[EventContext | None]: ...
 def play_animation(actor_id: int, animation: str | int, target_id: int = 0) -> bool | None: ...
+def _in_furniture(actor: int) -> bool: ...
+def stop_animation(actor_id: int) -> bool: ...
 @dataclass(frozen=True, slots=True)
 class AnimStep:
     play: str | int

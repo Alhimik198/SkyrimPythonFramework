@@ -749,7 +749,8 @@ namespace SPF::Engine
 				if (!actor || actor->IsDeleted()) return;
 				// Clearing the furniture of an actor who still sits leaves it "standing" in the sitting
 				// pose, unable to walk or play animations: let the game stand it up instead.
-				if (actor->AsActorState()->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal) {
+				// (Kneeling idles count as sitting as well, but occupy nothing.)
+				if (actor->AsActorState()->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal && actor->GetOccupiedFurniture()) {
 					actor->InitiateGetUpPackage();
 				} else if (auto* proc = actor->GetActorRuntimeData().currentProcess; proc) {
 					proc->ClearFurniture(actor);

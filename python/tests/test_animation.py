@@ -106,10 +106,32 @@ def test_sequence_leaves_an_earlier_idle(isolated_spf_runtime) -> None:
 
 def test_sequence_refused_by_a_sitting_actor(isolated_spf_runtime) -> None:
     isolated_spf_runtime.actors[NPC] = {"form_id": NPC, "sit_sleep_state": 3}
+    isolated_spf_runtime.actors_extended[NPC] = {"form_id": NPC, "occupied_furniture_ref_id": 0x99}
     isolated_spf_runtime.refused_animations.add("B")
     task = spf.spawn_task(spf.play_sequence(NPC, [spf.AnimStep("B")]))
     assert task.result == spf.SequenceResult(False, "refused", 0)
     assert _played(isolated_spf_runtime) == []
+
+
+def test_sequence_gets_a_kneeling_actor_up(isolated_spf_runtime) -> None:
+    isolated_spf_runtime.actors[NPC] = {"form_id": NPC, "sit_sleep_state": 3}
+    isolated_spf_runtime.refused_animations.update({"B", "IdleStop"})
+    task = spf.spawn_task(spf.play_sequence(NPC, [spf.AnimStep("B", seconds=1)]))
+    assert _played(isolated_spf_runtime) == ["IdleChairExitStart"]
+    isolated_spf_runtime.refused_animations.discard("B")
+    now = time.monotonic()
+    scheduler.tick(now + 1)
+    scheduler.tick(now + 3)
+    assert task.result == spf.SequenceResult(True, "done", 1)
+    assert _played(isolated_spf_runtime) == ["IdleChairExitStart", "B", "IdleChairExitStart"]
+
+
+def test_stop_animation_keeps_an_actor_in_its_chair(isolated_spf_runtime) -> None:
+    assert spf.stop_animation(NPC)
+    isolated_spf_runtime.refused_animations.add("IdleStop")
+    isolated_spf_runtime.actors_extended[NPC] = {"form_id": NPC, "occupied_furniture_ref_id": 0x99}
+    assert not spf.stop_animation(NPC)
+    assert _played(isolated_spf_runtime) == ["IdleStop"]
 
 
 def test_sequence_replaced_by_a_new_one(isolated_spf_runtime) -> None:

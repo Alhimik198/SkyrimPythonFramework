@@ -95,6 +95,7 @@
 - `on_animation_event(event_names: 'str | Iterable[str]', *, actor_id: 'int | None' = None, priority: 'int' = 0, owner: 'str | None' = None, throttle_sec: 'float' = 0.0) -> 'Callable[[EventHandler], EventHandler]'` — Call a handler when an animation reaches an event, e.g. `weaponSwing` or `FootLeft`.
 - `play_animation(actor_id: 'int', animation: 'str | int', target_id: 'int' = 0) -> 'bool | None'` — Play an animation event (`str`) or an idle form (FormID) and tell if the actor took it.
 - `play_sequence(actor_id: 'int', steps: 'Sequence[AnimStep]', *, finish: 'str' = 'IdleStop', recover: 'str' = 'IdleForceDefaultState') -> 'SequenceResult'` — Play animations one after another on an actor; await it inside an async task.
+- `stop_animation(actor_id: 'int') -> 'bool'` — End the lasting animation of an actor, whatever its kind; True if the actor obeyed.
 - `wait_for_animation_event(actor_id: 'int', event_name: 'str', timeout: 'float | None' = 5.0) -> 'Awaitable[EventContext | None]'` — Suspend an async task until the actor's animation reaches an event; `None` on timeout.
 
 ## `spf.api`
@@ -326,6 +327,7 @@
 - `force_sneak(actor_id: 'int') -> 'bool'` — Make an NPC sneak, in and out of combat, until released (`"sneak"`).
 - `travel_to(actor_id: 'int', destination: 'int | Sequence[float]', radius: 'float' = 96.0, speed: 'int' = 0, *, stay: 'bool' = False, stop_on_combat: 'bool' = True, timeout: 'float' = 0.0) -> 'bool'` — Send an NPC to a reference, a cell or a point `(x, y, z)`; ends with `npc_travel_end`.
 - `turn_to(actor_id: 'int', target: 'int | Sequence[float]') -> 'bool'` — Turn a loaded NPC to face a reference or a point, then hold the position.
+- `use_furniture(actor_id: 'int', furniture_id: 'int', *, stop_on_combat: 'bool' = True, timeout: 'float' = 0.0) -> 'bool'` — Make an NPC walk to a chair, bed or workbench and use it until released (`"package"`).
 - `wander(actor_id: 'int', around: 'int | Sequence[float] | None' = None, radius: 'float' = 512.0) -> 'bool'` — Let an NPC live around a place (walk, sit, eat, talk) until released (`"package"`).
 - `get_npc_ai_state(actor_id: 'int') -> 'NpcAiState | None'` — Return the current package, combat targets, sneaking and active SPF controls of an NPC.
 - `get_npc_packages(actor_id: 'int') -> 'list[FormSnapshot] | None'` — Return the AI package list of the NPC's base record, highest priority first.

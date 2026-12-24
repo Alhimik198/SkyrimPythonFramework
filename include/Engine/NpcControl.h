@@ -112,6 +112,9 @@ namespace SPF::Engine
 		};
 		// Ends with the event npc_travel_end.
 		bool Travel(RE::FormID a_actorId, Where a_where, TravelOptions a_options, std::string a_owner);
+		// Walks to a piece of furniture and uses it (sits, sleeps, works) until released.
+		// Ends with npc_travel_end too: "arrived" = is using it.
+		bool UseFurniture(RE::FormID a_actorId, RE::FormID a_furnitureId, TravelOptions a_options, std::string a_owner);
 		bool Follow(RE::FormID a_actorId, RE::FormID a_targetId, float a_min, float a_max, std::string a_owner);
 		bool Wander(RE::FormID a_actorId, Where a_where, float a_radius, std::string a_owner);
 

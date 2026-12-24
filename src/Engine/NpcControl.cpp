@@ -94,6 +94,7 @@ namespace SPF::Engine
 			bool                      arrived{ false };
 			RE::FormID                destination{ 0 };
 			bool                      toCell{ false };
+			bool                      furniture{ false };
 			NpcControl::TravelOptions options;
 			float                     elapsed{ 0.0f };
 			float                     still{ 0.0f };
@@ -106,6 +107,7 @@ namespace SPF::Engine
 			float         y{ 0.0f };
 			std::uint64_t until{ 0 };
 			std::string   owner;
+			float         side{ 0.0f };  // +1 / -1: the way it turns now
 		};
 		struct Cold
 		{
@@ -145,7 +147,7 @@ namespace SPF::Engine
 		std::atomic<bool>                            g_pendingLive{ false };  // retry from OnFrame
 		std::atomic<bool>                            g_travelling{ false };   // OnFrame watches the orders
 		std::atomic<bool>                            g_turning{ false };
-		constexpr float                              kTurnedEnough = 0.07f;  // 4 degrees
+		constexpr float                              kTurnedEnough = 0.12f;  // 7 degrees
 		constexpr std::uint64_t                      kTurnTimeoutMs = 5'000;
 		std::uint64_t                                g_lastWatch{ 0 };
 
@@ -737,6 +739,14 @@ namespace SPF::Engine
 				if (actor->IsDead() || actor->IsDeleted() || actor->IsDisabled()) return "dead";
 				if (a_order.toCell) {
 					if (cell && cell->GetFormID() == a_order.destination) return "arrived";
+				} else if (a_order.furniture) {
+					const auto* ref = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_order.destination);
+					if (!ref || ref->IsDeleted() || ref->IsDisabled()) return "lost";
+					const auto state = actor->AsActorState()->GetSitSleepState();
+					const auto used = actor->GetOccupiedFurniture().get();
+					if (used && used.get() == ref && (state == RE::SIT_SLEEP_STATE::kIsSitting || state == RE::SIT_SLEEP_STATE::kIsSleeping)) {
+						return "arrived";
+					}
 				} else {
 					const auto* ref = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_order.destination);
 					if (!ref || ref->IsDeleted()) return "lost";
@@ -879,7 +889,12 @@ namespace SPF::Engine
 				}
 				if (!result) {
 					any = true;
-					NativeKeepOffset(actor, actor->GetHandle(), RE::NiPoint3{}, 20.0f, 10.0f, left);
+					// Straight behind, "left" and "right" are equally near and the sign flips from frame to
+					// frame: keep the side chosen first, or the actor stands there undecided.
+					constexpr float kBehind = 2.5f;
+					if (std::abs(left) < kBehind || cold.turn->side == 0.0f) cold.turn->side = left < 0.0f ? -1.0f : 1.0f;
+					NativeKeepOffset(actor, actor->GetHandle(), RE::NiPoint3{}, 20.0f, 10.0f,
+						cold.turn->side * std::min(std::abs(left), kBehind));
 					continue;
 				}
 				cold.turn.reset();
@@ -1113,6 +1128,32 @@ namespace SPF::Engine
 		});
 	}
 
+	bool NpcControl::UseFurniture(RE::FormID a_actorId, RE::FormID a_furnitureId, TravelOptions a_options, std::string a_owner)
+	{
+		if (!a_actorId || !a_furnitureId || !std::isfinite(a_options.timeout) || !(SupportedFacets() & kPackage)) return false;
+		return Post("NpcUseFurniture", [=]() {
+			auto* actor = ControllableNpc(a_actorId);
+			auto* ref = ObjectHandle::ResolveRefrByIdOnGameThread(a_furnitureId);
+			auto* base = ref ? ref->GetBaseObject() : nullptr;
+			Order order;
+			order.destination = a_furnitureId;
+			if (!actor || actor->IsDead() || actor->IsDisabled() || !base || !base->Is(RE::FormType::Furniture) ||
+				ref->IsDeleted() || ref->IsDisabled()) {
+				EmitTravelEnd(a_actorId, order, a_owner, "refused");
+				return Refused("use_furniture", a_actorId);
+			}
+			order.travel = true;
+			order.furniture = true;
+			order.options = a_options;
+			order.options.stay = true;
+			order.lastPos = actor->GetPosition();
+			order.package = PackageFactory::MakeUse(a_actorId, ref->GetHandle());
+			if (!order.package) return EmitTravelEnd(a_actorId, order, a_owner, "refused");
+			SetPackage(a_actorId, order.package, order, a_owner);
+			Reevaluate(actor);
+		});
+	}
+
 	bool NpcControl::Follow(RE::FormID a_actorId, RE::FormID a_targetId, float a_min, float a_max, std::string a_owner)
 	{
 		if (!a_actorId || !a_targetId || a_actorId == a_targetId || !std::isfinite(a_min) || !std::isfinite(a_max) ||
@@ -1217,7 +1258,8 @@ namespace SPF::Engine
 		if (!a_actorId || a_actorId == a_targetId || !std::isfinite(a_x) || !std::isfinite(a_y) || !(SupportedFacets() & kMovement)) return false;
 		return Post("NpcTurnTo", [=]() {
 			auto* actor = ControllableNpc(a_actorId);
-			if (!actor || actor->IsDead() || !actor->Is3DLoaded()) {
+			// Seated, lying or kneeling actors cannot turn.
+			if (!actor || actor->IsDead() || !actor->Is3DLoaded() || actor->AsActorState()->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal) {
 				EmitTurnEnd(a_actorId, "refused", 0.0f, a_owner);
 				return Refused("turn_to", a_actorId);
 			}

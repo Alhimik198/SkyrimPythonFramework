@@ -498,6 +498,8 @@ class InMemoryAiMixin:
         held = self.npc_controls.get(int(actor_id), {})
         return {**state, "form_id": int(actor_id), "controls": sum(held)}
 
+    get_npc_ai_state = npc_ai_state  # its name inside run_read_batch
+
     def npc_packages(self, actor_id: int) -> list[dict[str, Any]] | None:
         ids = self.npc_package_lists.get(int(actor_id))
         if ids is None:
@@ -523,6 +525,12 @@ class InMemoryAiMixin:
         place = tuple(point) if point else form_id
         self._record_ai("npc_travel", actor_id, place, radius, speed, stay, stop_on_combat, timeout)
         return form_id != actor_id and self._npc_hold(actor_id, 1 << 0, owner)
+
+    def npc_use_furniture(
+        self, actor_id: int, furniture_id: int, stop_on_combat: bool, timeout: float, owner: str
+    ) -> bool:
+        self._record_ai("npc_use_furniture", actor_id, furniture_id, stop_on_combat, timeout)
+        return bool(furniture_id) and self._npc_hold(actor_id, 1 << 0, owner)
 
     def npc_follow(
         self, actor_id: int, target_id: int, near: float, far: float, owner: str

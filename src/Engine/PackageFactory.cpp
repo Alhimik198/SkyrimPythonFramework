@@ -14,15 +14,18 @@ namespace SPF::Engine::PackageFactory
 		{
 			kTravel,
 			kSandbox,
-			kFollow
+			kFollow,
+			kUse
 		};
 
 		// Vanilla packages without conditions or a quest, and the input uids their templates declare.
 		constexpr RE::FormID  kTravelSource = 0x00097859;   // DefaultMoveToCustom05 (template Travel)
 		constexpr RE::FormID  kSandboxSource = 0x000BFB6B;  // DefaultSandboxCurrentLocation1024 (Sandbox)
 		constexpr RE::FormID  kFollowSource = 0x0004B037;   // DefaultFollowPlayer (Follow)
+		constexpr RE::FormID  kUseSource = 0x00107DAB;      // PleagiusStartSit (SitTarget: any furniture)
 		constexpr std::int8_t kUidPlace = 0;                // "Place to Travel" / "Location"
 		constexpr std::int8_t kUidTarget = 0;               // "Target to Follow"
+		constexpr std::int8_t kUidFurniture = 0x10;         // SitTarget's "Target"
 		constexpr std::int8_t kUidMin = 1;
 		constexpr std::int8_t kUidMax = 2;
 
@@ -138,6 +141,9 @@ namespace SPF::Engine::PackageFactory
 				a_entry.minRadius = OwnFloatInput(list, kUidMin);
 				a_entry.maxRadius = OwnFloatInput(list, kUidMax);
 				if (!a_entry.target || a_entry.target->targType != 0 || !a_entry.minRadius || !a_entry.maxRadius) return false;
+			} else if (a_entry.kind == Kind::kUse) {
+				a_entry.target = OwnPointerInput<RE::PackageTarget>(list, kUidFurniture, RE::VTABLE_BGSPackageDataRef[1]);
+				if (!a_entry.target || a_entry.target->targType != 0) return false;
 			} else {
 				a_entry.location = OwnPointerInput<RE::PackageLocation>(list, kUidPlace, RE::VTABLE_BGSPackageDataLocation[1]);
 				if (!a_entry.location) return false;
@@ -253,6 +259,16 @@ namespace SPF::Engine::PackageFactory
 		entry->target->target.handle = a_target;
 		*entry->minRadius = a_min;
 		*entry->maxRadius = a_max;
+		return entry->package;
+	}
+
+	RE::TESPackage* MakeUse(RE::FormID a_actorId, RE::ObjectRefHandle a_furniture)
+	{
+		std::scoped_lock lk(g_lock);
+		auto*            entry = Acquire(Kind::kUse, kUseSource, a_actorId);
+		if (!entry) return nullptr;
+		entry->target->target.object = nullptr;
+		entry->target->target.handle = a_furniture;
 		return entry->package;
 	}
 

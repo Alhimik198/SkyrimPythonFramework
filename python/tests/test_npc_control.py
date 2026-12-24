@@ -88,6 +88,9 @@ def test_orders(isolated_spf_runtime) -> None:
     assert ("npc_travel", (NPC, 0x700, 96.0, 2, False, True, 60.0)) in done
     assert spf.travel_to(NPC, (1, 2, 3), stay=True)
     assert ("npc_travel", (NPC, (1.0, 2.0, 3.0), 96.0, 0, True, True, 0.0)) in done
+    assert spf.use_furniture(NPC, 0x99, timeout=30)
+    assert ("npc_use_furniture", (NPC, 0x99, True, 30.0)) in done
+    assert not spf.use_furniture(NPC, 0)
     assert spf.follow_actor(NPC, 0x14, 100, 300)
     assert not spf.follow_actor(NPC, NPC)
     assert spf.wander(NPC)

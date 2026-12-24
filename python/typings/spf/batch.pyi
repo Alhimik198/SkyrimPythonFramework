@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
-from spf import _backend, actor_ai, api
+from spf import _backend, actor_ai, api, npc_control
 
 __all__ = ["Batch", "BatchResult", "SUPPORTED_OPS", "read_many"]
 SUPPORTED_OPS: dict[str, Callable[..., Any]] = ...

@@ -61,3 +61,15 @@ def test_batch_not_run_on_exception(backend):
         b.get_player()
         raise KeyError("boom")
     assert getattr(backend, "batch_calls", 0) == 0
+
+
+def test_batch_reads_references_and_ai_state(isolated_spf_runtime) -> None:
+    isolated_spf_runtime.ref_details[0x99] = {"form_id": 0x99}
+    isolated_spf_runtime.actors[0x501] = {"form_id": 0x501}
+    isolated_spf_runtime.npc_ai_states[0x501] = {"scene_id": 7}
+    with spf.Batch() as b:
+        ref, missing = b.get_ref_details(0x99), b.get_ref_details(0x98)
+        state = b.get_npc_ai_state(0x501)
+    assert isinstance(ref.value, spf.RefDetailsSnapshot)
+    assert missing.value is None
+    assert state.value.scene_id == 7
