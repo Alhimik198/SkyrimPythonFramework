@@ -475,6 +475,31 @@ for pr in spf.get_projectiles(shooter_id=spf.PLAYER_FORM_ID):   # 0 — снар
 
 `get_camera` нужен, чтобы бросать лучи туда, куда смотрит игрок: в виде от третьего лица направление персонажа и камеры различаются. Снаряды — это опрос, а не событие: чтобы проследить выстрел, вызывайте `get_projectiles` из таймера или `async`-цикла каждые 0,05–0,1 с, пока у снаряда не появится `has_impact`.
 
+### Наблюдение: анимации, части тела, звуки, пути, снимки экрана
+
+```python
+for clip in spf.get_active_clips(npc_id) or []:      # None — актор не загружен
+    clip.animation, clip.time, clip.duration, clip.looping, clip.finished
+
+parts = spf.get_node_positions(npc_id)               # {"head": Vec3, "right_hand": Vec3, ...}
+spf.get_node_positions(ref_id, ["head", "WEAPON"])   # ключи BODY_NODES или любое имя узла
+
+for s in spf.get_recent_sounds(seconds=5, radius=1500) or []:
+    s.name, s.category, s.pos, s.distance, s.is_playing, s.age
+
+path = spf.find_path(npc_id, spf.PLAYER_FORM_ID)     # объекты или точки
+if path and not path.reachable:
+    path.note, path.points[-1]                       # почему и докуда можно дойти
+
+file = await spf.take_screenshot("before")           # Path | None, в async-функции
+```
+
+- Одновременно играют несколько анимаций, игра их смешивает. Чтобы узнать, идёт ли танец, ищите имя его файла в `clip.animation`; у зацикленных `finished` не наступает.
+- `get_recent_sounds` начинает слушать с первого вызова, поэтому первый ответ почти пустой. Через минуту после последнего вызова слежение выключается. Музыки в списке нет; `name` часто пустое, потому что игра не хранит editor ID, остаётся `descriptor_id`.
+- `find_path` проверяет навмеш загруженной местности. Это приблизительный ответ на вопрос «дойдёт ли NPC»: запертых дверей и сдвинутых предметов он не видит, а сам NPC может пойти иначе. Поиск не бесплатный, каждый кадр его не вызывайте.
+- `get_navmesh(center, radius)` возвращает проходимые треугольники, если нужна своя карта.
+- Снимки лежат в `SPF_Screenshots` рядом с логами SKSE, сами не удаляются. Повторное имя заменяет снимок. На снимке то, что показывает игра, обычно вместе с интерфейсом.
+
 ### Инвентарь, перки, заклинания, фракции
 
 ```python
@@ -645,7 +670,7 @@ async def deliver(npc_id: int, chest_id: int) -> None:
 
 - После прибытия NPC возвращается к своим делам. С `stay=True` он ждёт на месте до `release_npc`.
 - `use_furniture(npc, мебель)` ведёт NPC к стулу, кровати или станку и оставляет там до `release_npc`. Тоже заканчивается `npc_travel_end`: `arrived` — NPC уже сел, лёг или работает; `refused` — объект не мебель. Если место занято, NPC не сядет: придёт `stuck` или `timeout`.
-- У NPC один приказ: `travel_to`, `use_furniture`, `follow_actor`, `wander` и `override_package` заменяют друг друга.
+- У NPC один приказ: `travel_to`, `use_furniture`, `follow_actor`, `wander` и `override_package` заменяют друг друга. Все, кроме `override_package`, ещё и снимают прежние `hold_position`, `turn_to` и `follow_with_offset`, даже если их дал другой модуль: «иди» важнее, чем «стой».
 - Точка `(x, y, z)` должна лежать в загруженной местности рядом с NPC. В далёкое место отправляйте к объекту или в локацию (FormID ячейки).
 - `travel_to_ref` остался для старых скриптов. В новых берите `travel_to`: он сообщает о прибытии и снимается вместе с модулем.
 
@@ -1379,6 +1404,7 @@ my_module._ouch(ev)
 | `anim:…`, `animcmd:…` | события и команды анимаций: `actor_id`, `event`, `payload`, `actor_is_player`; у команд ещё `command`, `args`. Подписка — через `on_animation_event` и `on_animation_command` |
 | `npc_travel_end` | поход `travel_to` или `use_furniture` закончен: `actor_id`, `result`, `arrived`, `destination_id` (0 для точки), `seconds`, `pos` (`{x,y,z}`), `owner` (id модуля) |
 | `npc_turn_end` | поворот `turn_to` закончен: `actor_id`, `result`, `degrees_left`, `owner` |
+| `screenshot_saved` | снимок готов или не удался: `name`, `ok`, `path`, `width`, `height`, `error` (проще: `await spf.take_screenshot()`) |
 | `projectile_expired` | заряд исчез без попадания; те же поля без `impact_*` |
 | `pre_health_damage` | `target_id`, `attacker_id`, `target_is_player`, `attacker_is_player`, `original_damage`, `final_damage`, `cancelled`, `matched_rules` |
 | `key_down` | `vk`, `scan_code`, `key`, `shift`, `ctrl`, `alt` |

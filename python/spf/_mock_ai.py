@@ -22,6 +22,11 @@ class InMemoryAiMixin:
         self.npc_package_originals: dict[int, list[int]] = {}
         self.npc_ai_states: dict[int, dict[str, Any]] = {}
         self.line_of_sight: dict[tuple[int, int], bool] = {}
+        self.active_clips: dict[int, list[dict[str, Any]]] = {}
+        self.node_positions: dict[int, dict[str, dict[str, float]]] = {}
+        self.recent_sounds: list[dict[str, Any]] = []
+        self.nav_path: dict[str, Any] | None = None  # None = a straight way
+        self.navmesh: list[float] = []
         self.hostility: dict[tuple[int, int], bool] = {}
         self.relationship_ranks: dict[tuple[int, int], int] = {}
         self.faction_reactions: dict[tuple[int, int], int] = {}
@@ -52,6 +57,31 @@ class InMemoryAiMixin:
         if observer_id == 0 or target_id == 0:
             return None
         return bool(self.line_of_sight.get((int(observer_id), int(target_id)), True))
+
+    def get_active_clips(self, actor_id: int) -> list[dict[str, Any]] | None:
+        clips = self.active_clips.get(int(actor_id))
+        return None if clips is None else [dict(c) for c in clips]
+
+    def get_node_positions(self, ref_id: int, names: list[str]) -> dict[str, Any] | None:
+        nodes = self.node_positions.get(int(ref_id))
+        return None if nodes is None else {n: dict(nodes[n]) for n in names if n in nodes}
+
+    def get_recent_sounds(self, seconds: float, radius: float) -> list[dict[str, Any]] | None:
+        return [
+            dict(s)
+            for s in self.recent_sounds
+            if (s["is_playing"] or s["age"] <= seconds) and (radius <= 0 or s["distance"] <= radius)
+        ]
+
+    def find_path(self, start: list[float], goal: list[float]) -> dict[str, Any] | None:
+        ends = [dict(zip("xyz", p, strict=True)) for p in (start, goal)]
+        return dict(self.nav_path or {"reachable": True, "note": "", "points": ends})
+
+    def get_navmesh(self, center: list[float], radius: float) -> list[float] | None:
+        return list(self.navmesh)
+
+    def request_screenshot(self, name: str, max_width: int) -> bool:
+        return bool(name) and self._record_ai("request_screenshot", name, max_width)
 
     def is_hostile_to_actor(self, actor_id: int, target_id: int) -> bool | None:
         if actor_id == 0 or target_id == 0:

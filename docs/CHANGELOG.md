@@ -2,6 +2,8 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- **`spf.observe`: scripts see what happens in the game.** `get_active_clips` (animation files that play on an actor and how far they are), `get_node_positions` (head, hands, feet or any node of a model), `get_recent_sounds`, `find_path` and `get_navmesh`, `take_screenshot` (JPEG in `SPF_Screenshots` next to the SKSE logs, event `screenshot_saved`). Sounds and paths are adapted from X-Ray.
+- `travel_to`, `use_furniture`, `follow_actor` and `wander` release an earlier `hold_position`, `turn_to` or `follow_with_offset` on the NPC, whoever gave it. The NPC used to stand still until the order timed out.
 - `release_npc` no longer drops the controls that other modules hold on the NPC; `force=True` does.
 - `play_sequence` works on seated NPCs (eating, drinking, reading at a table) and never throws them out of the chair.
 - `play_sequence` waits for an actor that is still kneeling or lying down before it ends that pose.

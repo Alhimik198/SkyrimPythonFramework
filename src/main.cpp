@@ -2,6 +2,7 @@
 #include "Core/Diagnostics.h"
 #include "Core/Paths.h"
 #include "Core/SessionManager.h"
+#include "Engine/Observe.h"
 #include "Engine/AnimationEvents.h"
 #include "Engine/CombatHook.h"
 #include "Engine/ProjectileWatcher.h"
@@ -184,6 +185,7 @@ namespace
 				SPF::Engine::ProjectileWatcher::GetSingleton()->InstallImpactHooks();
 				SPF::Engine::NpcControl::GetSingleton()->Install();
 				SPF::Engine::AnimationEvents::GetSingleton()->Install();
+				SPF::Engine::Observe::Install();
 				SPF::UI::ControlCenter::GetSingleton()->VerifyHooksAtDataLoaded();
 				SPF::UI::ControlCenter::GetSingleton()->InstallFallbackInputSinkIfNeeded();
 				SPF::UI::SmfPanel::Register();

@@ -852,6 +852,15 @@ namespace SPF::Engine
 			}
 		}
 
+		// "Go" beats an earlier "stand still", whoever gave it: the engine lets the hold win silently.
+		void SetOrder(RE::Actor* a_actor, Order a_order, const std::string& a_owner)
+		{
+			const auto id = a_actor->GetFormID();
+			ReleaseActor(id, NpcControl::kMovement, nullptr);
+			SetPackage(id, a_order.package, a_order, a_owner);
+			Reevaluate(a_actor);
+		}
+
 		void StandStill(RE::Actor* a_actor)
 		{
 			NativeKeepOffset(a_actor, a_actor->GetHandle(), RE::NiPoint3{}, 20.0f, 10.0f);
@@ -1123,8 +1132,7 @@ namespace SPF::Engine
 				DropMarker(order);
 				return EmitTravelEnd(a_actorId, order, a_owner, "refused");
 			}
-			SetPackage(a_actorId, order.package, order, a_owner);
-			Reevaluate(actor);
+			SetOrder(actor, std::move(order), a_owner);
 		});
 	}
 
@@ -1149,8 +1157,7 @@ namespace SPF::Engine
 			order.lastPos = actor->GetPosition();
 			order.package = PackageFactory::MakeUse(a_actorId, ref->GetHandle());
 			if (!order.package) return EmitTravelEnd(a_actorId, order, a_owner, "refused");
-			SetPackage(a_actorId, order.package, order, a_owner);
-			Reevaluate(actor);
+			SetOrder(actor, std::move(order), a_owner);
 		});
 	}
 
@@ -1170,8 +1177,7 @@ namespace SPF::Engine
 			Order      order;
 			order.package = PackageFactory::MakeFollow(a_actorId, target->GetHandle(), min, std::max(a_max, min + 32.0f));
 			if (!order.package) return;
-			SetPackage(a_actorId, order.package, order, a_owner);
-			Reevaluate(actor);
+			SetOrder(actor, std::move(order), a_owner);
 		});
 	}
 
@@ -1187,8 +1193,7 @@ namespace SPF::Engine
 			}
 			order.package = PackageFactory::MakeSandbox(a_actorId, place);
 			if (!order.package) return DropMarker(order);
-			SetPackage(a_actorId, order.package, order, a_owner);
-			Reevaluate(actor);
+			SetOrder(actor, std::move(order), a_owner);
 		});
 	}
 

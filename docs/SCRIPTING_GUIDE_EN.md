@@ -475,6 +475,31 @@ for pr in spf.get_projectiles(shooter_id=spf.PLAYER_FORM_ID):   # 0 for all shoo
 
 `get_camera` is useful for raycasting where the player is looking: in third-person view, the character's facing direction differs from the camera's. Projectiles are polled rather than event-driven: to track a shot, call `get_projectiles` from a timer or `async` loop every 0.05–0.1 s until `has_impact` becomes `True`.
 
+### Observing: clips, body parts, sounds, paths, screenshots
+
+```python
+for clip in spf.get_active_clips(npc_id) or []:      # None: the actor is not loaded
+    clip.animation, clip.time, clip.duration, clip.looping, clip.finished
+
+parts = spf.get_node_positions(npc_id)               # {"head": Vec3, "right_hand": Vec3, ...}
+spf.get_node_positions(ref_id, ["head", "WEAPON"])   # keys of BODY_NODES or any node name
+
+for s in spf.get_recent_sounds(seconds=5, radius=1500) or []:
+    s.name, s.category, s.pos, s.distance, s.is_playing, s.age
+
+path = spf.find_path(npc_id, spf.PLAYER_FORM_ID)     # references or points
+if path and not path.reachable:
+    path.note, path.points[-1]                       # why, and how far one can get
+
+file = await spf.take_screenshot("before")           # Path | None, in an async function
+```
+
+- Several clips play at once and are blended. To see whether a dance goes on, look for its file name in `clip.animation`; loops never have `finished`.
+- `get_recent_sounds` starts listening with its first call, so that one returns almost nothing. It stops a minute after the last call. No music; `name` is often empty because the game does not keep editor IDs, `descriptor_id` remains.
+- `find_path` checks the navmesh of the loaded area. It is a rough answer to "can the NPC get there": it sees neither locked doors nor moved objects, and the NPC may take another way. It is not free: do not call it every frame.
+- `get_navmesh(center, radius)` returns the walkable triangles, for your own maps.
+- Pictures go to `SPF_Screenshots` next to the SKSE logs; nothing deletes them. A repeated name replaces the picture. The picture is what the game shows, usually with the interface.
+
 ### Inventory, Perks, Spells, Factions
 
 ```python
@@ -645,7 +670,7 @@ async def deliver(npc_id: int, chest_id: int) -> None:
 
 - After arriving, the NPC returns to its normal life. With `stay=True` it waits there until `release_npc`.
 - `use_furniture(npc, furniture)` leads the NPC to a chair, bed or workbench and keeps it there until `release_npc`. It also ends with `npc_travel_end`: `arrived` means the NPC sits, lies or works there; `refused` means the reference is not furniture. If the place is taken, the NPC does not sit: you get `stuck` or `timeout`.
-- An NPC has one order: `travel_to`, `use_furniture`, `follow_actor`, `wander` and `override_package` replace each other.
+- An NPC has one order: `travel_to`, `use_furniture`, `follow_actor`, `wander` and `override_package` replace each other. All but `override_package` also release an earlier `hold_position`, `turn_to` or `follow_with_offset`, even one of another module: "go" beats "stand still".
 - A point `(x, y, z)` must be in the loaded area near the NPC. For a distant place use a reference or a cell FormID.
 - `travel_to_ref` stays for older scripts. In new ones use `travel_to`: it reports arrival and is released together with the module.
 
@@ -1379,6 +1404,7 @@ Fields common to many events: `*_id` — FormID (0 if none); `*_is_player` — b
 | `anim:…`, `animcmd:…` | animation events and commands: `actor_id`, `event`, `payload`, `actor_is_player`; commands add `command`, `args`. Subscribe with `on_animation_event` and `on_animation_command` |
 | `npc_travel_end` | a `travel_to` or `use_furniture` journey is over: `actor_id`, `result`, `arrived`, `destination_id` (0 for a point), `seconds`, `pos` (`{x,y,z}`), `owner` (module id) |
 | `npc_turn_end` | a `turn_to` turn is over: `actor_id`, `result`, `degrees_left`, `owner` |
+| `screenshot_saved` | a picture is ready or failed: `name`, `ok`, `path`, `width`, `height`, `error` (easier: `await spf.take_screenshot()`) |
 | `projectile_expired` | a projectile vanished without any impact; same fields without `impact_*` |
 | `pre_health_damage` | `target_id`, `attacker_id`, `target_is_player`, `attacker_is_player`, `original_damage`, `final_damage`, `cancelled`, `matched_rules` |
 | `key_down` | `vk`, `scan_code`, `key`, `shift`, `ctrl`, `alt` |

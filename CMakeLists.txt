@@ -76,6 +76,8 @@ set(CORE_SOURCES
     src/Engine/NpcControl.cpp
     src/Engine/PackageFactory.cpp
     src/Engine/ObjectHandle.cpp
+    src/Engine/Observe.cpp
+    src/Engine/Screenshot.cpp
     src/Engine/ProjectileWatcher.cpp
     src/Papyrus/PapyrusBridge.cpp
     src/Papyrus/PapyrusEventHook.cpp
@@ -176,6 +178,7 @@ target_link_libraries(
         pybind11::embed
         d3d11.lib
         dxgi.lib
+        windowscodecs.lib
 )
 
 add_dependencies(${PROJECT_NAME} SkyrimPythonFrameworkCore)

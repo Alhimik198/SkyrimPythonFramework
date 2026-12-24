@@ -2,6 +2,7 @@
 
 #include "Engine/GameApi.h"
 #include "Engine/NpcControl.h"
+#include "Engine/Observe.h"
 
 #pragma warning(push)
 #pragma warning(disable : 4127 4456 4457 4458 4459 4996)
@@ -12,6 +13,21 @@ namespace py = pybind11;
 
 namespace
 {
+	// Names in the game's data are not always valid UTF-8.
+	py::str GameText(const std::string& a_text)
+	{
+		return py::reinterpret_steal<py::str>(PyUnicode_DecodeUTF8(a_text.data(), static_cast<Py_ssize_t>(a_text.size()), "replace"));
+	}
+
+	py::dict PointToDict(const RE::NiPoint3& a_p)
+	{
+		py::dict d;
+		d["x"] = a_p.x;
+		d["y"] = a_p.y;
+		d["z"] = a_p.z;
+		return d;
+	}
+
 	py::dict AiStateToDict(RE::FormID a_actorId, const SPF::Engine::NpcControl::AiState& a_state)
 	{
 		py::dict d;
@@ -348,6 +364,87 @@ namespace SPF::Runtime
 			}
 			return res ? py::object(py::bool_(*res)) : py::none();
 		}, py::arg("actor_id"), py::arg("event_name") = "", py::arg("idle_id") = 0, py::arg("target_ref_id") = 0);
+		// What a script sees of the game: clips, body parts, sounds, paths, pictures.
+		a_m.def("get_active_clips", [](RE::FormID a_actorId) -> py::object {
+			std::optional<std::vector<SPF::Engine::Observe::Clip>> res;
+			{
+				SPF::Runtime::WorkerRelease release;
+				res = SPF::Engine::Observe::GetActiveClips(a_actorId);
+			}
+			if (!res) return py::none();
+			py::list out;
+			for (const auto& c : *res) {
+				py::dict d;
+				d["node"] = GameText(c.node);
+				d["animation"] = GameText(c.animation);
+				d["time"] = c.time;
+				d["duration"] = c.duration;
+				d["speed"] = c.speed;
+				d["looping"] = c.looping;
+				d["finished"] = c.finished;
+				out.append(d);
+			}
+			return out;
+		}, py::arg("actor_id"));
+		a_m.def("get_node_positions", [](RE::FormID a_refId, std::vector<std::string> a_names) -> py::object {
+			std::optional<std::map<std::string, RE::NiPoint3>> res;
+			{
+				SPF::Runtime::WorkerRelease release;
+				res = SPF::Engine::Observe::GetNodePositions(a_refId, std::move(a_names));
+			}
+			if (!res) return py::none();
+			py::dict out;
+			for (const auto& [name, pos] : *res) out[py::str(name)] = PointToDict(pos);
+			return out;
+		}, py::arg("ref_id"), py::arg("names"));
+		a_m.def("get_recent_sounds", [](float a_seconds, float a_radius) -> py::object {
+			std::optional<std::vector<SPF::Engine::Observe::Sound>> res;
+			{
+				SPF::Runtime::WorkerRelease release;
+				res = SPF::Engine::Observe::GetRecentSounds(a_seconds, a_radius);
+			}
+			if (!res) return py::none();
+			py::list out;
+			for (const auto& s : *res) {
+				py::dict d;
+				d["name"] = GameText(s.name);
+				d["category"] = GameText(s.category);
+				d["descriptor_id"] = s.descriptorId;
+				d["pos"] = PointToDict(s.pos);
+				d["distance"] = s.distance;
+				d["volume"] = s.volume;
+				d["duration"] = s.duration;
+				d["age"] = s.age;
+				d["is_playing"] = s.playing;
+				out.append(d);
+			}
+			return out;
+		}, py::arg("seconds"), py::arg("radius"));
+		a_m.def("find_path", [](std::array<float, 3> a_from, std::array<float, 3> a_to) -> py::object {
+			std::optional<SPF::Engine::Observe::Path> res;
+			{
+				SPF::Runtime::WorkerRelease release;
+				res = SPF::Engine::Observe::FindPath({ a_from[0], a_from[1], a_from[2] }, { a_to[0], a_to[1], a_to[2] });
+			}
+			if (!res) return py::none();
+			py::list points;
+			for (const auto& p : res->points) points.append(PointToDict(p));
+			py::dict d;
+			d["reachable"] = res->reachable;
+			d["note"] = res->note;
+			d["points"] = points;
+			return d;
+		}, py::arg("start"), py::arg("goal"));
+		a_m.def("get_navmesh", [](std::array<float, 3> a_center, float a_radius) -> py::object {
+			std::optional<std::vector<float>> res;
+			{
+				SPF::Runtime::WorkerRelease release;
+				res = SPF::Engine::Observe::GetNavmesh({ a_center[0], a_center[1], a_center[2] }, a_radius);
+			}
+			return res ? py::cast(*res) : py::object(py::none());
+		}, py::arg("center"), py::arg("radius"));
+		a_m.def("request_screenshot", &SPF::Engine::Observe::RequestScreenshot, py::arg("name"), py::arg("max_width"));
+
 		a_m.def("play_idle", &SPF::Engine::GameApi::PlayIdle,
 			py::arg("actor_id"), py::arg("idle_id"), py::arg("target_ref_id") = 0);
 		a_m.def("stop_current_idle", &SPF::Engine::GameApi::StopCurrentIdle,

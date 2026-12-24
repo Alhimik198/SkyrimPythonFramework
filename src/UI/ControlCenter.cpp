@@ -1,3 +1,4 @@
+#include "Engine/Observe.h"
 #include "Engine/NpcControl.h"
 #include "Engine/ProjectileWatcher.h"
 #include "UI/ControlCenter.h"
@@ -2376,6 +2377,7 @@ namespace SPF::UI
 					origWndProc_ != nullptr);
 			}
 			self->LockGameControls(false);
+			Engine::Observe::OnFrameReady();
 			orig(a_windowID);
 			return;
 		}
@@ -2401,6 +2403,7 @@ namespace SPF::UI
 		} catch (...) {
 		}
 
+		Engine::Observe::OnFrameReady();
 		orig(a_windowID);
 	}
 

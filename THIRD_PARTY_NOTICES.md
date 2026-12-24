@@ -32,6 +32,14 @@ PKID's code is under the plain GPL without a linking exception, so SPF adds none
 |---|---|---|---|
 | [Payload Interpreter](https://github.com/D7ry/PayloadInterpreter) (`5362647`) | d7ry, Copyright (c) 2021 | MIT (text below) | Hook on the animation graph event sink of actors; the idea of commands in annotation payloads |
 
+## Observation: project SPF builds on
+
+`src/Engine/Observe.cpp`, `include/Engine/Observe.h` and `python/spf/observe.py` (2026) adapt:
+
+| Project | Author | License | What SPF uses |
+|---|---|---|---|
+| X-Ray 2.12.0 (`9884315`) | Alhimik, Copyright (C) 2026 | GPL-3.0-or-later | Hooks and offsets of the game sounds that play, sound file index; path search over the navmesh |
+
 ## Libraries linked into the DLLs
 
 | Component | License |

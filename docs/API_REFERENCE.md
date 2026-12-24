@@ -343,6 +343,18 @@
 - `set_npc_packages(actor_id: 'int', package_ids: 'Iterable[int]') -> 'bool'` — Replace the base NPC's package list (index 0 runs first); affects every copy of the NPC.
 - `set_voice_type(actor_id: 'int', voice_type_id: 'int') -> 'bool'` — Change the voice type of the base NPC; affects every copy of the NPC.
 
+## `spf.observe`
+
+- **class `AnimClip`** — One animation file that plays on an actor now. Several play at once and are blended.
+- **class `NavPath`** — A way over the navmesh. When `reachable` is False, `points` lead to the nearest place.
+- **class `SoundSnapshot`** — A sound of the world: `name` and `category` may be empty when the game keeps no names.
+- `find_path(start: 'int | Sequence[float] | Vec3', goal: 'int | Sequence[float] | Vec3') -> 'NavPath | None'` — Look for a way over the navmesh of the loaded area between two references or points.
+- `get_active_clips(actor_id: 'int') -> 'list[AnimClip] | None'` — Animation files that play on a loaded actor now, or None when the actor is not loaded.
+- `get_navmesh(center: 'int | Sequence[float] | Vec3' = 20, radius: 'float' = 1500.0) -> 'list[tuple[Vec3, Vec3, Vec3]] | None'` — Walkable triangles of the loaded area around a reference or a point (6000 at most).
+- `get_node_positions(ref_id: 'int', names: 'Iterable[str] | None' = None) -> 'dict[str, Vec3] | None'` — World positions of parts of a loaded model, or None when it is not loaded.
+- `get_recent_sounds(seconds: 'float' = 5.0, radius: 'float' = 0.0) -> 'list[SoundSnapshot] | None'` — Sounds of the world that play now or started in the last `seconds`, oldest first.
+- `take_screenshot(name: 'str' = '', max_width: 'int' = 1280) -> 'Path | None'` — Save what is on the game's screen as a JPEG and return its path, or None when it failed.
+
 ## `spf.plugins`
 
 - `generate_plugin_stubs(output_dir: 'Path') -> 'list[Path]'` — Generate external IDE `.pyi` stub files from registered C++ plugin schemas.
@@ -486,6 +498,7 @@
   - `from_dict(data: 'dict[str, Any] | None') -> 'Vec3'`
 - **class `WorldSnapshot`** — WorldSnapshot(valid: 'bool', game_hour: 'float', days_passed: 'float', time_scale: 'float', weather_form_id: 'int', weather_editor_id: 'str', cell_form_id: 'int', cell_name: 'str', worldspace_form_id: 'int', worldspace_name: 'str', is_interior: 'bool' = False, location_form_id: 'int' = 0, location_name: 'str' = '')
   - `from_dict(data: 'dict[str, Any]') -> 'WorldSnapshot'`
+- `BODY_NODES = {'head': 'NPC Head [Head]', 'chest': 'NPC Spine2 [Spn2]', 'pelvis': 'NPC Pelvis [Pelv]', 'left_hand': 'NPC L Hand [LHnd]', 'right_hand': 'NPC R Hand [RHnd]', 'left_foot': 'NPC L Foot [Lft ]', 'right_foot': 'NPC R Foot [Rft ]'}`
 - `TRAVEL_WALK = 0`
 - `TRAVEL_JOG = 1`
 - `TRAVEL_RUN = 2`
