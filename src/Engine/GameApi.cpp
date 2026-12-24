@@ -721,14 +721,15 @@ namespace SPF::Engine
 		float       a_radius,
 		std::size_t a_maxResults,
 		bool        a_actorsOnly,
-		std::vector<std::uint8_t> a_baseFormTypes)
+		std::vector<std::uint8_t> a_baseFormTypes,
+		bool        a_includeDisabled)
 	{
 		const float       radius = std::clamp(std::isfinite(a_radius) ? a_radius : 1024.0f, 1.0f, 16384.0f);
 		const std::size_t maxResults = std::clamp<std::size_t>(a_maxResults, 1, 256);
 
 		return GameThreadDispatcher::GetSingleton()->RunSyncQuery<std::vector<NearbyRefSnapshot>>(
 			"GetReferencesInRange",
-			[a_originId, radius, maxResults, a_actorsOnly, types = std::move(a_baseFormTypes)]() -> std::vector<NearbyRefSnapshot> {
+			[a_originId, radius, maxResults, a_actorsOnly, a_includeDisabled, types = std::move(a_baseFormTypes)]() -> std::vector<NearbyRefSnapshot> {
 				std::vector<NearbyRefSnapshot> out;
 				auto* tes = RE::TES::GetSingleton();
 				auto* origin = ObjectHandle::ResolveRefrByIdOnGameThread(a_originId);
@@ -738,6 +739,9 @@ namespace SPF::Engine
 				std::vector<std::pair<float, RE::TESObjectREFR*>> hits;
 				tes->ForEachReferenceInRange(origin, radius, [&](RE::TESObjectREFR* a_ref) {
 					if (!a_ref || a_ref == origin || a_ref->IsDeleted()) {
+						return RE::BSContainer::ForEachResult::kContinue;
+					}
+					if (!a_includeDisabled && a_ref->IsDisabled()) {  // not in the world, e.g. quest NPCs before their quest
 						return RE::BSContainer::ForEachResult::kContinue;
 					}
 					const auto* actor = a_ref->As<RE::Actor>();

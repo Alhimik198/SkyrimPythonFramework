@@ -149,7 +149,7 @@
 - `get_quest(quest_id: 'int') -> 'QuestSnapshot | None'`
 - `get_quest_alias_ref(quest_id: 'int', alias: 'int | str') -> 'NearbyRefSnapshot | None'`
 - `get_recent_diagnostics(limit: 'int' = 64) -> 'list[DiagnosticEntry]'`
-- `get_references_in_range(origin_id: 'int' = 20, radius: 'float' = 1024.0, max_results: 'int' = 64, *, actors_only: 'bool' = False, base_form_types: 'Iterable[int] | None' = None) -> 'list[NearbyRefSnapshot] | None'` — Nearest refs within `radius` (at most 256). `base_form_types` keeps only refs whose base object has one of these types (46 ALCH, 32 MISC...); it filters before the cap, so use it in busy cells instead of filtering a big list in Python.
+- `get_references_in_range(origin_id: 'int' = 20, radius: 'float' = 1024.0, max_results: 'int' = 64, *, actors_only: 'bool' = False, base_form_types: 'Iterable[int] | None' = None, include_disabled: 'bool' = False) -> 'list[NearbyRefSnapshot] | None'` — Nearest refs within `radius` (at most 256). `base_form_types` keeps only refs whose base object has one of these types (46 ALCH, 32 MISC...); it filters before the cap, so use it in busy cells instead of filtering a big list in Python. Disabled refs (invisible: picked up items, quest NPCs whose quest has not started) are skipped unless `include_disabled`.
 - `get_session_info() -> 'dict[str, Any]'`
 - `get_world() -> 'WorldSnapshot | None'`
 - `has_keyword(actor_id: 'int', keyword_editor_id: 'str') -> 'bool | None'`

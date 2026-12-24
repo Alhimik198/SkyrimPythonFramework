@@ -78,6 +78,17 @@ def test_references_in_range_base_type_filter():
     assert [r.form_id for r in refs] == [1]
 
 
+def test_references_in_range_skips_disabled():
+    backend = spf.api.get_backend()
+    backend.nearby_refs = [
+        {"form_id": 1, "distance": 10.0, "is_actor": True},
+        {"form_id": 2, "distance": 5.0, "is_actor": True, "is_disabled": True},
+    ]
+    assert [r.form_id for r in spf.get_references_in_range(0x14, 100.0)] == [1]
+    every = spf.get_references_in_range(0x14, 100.0, include_disabled=True)
+    assert [r.form_id for r in every] == [2, 1]
+
+
 def test_get_camera_returns_view() -> None:
     cam = spf.get_camera()
     assert cam is not None

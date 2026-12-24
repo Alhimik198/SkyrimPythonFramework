@@ -186,22 +186,20 @@ def get_references_in_range(
     *,
     actors_only: bool = False,
     base_form_types: Iterable[int] | None = None,
+    include_disabled: bool = False,
 ) -> list[NearbyRefSnapshot] | None:
     """Nearest refs within `radius` (at most 256). `base_form_types` keeps only refs whose base
     object has one of these types (46 ALCH, 32 MISC...); it filters before the cap, so use it in
-    busy cells instead of filtering a big list in Python."""
-    if base_form_types:
-        raw = get_backend().get_references_in_range(
-            int(origin_id),
-            float(radius),
-            int(max_results),
-            bool(actors_only),
-            [int(t) for t in base_form_types],
-        )
-    else:
-        raw = get_backend().get_references_in_range(
-            int(origin_id), float(radius), int(max_results), bool(actors_only)
-        )
+    busy cells instead of filtering a big list in Python. Disabled refs (invisible: picked up
+    items, quest NPCs whose quest has not started) are skipped unless `include_disabled`."""
+    raw = get_backend().get_references_in_range(
+        int(origin_id),
+        float(radius),
+        int(max_results),
+        bool(actors_only),
+        [int(t) for t in base_form_types or ()],
+        bool(include_disabled),
+    )
     if raw is None:
         return None
     return [NearbyRefSnapshot.from_dict(item) for item in raw]

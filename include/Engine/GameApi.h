@@ -347,7 +347,8 @@ namespace SPF::Engine
 			float       a_radius,
 			std::size_t a_maxResults = 64,
 			bool        a_actorsOnly = false,
-			std::vector<std::uint8_t> a_baseFormTypes = {});  // empty = any; else base object types
+			std::vector<std::uint8_t> a_baseFormTypes = {},  // empty = any; else base object types
+			bool        a_includeDisabled = false);
 		static std::optional<NearbyRefSnapshot>                  GetCrosshairRef();
 		static std::optional<CameraSnapshot>                     GetCamera();
 		// a_shooterId 0 = any shooter

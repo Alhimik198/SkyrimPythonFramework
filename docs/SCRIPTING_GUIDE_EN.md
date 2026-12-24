@@ -447,6 +447,8 @@ for ref in potions:
     print(ref.name, ref.base_form_type, ref.distance)            # base_form_type is the base object type
 ```
 
+**Disabled objects.** By default the search skips disabled (invisible) references: picked-up items, quest NPCs whose quest has not started. Orders have no effect on such NPCs. If you do need them, pass `include_disabled=True` and check `ref.is_disabled`.
+
 **Where an object was originally placed.** `get_ref_details` also returns the position defined in the plugin (ESP/ESM):
 
 ```python
