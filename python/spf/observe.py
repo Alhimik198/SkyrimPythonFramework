@@ -5,6 +5,7 @@ The sound watcher and the path search are adapted from X-Ray: see THIRD_PARTY_NO
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -24,6 +25,8 @@ BODY_NODES = {
     "left_foot": "NPC L Foot [Lft ]",
     "right_foot": "NPC R Foot [Rft ]",
 }
+
+_EYES_ABOVE = math.radians(27.0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +97,19 @@ def get_node_positions(ref_id: int, names: Iterable[str] | None = None) -> dict[
     if raw is None:
         return None
     return {key: Vec3.from_dict(raw[node]) for key, node in wanted.items() if node in raw}
+
+
+def get_gaze(actor_id: int) -> Vec3 | None:
+    """Direction the actor's face points to, as a vector of length 1, or None when not loaded."""
+    nodes = get_node_positions(actor_id, ("head", "NPCEyeBone")) or {}
+    head, eyes = nodes.get("head"), nodes.get("NPCEyeBone")
+    if head is None or eyes is None:
+        return None
+    # The bone between the eyes lies 27 degrees above the middle of the head.
+    flat = math.hypot(eyes.x - head.x, eyes.y - head.y) or 1.0
+    pitch = math.atan2(eyes.z - head.z, flat) - _EYES_ABOVE
+    x, y = (eyes.x - head.x) / flat, (eyes.y - head.y) / flat
+    return Vec3(x * math.cos(pitch), y * math.cos(pitch), math.sin(pitch))
 
 
 def get_recent_sounds(seconds: float = 5.0, radius: float = 0.0) -> list[SoundSnapshot] | None:

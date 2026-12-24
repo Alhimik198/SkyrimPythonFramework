@@ -3,6 +3,13 @@
 from __future__ import annotations
 
 from spf import papyrus
+from spf.acting import (
+    BorrowedNpc,
+    NpcInterrupted,
+    NpcUnavailable,
+    borrow_npcs,
+    is_speaking,
+)
 from spf.actor_ai import (
     TRAVEL_FAST_WALK,
     TRAVEL_JOG,
@@ -269,6 +276,7 @@ from spf.observe import (
     SoundSnapshot,
     find_path,
     get_active_clips,
+    get_gaze,
     get_navmesh,
     get_node_positions,
     get_recent_sounds,
@@ -288,6 +296,7 @@ from spf.tasks import (
     sleep,
     spawn_task,
     task_runner,
+    together,
     wait_for_event,
 )
 from spf.timers import TimerScheduler, after, cancel_timer, every, scheduler
@@ -596,6 +605,13 @@ __all__ = [
     "AnimClip",
     "NavPath",
     "SoundSnapshot",
+    "BorrowedNpc",
+    "NpcInterrupted",
+    "NpcUnavailable",
+    "borrow_npcs",
+    "is_speaking",
+    "together",
+    "get_gaze",
     "find_path",
     "get_active_clips",
     "get_navmesh",

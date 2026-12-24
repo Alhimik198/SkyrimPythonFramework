@@ -381,6 +381,7 @@ def _go(_ev) -> None:
 | `await spf.wait_for_event(name, predicate=None, timeout=None)` | Ждать событие; при таймауте возвращает `None`. |
 | `await spf.call_papyrus_static(...)` / `call_papyrus_method(...)` | Результат вызова Papyrus (см. [раздел 17](#17-papyrus-вызовы-события-экспорт)). |
 | `await spf.papyrus.script("X").Func(...)` | То же через прокси. |
+| `await spf.together(a(), b())` | Выполнить корутины одновременно и дождаться всех; возвращает список результатов. |
 
 ```python
 @spf.async_task()
@@ -494,6 +495,8 @@ if path and not path.reachable:
 file = await spf.take_screenshot("before")           # Path | None, в async-функции
 ```
 
+- `True` от `play_animation` значит «принято», а не «сыграно»: NPC, который только что остановился, может сразу бросить анимацию. Если это важно, проверьте `get_active_clips` через 0,3–0,5 с и запустите её ещё раз.
+- Не заставляйте сидящего NPC брать предмет через `activate_ref(предмет, npc)`: игра проиграет подбор стоя и выбросит его с барного табурета, он зависнет в воздухе. Спрячьте предмет через `set_disabled` и выдайте через `add_item`.
 - Одновременно играют несколько анимаций, игра их смешивает. Чтобы узнать, идёт ли танец, ищите имя его файла в `clip.animation`; у зацикленных `finished` не наступает.
 - `get_recent_sounds` начинает слушать с первого вызова, поэтому первый ответ почти пустой. Через минуту после последнего вызова слежение выключается. Музыки в списке нет; `name` часто пустое, потому что игра не хранит editor ID, остаётся `descriptor_id`.
 - `find_path` проверяет навмеш загруженной местности. Это приблизительный ответ на вопрос «дойдёт ли NPC»: запертых дверей и сдвинутых предметов он не видит, а сам NPC может пойти иначе. Поиск не бесплатный, каждый кадр его не вызывайте.
@@ -723,6 +726,36 @@ def forget(_ev):
 - На игрока эти функции не действуют.
 - Поддерживаются 1.5.97, 1.6.1170 и 1.6.1179. На других версиях движение, цель, блок боя и запрет действий выключены, и функция вернёт `False`. Что доступно, скажет `spf.npc_control_support()`.
 - Как и у всех изменений, `True` значит «принято в очередь». Если NPC или пакет не подошли, причина будет в логе. Неизвестное имя действия или управления — `ValueError`.
+
+### Сцены: занять NPC, сыграть и вернуть
+
+`spf.borrow_npcs` берёт на себя то, что иначе пишет каждый скрипт: договориться с другими модулями, следить, что NPC ещё свободен, и всё вернуть.
+
+```python
+async def toast(first: int, second: int) -> None:
+    try:
+        async with spf.borrow_npcs(first, second) as (a, b):
+            await a.go_to(b.form_id, radius=95)
+            await spf.together(a.face(b.form_id), b.face(a.form_id))
+            a.look_at(b)
+            b.look_at(a)
+            a.mood("happy")
+            seconds = await a.say([0x000D11FF, 0x000142B5])   # 0 = реплики не нашлось
+            await b.perform("IdleApplaud2", longest=4.0)
+    except spf.NpcUnavailable as exc:                         # и NpcInterrupted
+        spf.log_info(str(exc))
+```
+
+- Занимаются либо все NPC, либо никто. `NpcUnavailable.reason` говорит почему: `borrowed by <модуль>`, `under orders`, `combat`, `scene`, `dialogue`, `asleep`, `dead`, `gone`.
+- Каждый `await` методов `BorrowedNpc` проверяет всех участников. Начался бой, разговор с игроком или сцена квеста — приходит `NpcInterrupted`, и блок закрывается. Ждите через `a.wait(сек)`, а не `spf.sleep`: `sleep` прерываний не замечает.
+- При выходе из блока, при ошибке, отмене задачи и выгрузке модуля взгляд, мимика, анимация и приказы возвращаются сами. Свой код уборки не нужен.
+- `priority` выше, чем у текущего хозяина, отбирает NPC: у прежнего сцена кончается с причиной `taken`. `spf.borrow_npcs.holder(npc)` — кто занял. События: `npc_borrowed`, `npc_returned`.
+- `look_at` поворачивает только голову, примерно на 50–80° от направления тела. Стоящего сначала поверните через `face`; сидящего `face` не трогает.
+- `perform` возвращает `True`, только если анимация действительно сыграла: сравниваются файлы до и после.
+- `say` перебирает темы, пока NPC не заговорит, и ждёт конца фразы. Реплику выбирает игра по своим условиям и голосу; у NPC с голосом из мода общих реплик может не быть. Если к реплике темы приложен скрипт квеста, он выполнится, поэтому берите общие темы.
+- Вместе играют через `await spf.together(a.say(...), b.perform(...))`: результаты по порядку, ошибка одного отменяет остальных.
+- `spf.is_speaking(npc)` — говорит ли NPC сейчас; `spf.get_gaze(npc)` — куда повёрнуто лицо (вектор длины 1).
+- `has_line_of_sight(a, b)` учитывает, куда смотрит `a`: для пары рядом проверяйте оба направления.
 
 ### Анимации: события, команды, последовательности
 
@@ -1404,6 +1437,7 @@ my_module._ouch(ev)
 | `anim:…`, `animcmd:…` | события и команды анимаций: `actor_id`, `event`, `payload`, `actor_is_player`; у команд ещё `command`, `args`. Подписка — через `on_animation_event` и `on_animation_command` |
 | `npc_travel_end` | поход `travel_to` или `use_furniture` закончен: `actor_id`, `result`, `arrived`, `destination_id` (0 для точки), `seconds`, `pos` (`{x,y,z}`), `owner` (id модуля) |
 | `npc_turn_end` | поворот `turn_to` закончен: `actor_id`, `result`, `degrees_left`, `owner` |
+| `npc_borrowed`, `npc_returned` | модуль занял NPC через `borrow_npcs` или вернул: `actor_id`, `owner` |
 | `screenshot_saved` | снимок готов или не удался: `name`, `ok`, `path`, `width`, `height`, `error` (проще: `await spf.take_screenshot()`) |
 | `projectile_expired` | заряд исчез без попадания; те же поля без `impact_*` |
 | `pre_health_damage` | `target_id`, `attacker_id`, `target_is_player`, `attacker_is_player`, `original_damage`, `final_damage`, `cancelled`, `matched_rules` |

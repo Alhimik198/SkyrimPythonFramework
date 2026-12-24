@@ -22,6 +22,8 @@ from spf.timers import scheduler
 from spf.types import ModuleManifest
 from spf.ui import ui_manager
 
+_Stamp = tuple[tuple[str, int, int], ...]
+
 
 @dataclass(slots=True)
 class LoadedModuleState:
@@ -47,6 +49,9 @@ class ModuleManager:
         # Folders deleted from the Control Center this session: MO2's virtual file system may
         # still list them for a while, so discovery skips them.
         self.deleted: set[str] = set()
+        self._real_parents: dict[str, Path] = {}  # module id -> folder its real folder lies in
+        self._outside: dict[Path, _Stamp] = {}  # module folders that scripts_dir does not list
+        self._outside_changed: set[Path] = set()
         settings_root = Path(settings_dir) if settings_dir else self.scripts_dir.parent
         self.settings = ModuleSettings(settings_root / "module_settings.json")
         module_settings.active_settings = self.settings
@@ -482,6 +487,68 @@ class ModuleManager:
             if mod_id and self.reload_module(mod_id, cascade=True, rollback=True):
                 reloaded_ids.append(mod_id)
         return reloaded_ids
+
+    def _real_parent(self, mod_id: str, module_dir: Path) -> Path:
+        parent = self._real_parents.get(mod_id)
+        if parent is None:
+            manifest = module_dir / "spf_module.json"
+            resolve = getattr(get_backend(), "resolve_real_path", None)
+            real = Path(str(resolve(str(manifest)))) if callable(resolve) else manifest
+            parent = self._real_parents[mod_id] = real.parent.parent
+        return parent
+
+    @staticmethod
+    def _stamp(folder: Path) -> _Stamp:
+        found = []
+        for file in folder.rglob("*"):
+            if file.suffix.lower() in (".py", ".json") and "__pycache__" not in file.parts:
+                with contextlib.suppress(OSError):
+                    st = file.stat()
+                    found.append((str(file), st.st_mtime_ns, st.st_size))
+        return tuple(sorted(found))
+
+    def scan_real_folders(self) -> list[str]:
+        """Load module folders that were added next to known ones while the game runs.
+
+        Mod Organizer 2 builds its virtual ``Data`` at start: a folder made later exists only at
+        its real path, and neither ``scripts_dir`` nor the native file watcher ever sees it. Such
+        folders are loaded and followed here. A folder is taken once it has not changed between
+        two scans, so a copy in progress is left alone.
+        """
+        home = self.scripts_dir.resolve()
+        parents = {self._real_parent(i, s.module_dir) for i, s in self.modules.items()}
+        listed = {p.name.lower() for p in self.scripts_dir.iterdir()}
+        loaded: list[str] = []
+        for parent in sorted(p for p in parents if p != home and p.is_dir()):
+            for manifest_path in sorted(parent.glob("*/spf_module.json")):
+                folder = manifest_path.parent
+                if folder.name.lower() in listed or folder.name.lower() in self.deleted:
+                    continue
+                stamp = self._stamp(folder)
+                if self._outside.get(folder) != stamp:
+                    self._outside[folder] = stamp
+                    self._outside_changed.add(folder)
+                    continue
+                if folder not in self._outside_changed:
+                    continue
+                self._outside_changed.discard(folder)
+                try:
+                    manifest = self.read_manifest(manifest_path)
+                except Exception as exc:  # noqa: BLE001
+                    get_backend().log_error(f"Failed to parse '{manifest_path}': {exc}")
+                    continue
+                known = self.modules.get(manifest.id)
+                if known is not None:
+                    if known.module_dir == folder and self.reload_module(
+                        manifest.id, rollback=True
+                    ):
+                        loaded.append(manifest.id)
+                elif not manifest.enabled:
+                    self._record_disabled_state(folder, manifest)
+                elif self.load_module(folder, manifest):
+                    get_backend().log_info(f"New module '{manifest.id}' found in {folder}")
+                    loaded.append(manifest.id)
+        return loaded
 
     def quarantine(self, mod_id: str, reason: str) -> bool:
         """Unload a misbehaving module and mark it quarantined until it is fixed and reloaded."""

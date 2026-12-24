@@ -4,6 +4,7 @@ import json
 
 from spf import runtime_loop
 from spf.events import bus
+from spf.hot_reload import ModuleManager
 from spf.timers import scheduler
 
 
@@ -189,3 +190,34 @@ def test_relative_helper_imports_are_private_and_reload(tmp_path, isolated_spf_r
     assert ping("mod_a") == ("show_notification", ("gammagamma!",))
     assert ping("mod_b") == ("show_notification", ("betabeta!",))
     runtime_loop.shutdown()
+
+
+def test_new_folder_that_mo2_does_not_show(tmp_path, isolated_spf_runtime) -> None:
+    """Under MO2 `Data` is fixed at start; the real mod folder gets a new module later."""
+    virtual, real = (
+        tmp_path / "Data" / "PythonScripts",
+        tmp_path / "mods" / "Mine" / "PythonScripts",
+    )
+
+    def write(root, mod_id: str, text: str) -> None:
+        folder = root / mod_id
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "main.py").write_text(text, encoding="utf-8")
+        (folder / "spf_module.json").write_text(
+            json.dumps({"id": mod_id, "entry": "main.py"}), encoding="utf-8"
+        )
+
+    for root in (virtual, real):
+        write(root, "old_mod", "X = 1\n")
+    isolated_spf_runtime.resolve_real_path = lambda p: str(p).replace(str(virtual), str(real))
+    manager = ModuleManager(virtual)
+    assert manager.load_all() == 1 and manager.scan_real_folders() == []
+
+    write(real, "new_mod", "X = 1\n")
+    assert manager.scan_real_folders() == []  # may still be copied
+    assert manager.scan_real_folders() == ["new_mod"]
+    assert manager.scan_real_folders() == []
+    write(real, "new_mod", "X = 22\n")
+    assert manager.scan_real_folders() == []
+    assert manager.scan_real_folders() == ["new_mod"]
+    assert manager.modules["new_mod"].py_module.X == 22

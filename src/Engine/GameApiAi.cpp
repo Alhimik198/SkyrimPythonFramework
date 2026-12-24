@@ -185,7 +185,8 @@ namespace SPF::Engine
 				out.angle = Vec3{ a.x, a.y, a.z };
 				if (const auto* sp = refr->extraList.GetByType<RE::ExtraStartingPosition>(); sp) {
 					const auto& fp = sp->startPosition;
-					out.hasStartPosition = true;
+					// References made while playing carry an empty one: the middle of nowhere, not a home.
+					out.hasStartPosition = !refr->IsDynamicForm() || fp.pos.SqrLength() > 0.0f;
 					out.startPos = Vec3{ fp.pos.x, fp.pos.y, fp.pos.z };
 					out.startAngle = Vec3{ fp.rot.x, fp.rot.y, fp.rot.z };
 				}

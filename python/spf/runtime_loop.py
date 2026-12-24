@@ -25,6 +25,8 @@ from spf.ui import ui_manager
 
 _manager: ModuleManager | None = None
 _last_state_pub_sec: float = -1.0
+_last_folder_scan_sec: float = 0.0
+FOLDER_SCAN_SEC = 2.0
 
 
 def get_module_manager() -> ModuleManager | None:
@@ -222,7 +224,7 @@ def tick(
     Returns the number of seconds until the next timer is due, capped at ``IDLE_WAIT_SEC``;
     the native worker uses it as its wait timeout instead of polling.
     """
-    global _last_state_pub_sec
+    global _last_state_pub_sec, _last_folder_scan_sec
     state_dirty = False
 
     if _manager is not None:
@@ -233,6 +235,10 @@ def tick(
         elif changed_files:
             reloaded_list = _manager.handle_changed_files(changed_files)
             if reloaded_list:
+                state_dirty = True
+        elif not 0.0 <= now_sec - _last_folder_scan_sec < FOLDER_SCAN_SEC:
+            _last_folder_scan_sec = now_sec
+            if get_backend().get_config().get("hot_reload", True) and _manager.scan_real_folders():
                 state_dirty = True
 
     scheduler.tick(now_sec, paused=bool(game_paused))

@@ -336,6 +336,32 @@ def spawn_task(
     return task_runner.spawn(coro, owner=owner, name=name, session_bound=session_bound)
 
 
+async def together(*coros: Coroutine[Any, Any, Any]) -> list[Any]:
+    """Run coroutines at the same time and wait for all of them; returns their results in order.
+
+    When one raises, the others are cancelled and the exception is raised here.
+    """
+    results: list[Any] = [None] * len(coros)
+    errors: list[Exception] = []
+
+    async def run(index: int, coro: Coroutine[Any, Any, Any]) -> None:
+        try:
+            results[index] = await coro
+        except Exception as exc:  # noqa: BLE001 - handed over to the caller
+            errors.append(exc)
+
+    tasks = [spawn_task(run(i, c), name="together") for i, c in enumerate(coros)]
+    try:
+        while not errors and any(not t.done for t in tasks):
+            await sleep(0.05, pause_in_menus=False)
+    finally:
+        for task in tasks:
+            task.cancel()
+    if errors:
+        raise errors[0]
+    return results
+
+
 def async_task(
     *,
     owner: str | None = None,

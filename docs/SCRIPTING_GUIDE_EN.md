@@ -381,6 +381,7 @@ What you can `await`:
 | `await spf.wait_for_event(name, predicate=None, timeout=None)` | Wait for an event; returns `None` on timeout. |
 | `await spf.call_papyrus_static(...)` / `call_papyrus_method(...)` | Result of a Papyrus call (see [Section 17](#17-papyrus-calls-events-exports)). |
 | `await spf.papyrus.script("X").Func(...)` | Same, via proxy. |
+| `await spf.together(a(), b())` | Run coroutines at the same time and wait for all; returns a list of results. |
 
 ```python
 @spf.async_task()
@@ -494,6 +495,8 @@ if path and not path.reachable:
 file = await spf.take_screenshot("before")           # Path | None, in an async function
 ```
 
+- `play_animation` returning `True` means "accepted", not "played": an NPC that has just stopped walking may drop the animation at once. If it matters, check `get_active_clips` 0.3–0.5 s later and play it again.
+- Do not make a seated NPC take an item with `activate_ref(item, npc)`: the game plays a standing pick-up move and throws the NPC off a bar stool, leaving it squeezed in the air. Hide the item with `set_disabled` and give it with `add_item`.
 - Several clips play at once and are blended. To see whether a dance goes on, look for its file name in `clip.animation`; loops never have `finished`.
 - `get_recent_sounds` starts listening with its first call, so that one returns almost nothing. It stops a minute after the last call. No music; `name` is often empty because the game does not keep editor IDs, `descriptor_id` remains.
 - `find_path` checks the navmesh of the loaded area. It is a rough answer to "can the NPC get there": it sees neither locked doors nor moved objects, and the NPC may take another way. It is not free: do not call it every frame.
@@ -723,6 +726,36 @@ def forget(_ev):
 - These functions do not affect the player.
 - Supported versions are 1.5.97, 1.6.1170 and 1.6.1179. On others, movement, target, combat block and action deny are off and the function returns `False`. `spf.npc_control_support()` lists what is available.
 - As with all mutations, `True` means "queued". If the NPC or package was not usable, the log says so. An unknown action or control name raises `ValueError`.
+
+### Scenes: borrow NPCs, act, give them back
+
+`spf.borrow_npcs` does what every script would otherwise write itself: agrees with other modules, watches that the NPC is still free, and puts everything back.
+
+```python
+async def toast(first: int, second: int) -> None:
+    try:
+        async with spf.borrow_npcs(first, second) as (a, b):
+            await a.go_to(b.form_id, radius=95)
+            await spf.together(a.face(b.form_id), b.face(a.form_id))
+            a.look_at(b)
+            b.look_at(a)
+            a.mood("happy")
+            seconds = await a.say([0x000D11FF, 0x000142B5])   # 0 = no line found
+            await b.perform("IdleApplaud2", longest=4.0)
+    except spf.NpcUnavailable as exc:                         # NpcInterrupted too
+        spf.log_info(str(exc))
+```
+
+- Either all the NPCs are taken or none. `NpcUnavailable.reason` says why: `borrowed by <module>`, `under orders`, `combat`, `scene`, `dialogue`, `asleep`, `dead`, `gone`.
+- Every `await` of a `BorrowedNpc` method checks all the actors. When a fight, a talk with the player or a quest scene begins, `NpcInterrupted` is raised and the block closes. Wait with `a.wait(seconds)`, not `spf.sleep`: `sleep` does not notice interruptions.
+- On leaving the block, an error, a cancelled task or an unloaded module, the look, the face, the animation and the orders are put back. No clean-up code of your own is needed.
+- A `priority` above the current holder's takes the NPC over: the earlier scene ends with the reason `taken`. `spf.borrow_npcs.holder(npc)` tells who has it. Events: `npc_borrowed`, `npc_returned`.
+- `look_at` turns only the head, some 50-80 degrees away from the body. Turn a standing NPC with `face` first; `face` leaves seated ones alone.
+- `perform` returns `True` only when the animation really played: the files before and after are compared.
+- `say` tries the topics until the NPC speaks, then waits for the end of the line. The game picks the line by its own conditions and the voice; an NPC with a voice from a mod may have no generic lines. A quest script attached to a line runs, so choose generic topics.
+- To act at the same time: `await spf.together(a.say(...), b.perform(...))`. Results come in order; an error in one cancels the others.
+- `spf.is_speaking(npc)` tells whether the NPC is talking now; `spf.get_gaze(npc)` is where the face points (a vector of length 1).
+- `has_line_of_sight(a, b)` depends on where `a` looks: for two who are close, check both directions.
 
 ### Animations: events, commands, sequences
 
@@ -1404,6 +1437,7 @@ Fields common to many events: `*_id` — FormID (0 if none); `*_is_player` — b
 | `anim:…`, `animcmd:…` | animation events and commands: `actor_id`, `event`, `payload`, `actor_is_player`; commands add `command`, `args`. Subscribe with `on_animation_event` and `on_animation_command` |
 | `npc_travel_end` | a `travel_to` or `use_furniture` journey is over: `actor_id`, `result`, `arrived`, `destination_id` (0 for a point), `seconds`, `pos` (`{x,y,z}`), `owner` (module id) |
 | `npc_turn_end` | a `turn_to` turn is over: `actor_id`, `result`, `degrees_left`, `owner` |
+| `npc_borrowed`, `npc_returned` | a module took an NPC with `borrow_npcs` or gave it back: `actor_id`, `owner` |
 | `screenshot_saved` | a picture is ready or failed: `name`, `ok`, `path`, `width`, `height`, `error` (easier: `await spf.take_screenshot()`) |
 | `projectile_expired` | a projectile vanished without any impact; same fields without `impact_*` |
 | `pre_health_damage` | `target_id`, `attacker_id`, `target_is_player`, `attacker_is_player`, `original_damage`, `final_damage`, `cancelled`, `matched_rules` |

@@ -7,6 +7,24 @@
 Версия SDK: `0.1.3`.
 
 
+## `spf.acting`
+
+- **class `BorrowedNpc`** — One NPC inside ``borrow_npcs``.
+  - `check(self) -> 'None'` — Raise ``NpcInterrupted`` when any NPC of the scene can no longer act.
+  - `face(self, target: 'int | Sequence[float]') -> 'None'` — Turn the whole body there. Seated NPCs stay as they are: use `look_at` for them.
+  - `go_to(self, place: 'int | Sequence[float]', *, radius: 'float' = 60.0, speed: 'int' = 0, timeout: 'float' = 45.0) -> 'str'` — Walk there and stay. Returns "arrived" or why not, as `npc_travel_end` does.
+  - `look_at(self, target: 'int | Vec3 | Sequence[float] | BorrowedNpc | None') -> 'None'` — Turn the head to somebody or to a point; None looks away.
+  - `mood(self, name: 'str | None', strength: 'float' = 0.8) -> 'None'` — Face expression, one of `MOODS`; None is the usual face.
+  - `perform(self, animation: 'str | int', *, longest: 'float' = 6.0, clip: 'str' = '') -> 'bool'` — Play an animation to its end, `longest` seconds at most. True when it really played.
+  - `say(self, topics: 'int | Iterable[int]') -> 'float'` — Speak the first of `topics` this NPC has a line for. Returns its seconds, 0 for silence.
+  - `sit_on(self, furniture: 'int', *, timeout: 'float' = 45.0) -> 'str'` — Walk to a chair, a bed or a workbench and use it. Returns the same as `go_to`.
+  - `wait(self, seconds: 'float') -> 'None'` — Sleep, but wake with ``NpcInterrupted`` when the scene breaks.
+- **class `NpcInterrupted`** — A borrowed NPC can no longer act its part: a fight, a talk with the player, a quest scene.
+- **class `NpcUnavailable`** — The NPC cannot be borrowed now; `reason` says why.
+- **class `borrow_npcs`** — Take NPCs for a scene: all of them or, with ``NpcUnavailable``, none.
+  - `holder(actor_id: 'int') -> 'str | None'` — Id of the module that has borrowed the NPC, or None.
+- `is_speaking(actor_id: 'int') -> 'bool'` — Is the NPC saying a voiced line now?
+
 ## `spf.actor_ai`
 
 - `activate_ref(ref_id: 'int', activator_id: 'int' = 20, *, default_processing_only: 'bool' = False) -> 'bool'` — Activate an object reference (`ActivateRef`) on behalf of `activator_id`.
@@ -348,6 +366,7 @@
 - **class `AnimClip`** — One animation file that plays on an actor now. Several play at once and are blended.
 - **class `NavPath`** — A way over the navmesh. When `reachable` is False, `points` lead to the nearest place.
 - **class `SoundSnapshot`** — A sound of the world: `name` and `category` may be empty when the game keeps no names.
+- `get_gaze(actor_id: 'int') -> 'Vec3 | None'` — Direction the actor's face points to, as a vector of length 1, or None when not loaded.
 - `find_path(start: 'int | Sequence[float] | Vec3', goal: 'int | Sequence[float] | Vec3') -> 'NavPath | None'` — Look for a way over the navmesh of the loaded area between two references or points.
 - `get_active_clips(actor_id: 'int') -> 'list[AnimClip] | None'` — Animation files that play on a loaded actor now, or None when the actor is not loaded.
 - `get_navmesh(center: 'int | Sequence[float] | Vec3' = 20, radius: 'float' = 1500.0) -> 'list[tuple[Vec3, Vec3, Vec3]] | None'` — Walkable triangles of the loaded area around a reference or a point (6000 at most).
@@ -387,6 +406,7 @@
   - `count(self) -> 'int'`
   - `spawn(self, coro: 'Coroutine[Any, Any, Any]', *, owner: 'str | None' = None, name: 'str' = '', session_bound: 'bool' = True) -> 'AsyncTask'`
 - `async_task(*, owner: 'str | None' = None, name: 'str' = '', session_bound: 'bool' = True) -> 'Callable[[Callable[P, Coroutine[Any, Any, T]]], Callable[P, AsyncTask]]'` — Decorator converting an `async def` function into an auto-spawned AsyncTask factory.
+- `together(*coros: 'Coroutine[Any, Any, Any]') -> 'list[Any]'` — Run coroutines at the same time and wait for all of them; returns their results in order.
 - `sleep(seconds: 'float', *, pause_in_menus: 'bool' = True) -> 'Awaitable[None]'` — Pause the current async task without blocking the SPF worker thread.
 - `spawn_task(coro: 'Coroutine[Any, Any, Any]', *, owner: 'str | None' = None, name: 'str' = '', session_bound: 'bool' = True) -> 'AsyncTask'` — Spawn a coroutine onto SPF's cooperative non-blocking TaskRunner.
 - `task_runner` — экземпляр `TaskRunner` (глобальный синглтон)

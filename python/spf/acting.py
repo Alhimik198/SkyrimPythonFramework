@@ -1,0 +1,338 @@
+"""Borrowing NPCs for a scene: walk, look, talk and gesture, then give everything back.
+
+``async with borrow_npcs(a, b) as (a, b):`` takes the NPCs or refuses, so two modules never pull
+at the same NPC. Inside, every ``await`` checks that the NPCs are still free to act and raises
+``NpcInterrupted`` when they are not. Leaving the block, for whatever reason, puts everything back.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+from spf._backend import get_current_owner, module_owner_context
+from spf.actor_ai import (
+    TRAVEL_WALK,
+    clear_expression_override,
+    clear_headtrack_target,
+    move_to_nearest_navmesh,
+    say_topic,
+    set_expression,
+    set_headtrack_position,
+    set_headtrack_target,
+)
+from spf.animation import play_animation, stop_animation
+from spf.api import emit_event, get_actor, is_in_dialogue_with_player
+from spf.npc_control import (
+    get_npc_ai_state,
+    release_npc,
+    travel_to,
+    turn_to,
+    use_furniture,
+)
+from spf.observe import get_active_clips, get_node_positions, get_recent_sounds
+from spf.tasks import sleep, wait_for_event
+from spf.types import SIT_SLEEP_SITTING, Vec3
+
+__all__ = ["BorrowedNpc", "NpcInterrupted", "NpcUnavailable", "borrow_npcs", "is_speaking"]
+
+MOODS = {
+    "anger": 8,
+    "fear": 9,
+    "happy": 10,
+    "sad": 11,
+    "surprise": 12,
+    "puzzled": 13,
+    "disgusted": 14,
+}
+
+_STEP = 0.4  # seconds between the checks that the NPC is still free to act
+_VOICE_REACH = 80.0  # a voice sounds at the head, and the head moves while it does
+
+
+class NpcUnavailable(Exception):  # noqa: N818 - reads as a statement in `except`
+    """The NPC cannot be borrowed now; `reason` says why."""
+
+    def __init__(self, actor_id: int, reason: str) -> None:
+        super().__init__(f"0x{actor_id:08X}: {reason}")
+        self.actor_id, self.reason = actor_id, reason
+
+
+class NpcInterrupted(NpcUnavailable):
+    """A borrowed NPC can no longer act its part: a fight, a talk with the player, a quest scene."""
+
+
+@dataclass(eq=False, slots=True)
+class _Loan:
+    owner: str
+    priority: int
+    npcs: tuple[int, ...] = ()
+
+
+_loans: dict[int, _Loan] = {}
+
+
+def _why_not(npc: int) -> str:
+    """Why the game itself does not let this NPC act, or ""."""
+    actor = get_actor(npc)
+    if actor is None:
+        return "gone"
+    if actor.is_dead:
+        return "dead"
+    if actor.is_in_combat:
+        return "combat"
+    if actor.sit_sleep_state > SIT_SLEEP_SITTING + 1:
+        return "asleep"
+    state = get_npc_ai_state(npc)
+    if state is None:
+        return "gone"
+    if state.scene_id:
+        return "scene"
+    if is_in_dialogue_with_player(npc):
+        return "dialogue"
+    return ""
+
+
+def _voice(npc: int, since: float) -> float:
+    """Seconds left of what the NPC says now (began less than `since` seconds ago), or 0."""
+    head = (get_node_positions(npc, "head") or {}).get("head")
+    if head is None:
+        return 0.0
+    left = 0.0
+    for s in get_recent_sounds(since) or ():
+        # The game gives no name, category or descriptor to spoken lines, and to them alone.
+        if s.descriptor_id or s.category or s.name or not s.is_playing:
+            continue
+        if math.dist((s.pos.x, s.pos.y, s.pos.z), (head.x, head.y, head.z)) <= _VOICE_REACH:
+            left = max(left, s.duration - s.age)
+    return left
+
+
+def is_speaking(actor_id: int) -> bool:
+    """Is the NPC saying a voiced line now?"""
+    return _voice(int(actor_id), 30.0) > 0.0
+
+
+@dataclass(eq=False, slots=True)
+class BorrowedNpc:
+    """One NPC inside ``borrow_npcs``."""
+
+    form_id: int
+    name: str
+    _loan: _Loan
+    _changed: set[str] = field(default_factory=set)
+
+    def check(self) -> None:
+        """Raise ``NpcInterrupted`` when any NPC of the scene can no longer act."""
+        for npc in self._loan.npcs:
+            reason = "taken" if _loans.get(npc) is not self._loan else _why_not(npc)
+            if reason:
+                raise NpcInterrupted(npc, reason)
+
+    @property
+    def is_seated(self) -> bool:
+        actor = get_actor(self.form_id)
+        return actor is not None and actor.sit_sleep_state == SIT_SLEEP_SITTING
+
+    async def wait(self, seconds: float) -> None:
+        """Sleep, but wake with ``NpcInterrupted`` when the scene breaks."""
+        self.check()
+        while seconds > 0.0:  # counted in steps: time spent in menus is not the scene's time
+            await sleep(min(seconds, _STEP))
+            seconds -= _STEP
+            self.check()
+
+    async def _result(self, event: str, timeout: float) -> str:
+        while timeout > 0.0:
+            began = time.monotonic()
+            ev = await wait_for_event(
+                event, predicate=lambda e: e.payload.get("actor_id") == self.form_id, timeout=_STEP
+            )
+            self.check()
+            if ev is not None:
+                return str(ev.payload.get("result", ""))
+            timeout -= min(time.monotonic() - began, _STEP) or _STEP
+        return "timeout"
+
+    async def go_to(
+        self,
+        place: int | Sequence[float],
+        *,
+        radius: float = 60.0,
+        speed: int = TRAVEL_WALK,
+        timeout: float = 45.0,
+    ) -> str:
+        """Walk there and stay. Returns "arrived" or why not, as `npc_travel_end` does."""
+        result = "refused"
+        for _ in range(2):
+            self.check()
+            if not travel_to(self.form_id, place, radius, speed, stay=True, timeout=timeout):
+                return "refused"
+            result = await self._result("npc_travel_end", timeout + 5.0)
+            if result != "stuck":
+                break
+            move_to_nearest_navmesh(self.form_id)
+            await self.wait(0.5)
+        return result
+
+    async def sit_on(self, furniture: int, *, timeout: float = 45.0) -> str:
+        """Walk to a chair, a bed or a workbench and use it. Returns the same as `go_to`."""
+        self.check()
+        if not use_furniture(self.form_id, furniture, timeout=timeout):
+            return "refused"
+        return await self._result("npc_travel_end", timeout + 5.0)
+
+    async def face(self, target: int | Sequence[float]) -> None:
+        """Turn the whole body there. Seated NPCs stay as they are: use `look_at` for them."""
+        self.check()
+        if not self.is_seated and turn_to(self.form_id, target):
+            await self._result("npc_turn_end", 6.0)
+
+    def look_at(self, target: int | Vec3 | Sequence[float] | BorrowedNpc | None) -> None:
+        """Turn the head to somebody or to a point; None looks away."""
+        self._changed.add("look")
+        if target is None:
+            clear_headtrack_target(self.form_id)
+        elif isinstance(target, BorrowedNpc):
+            set_headtrack_target(self.form_id, target.form_id)
+        elif isinstance(target, int):
+            set_headtrack_target(self.form_id, target)
+        else:
+            x, y, z = (target.x, target.y, target.z) if isinstance(target, Vec3) else target
+            set_headtrack_position(self.form_id, x, y, z)
+
+    def mood(self, name: str | None, strength: float = 0.8) -> None:
+        """Face expression, one of `MOODS`; None is the usual face."""
+        if name is not None and name not in MOODS:
+            raise ValueError(f"unknown mood {name!r}; expected one of {', '.join(MOODS)}")
+        self._changed.add("mood")
+        clear_expression_override(self.form_id)
+        if name is not None:
+            set_expression(self.form_id, MOODS[name], strength)
+
+    def _clips(self) -> set[str]:
+        return {c.animation for c in get_active_clips(self.form_id) or () if not c.finished}
+
+    async def perform(self, animation: str | int, *, longest: float = 6.0, clip: str = "") -> bool:
+        """Play an animation to its end, `longest` seconds at most. True when it really played.
+
+        The game may accept an animation and drop it at once, so the files that play are compared
+        with those from before. With `clip`, only a file with that text in its name counts.
+        """
+        for _ in range(3):
+            self.check()
+            before = self._clips()
+            if play_animation(self.form_id, animation) is not True:
+                await self.wait(0.8)
+                continue
+            self._changed.add("anim")
+            await self.wait(_STEP)
+            new = {c for c in self._clips() - before if clip.lower() in c.lower()}
+            if not new:
+                continue
+            end = time.monotonic() + longest - _STEP
+            while new & self._clips():
+                if time.monotonic() >= end:
+                    stop_animation(self.form_id)
+                    break
+                await self.wait(0.2)
+            return True
+        return False
+
+    async def say(self, topics: int | Iterable[int]) -> float:
+        """Speak the first of `topics` this NPC has a line for. Returns its seconds, 0 for silence.
+
+        The game picks the line by its own conditions and says nothing when none fits, which is
+        usual: a topic holds lines only for some voices. Topics whose lines carry quest scripts
+        run them, so choose generic ones.
+        """
+        for topic in (topics,) if isinstance(topics, int) else topics:
+            self.check()
+            await say_topic(self.form_id, topic)
+            began = time.monotonic()
+            while time.monotonic() - began < 1.2:
+                await self.wait(0.2)
+                if left := _voice(self.form_id, time.monotonic() - began + 0.2):
+                    await self.wait(left)
+                    return time.monotonic() - began
+        return 0.0
+
+    def _give_back(self) -> None:
+        # A cancelled task is closed from outside, where the current module may be another one.
+        with module_owner_context(self._loan.owner or None):
+            self._put_back()
+
+    def _put_back(self) -> None:
+        if _loans.get(self.form_id) is not self._loan:  # someone else directs the NPC already
+            release_npc(self.form_id, "package", "movement")
+            return
+        if "anim" in self._changed:
+            stop_animation(self.form_id)
+        if "look" in self._changed:
+            clear_headtrack_target(self.form_id)
+        if "mood" in self._changed:
+            clear_expression_override(self.form_id)
+        release_npc(self.form_id, "package", "movement")
+
+
+class borrow_npcs:  # noqa: N801 - used like a function
+    """Take NPCs for a scene: all of them or, with ``NpcUnavailable``, none.
+
+    A higher `priority` takes NPCs from a lower one, whose scene then ends with
+    ``NpcInterrupted("taken")``. The events ``npc_borrowed`` and ``npc_returned`` tell the rest.
+    """
+
+    __slots__ = ("_ids", "_loan", "_npcs", "_priority")
+
+    def __init__(self, *actor_ids: int, priority: int = 0) -> None:
+        self._ids = tuple(dict.fromkeys(int(i) for i in actor_ids))
+        if not self._ids:
+            raise ValueError("borrow_npcs needs at least one NPC")
+        self._priority = int(priority)
+        self._npcs: list[BorrowedNpc] = []
+        self._loan: _Loan | None = None
+
+    @staticmethod
+    def holder(actor_id: int) -> str | None:
+        """Id of the module that has borrowed the NPC, or None."""
+        loan = _loans.get(int(actor_id))
+        return loan.owner if loan else None
+
+    async def __aenter__(self) -> tuple[BorrowedNpc, ...]:
+        owner = get_current_owner() or ""
+        for npc in self._ids:
+            held = _loans.get(npc)
+            if held is not None and held.priority >= self._priority:
+                raise NpcUnavailable(npc, f"borrowed by {held.owner or 'a script'}")
+            if reason := _why_not(npc):
+                raise NpcUnavailable(npc, reason)
+            state = get_npc_ai_state(npc)
+            if held is None and state is not None and state.controls:
+                raise NpcUnavailable(npc, "under orders")
+        loan = _Loan(owner, self._priority, self._ids)
+        for npc in self._ids:
+            _loans[npc] = loan
+            actor = get_actor(npc)
+            self._npcs.append(BorrowedNpc(npc, actor.name if actor else "", loan))
+        self._loan = loan
+        self._tell("npc_borrowed")
+        return tuple(self._npcs)
+
+    async def __aexit__(self, *_exc: Any) -> None:
+        # No await here: a cancelled task is closed, and a closed coroutine cannot wait.
+        for npc in self._npcs:
+            npc._give_back()
+        mine = [n for n in self._ids if _loans.get(n) is self._loan]
+        for npc_id in mine:
+            del _loans[npc_id]
+        self._ids = tuple(mine)
+        self._tell("npc_returned")
+        self._npcs = []
+
+    def _tell(self, event: str) -> None:
+        for npc in self._ids:
+            owner = self._loan.owner if self._loan else ""
+            emit_event(event, {"actor_id": npc, "owner": owner})

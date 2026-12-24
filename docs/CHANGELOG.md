@@ -2,6 +2,9 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- `get_ref_details`: `has_start_position` is False for references created while playing. It used to be True with the point (0, 0, 0).
+- **`spf.borrow_npcs`: scenes with NPCs.** Takes NPCs for one module at a time, offers `go_to`, `sit_on`, `face`, `look_at`, `mood`, `perform` and `say`, ends with `NpcInterrupted` when a fight, a dialogue or a quest scene begins, and puts everything back by itself. With it: `together`, `is_speaking`, `get_gaze`.
+- Under Mod Organizer 2, a module folder created while the game runs is loaded a few seconds later, and its edits are followed. It used to need a game restart.
 - **`spf.observe`: scripts see what happens in the game.** `get_active_clips` (animation files that play on an actor and how far they are), `get_node_positions` (head, hands, feet or any node of a model), `get_recent_sounds`, `find_path` and `get_navmesh`, `take_screenshot` (JPEG in `SPF_Screenshots` next to the SKSE logs, event `screenshot_saved`). Sounds and paths are adapted from X-Ray.
 - `travel_to`, `use_furniture`, `follow_actor` and `wander` release an earlier `hold_position`, `turn_to` or `follow_with_offset` on the NPC, whoever gave it. The NPC used to stand still until the order timed out.
 - `release_npc` no longer drops the controls that other modules hold on the NPC; `force=True` does.
