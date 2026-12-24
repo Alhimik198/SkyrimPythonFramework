@@ -300,6 +300,9 @@ namespace SPF::Runtime
 			a_m.def("npc_follow", [](RE::FormID a_actor, RE::FormID a_target, float a_min, float a_max, std::string a_owner) {
 				return Npc::GetSingleton()->Follow(a_actor, a_target, a_min, a_max, std::move(a_owner));
 			});
+			a_m.def("npc_use_magic", [](RE::FormID a_actor, RE::FormID a_spell, RE::FormID a_target, float a_seconds, std::string a_owner) {
+				return Npc::GetSingleton()->UseMagic(a_actor, a_spell, a_target, a_seconds, std::move(a_owner));
+			});
 			a_m.def("npc_wander", [](RE::FormID a_actor, RE::FormID a_form, Point a_point, float a_radius, std::string a_owner) {
 				return Npc::GetSingleton()->Wander(a_actor, where(a_form, a_point), a_radius, std::move(a_owner));
 			});

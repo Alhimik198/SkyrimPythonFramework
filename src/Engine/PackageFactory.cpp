@@ -15,7 +15,8 @@ namespace SPF::Engine::PackageFactory
 			kTravel,
 			kSandbox,
 			kFollow,
-			kUse
+			kUse,
+			kMagic
 		};
 
 		// Vanilla packages without conditions or a quest, and the input uids their templates declare.
@@ -23,9 +24,15 @@ namespace SPF::Engine::PackageFactory
 		constexpr RE::FormID  kSandboxSource = 0x000BFB6B;  // DefaultSandboxCurrentLocation1024 (Sandbox)
 		constexpr RE::FormID  kFollowSource = 0x0004B037;   // DefaultFollowPlayer (Follow)
 		constexpr RE::FormID  kUseSource = 0x00107DAB;      // PleagiusStartSit (SitTarget: any furniture)
+		constexpr RE::FormID  kMagicSource = 0x0008572A;    // MG08AncanoParalyzePackage (UseMagic, near itself)
 		constexpr std::int8_t kUidPlace = 0;                // "Place to Travel" / "Location"
 		constexpr std::int8_t kUidTarget = 0;               // "Target to Follow"
 		constexpr std::int8_t kUidFurniture = 0x10;         // SitTarget's "Target"
+		constexpr std::int8_t kUidSpell = 3;                // UseMagic's inputs
+		constexpr std::int8_t kUidMagicTarget = 4;
+		constexpr std::int8_t kUidCastMin = 6;
+		constexpr std::int8_t kUidCastMax = 7;
+		constexpr std::int8_t kUidDualCast = 0xC;
 		constexpr std::int8_t kUidMin = 1;
 		constexpr std::int8_t kUidMax = 2;
 
@@ -33,6 +40,8 @@ namespace SPF::Engine::PackageFactory
 		static_assert(sizeof(RE::BGSPackageDataLocation) == 0x20);
 		static_assert(sizeof(RE::BGSPackageDataRef) == 0x20);
 		static_assert(sizeof(RE::BGSPackageDataFloat) == 0x18);
+		static_assert(sizeof(RE::BGSPackageDataTargetSelector) == 0x18);  // one base only: { vptr, data, pointer }
+		static_assert(sizeof(RE::BGSPackageDataBool) == 0x10);
 		constexpr std::size_t kSecondBase = 0x08;
 		constexpr std::size_t kPointer = 0x10;  // from the second base
 		constexpr std::size_t kFloat = offsetof(RE::BGSPackageDataFloat, value);
@@ -44,7 +53,8 @@ namespace SPF::Engine::PackageFactory
 			RE::TESPackage*      source{ nullptr };
 			RE::PackageLocation* location{ nullptr };
 			RE::PackageTarget*   target{ nullptr };
-			float*               minRadius{ nullptr };
+			RE::PackageTarget*   spell{ nullptr };
+			float*               minRadius{ nullptr };  // of a follower; for magic, seconds of a cast
 			float*               maxRadius{ nullptr };
 			RE::FormID           actor{ 0 };
 			bool                 used{ false };
@@ -100,7 +110,8 @@ namespace SPF::Engine::PackageFactory
 
 		// Replaces a pointer input of a_list with a private copy; returns the copy of what it points to.
 		template <class Pointee>
-		Pointee* OwnPointerInput(RE::BGSPackageDataList& a_list, std::int8_t a_uid, const REL::VariantID& a_vtable)
+		Pointee* OwnPointerInput(RE::BGSPackageDataList& a_list, std::int8_t a_uid, const REL::VariantID& a_vtable,
+			std::size_t a_base = kSecondBase)
 		{
 			const auto index = FindInput(a_list, a_uid);
 			if (index < 0) return nullptr;
@@ -109,10 +120,10 @@ namespace SPF::Engine::PackageFactory
 			const auto* pointee = *reinterpret_cast<Pointee* const*>(input + kPointer);
 			if (!pointee) return nullptr;
 			auto* own = CloneBytes<Pointee>(pointee);
-			auto* object = CloneBytes<std::byte>(reinterpret_cast<const void*>(input - kSecondBase), 0x20);
+			auto* object = CloneBytes<std::byte>(reinterpret_cast<const void*>(input - a_base), a_base + kPointer + sizeof(void*));
 			if (!own || !object) return nullptr;
-			*reinterpret_cast<Pointee**>(object + kSecondBase + kPointer) = own;
-			a_list.data[index] = reinterpret_cast<RE::IPackageData*>(object + kSecondBase);
+			*reinterpret_cast<Pointee**>(object + a_base + kPointer) = own;
+			a_list.data[index] = reinterpret_cast<RE::IPackageData*>(object + a_base);
 			return own;
 		}
 
@@ -124,6 +135,18 @@ namespace SPF::Engine::PackageFactory
 			if (!object) return nullptr;
 			a_list.data[index] = reinterpret_cast<RE::IPackageData*>(object);
 			return reinterpret_cast<float*>(object + kFloat);
+		}
+
+		bool SetBoolInput(RE::BGSPackageDataList& a_list, std::int8_t a_uid, bool a_value)
+		{
+			const auto index = FindInput(a_list, a_uid);
+			if (index < 0 || VtableOf(a_list.data[index]) != REL::Relocation<std::uintptr_t>{ RE::VTABLE_BGSPackageDataBool[0] }.address()) return false;
+			auto* object = CloneBytes<std::byte>(a_list.data[index], sizeof(RE::BGSPackageDataBool));
+			if (!object) return false;
+			auto& bits = *reinterpret_cast<std::uint8_t*>(object + 0x08);  // the value is bit 1
+			bits = static_cast<std::uint8_t>(a_value ? bits | 2 : bits & ~2);
+			a_list.data[index] = reinterpret_cast<RE::IPackageData*>(object);
+			return true;
 		}
 
 		bool Build(Entry& a_entry, RE::FormID a_sourceId)
@@ -144,6 +167,15 @@ namespace SPF::Engine::PackageFactory
 			} else if (a_entry.kind == Kind::kUse) {
 				a_entry.target = OwnPointerInput<RE::PackageTarget>(list, kUidFurniture, RE::VTABLE_BGSPackageDataRef[1]);
 				if (!a_entry.target || a_entry.target->targType != 0) return false;
+			} else if (a_entry.kind == Kind::kMagic) {
+				a_entry.spell = OwnPointerInput<RE::PackageTarget>(list, kUidSpell, RE::VTABLE_BGSPackageDataTargetSelector[0], 0);
+				a_entry.target = OwnPointerInput<RE::PackageTarget>(list, kUidMagicTarget, RE::VTABLE_BGSPackageDataRef[1]);
+				a_entry.minRadius = OwnFloatInput(list, kUidCastMin);
+				a_entry.maxRadius = OwnFloatInput(list, kUidCastMax);
+				if (!a_entry.spell || a_entry.spell->targType != 1 || !a_entry.target || a_entry.target->targType != 0 ||
+					!a_entry.minRadius || !a_entry.maxRadius || !SetBoolInput(list, kUidDualCast, false)) {
+					return false;
+				}
 			} else {
 				a_entry.location = OwnPointerInput<RE::PackageLocation>(list, kUidPlace, RE::VTABLE_BGSPackageDataLocation[1]);
 				if (!a_entry.location) return false;
@@ -269,6 +301,25 @@ namespace SPF::Engine::PackageFactory
 		if (!entry) return nullptr;
 		entry->target->target.object = nullptr;
 		entry->target->target.handle = a_furniture;
+		return entry->package;
+	}
+
+	RE::TESPackage* MakeMagic(RE::FormID a_actorId, RE::MagicItem* a_spell, RE::ObjectRefHandle a_target, float a_seconds)
+	{
+		std::scoped_lock lk(g_lock);
+		auto*            entry = Acquire(Kind::kMagic, kMagicSource, a_actorId);
+		if (!entry) return nullptr;
+		entry->spell->target.object = a_spell;
+		entry->target->target.object = nullptr;
+		if (!a_target) {
+			entry->target->targType = 6;  // itself
+		} else {
+			entry->target->targType = 0;
+			entry->target->target.handle = a_target;
+		}
+		*entry->minRadius = a_seconds;
+		*entry->maxRadius = a_seconds;
+		entry->package->packData.packFlags = RE::PACKAGE_DATA::GeneralFlag::kNone;  // the source runs once a day
 		return entry->package;
 	}
 

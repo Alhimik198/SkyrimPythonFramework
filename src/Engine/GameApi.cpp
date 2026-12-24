@@ -2,6 +2,7 @@
 #include "Engine/GameApi.h"
 #include "Engine/FormJournal.h"
 #include "Engine/GameThreadDispatcher.h"
+#include "Engine/NpcControl.h"
 #include "Engine/ObjectHandle.h"
 
 namespace SPF::Engine
@@ -340,6 +341,7 @@ namespace SPF::Engine
 
 			RE::TESNPC* npcToUpdate = nullptr;
 			if (auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorOrNpcId); actor) {
+				NpcControl::SetGuard(actor, a_isEssentialFlag, a_value);
 				auto& flags = actor->GetActorRuntimeData().boolFlags;
 				if (a_value) {
 					flags.set(actorTargetBit);
@@ -1111,6 +1113,7 @@ namespace SPF::Engine
 			[a_formId, avEnum, a_amount]() {
 				if (auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_formId); actor) {
 					if (auto* owner = actor->AsActorValueOwner(); owner) {
+						NpcControl::HoldGuard(actor);
 						owner->DamageActorValue(avEnum, a_amount);
 					}
 				}

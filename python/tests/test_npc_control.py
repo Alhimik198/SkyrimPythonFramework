@@ -103,6 +103,8 @@ def test_orders(isolated_spf_runtime) -> None:
     assert not spf.use_furniture(NPC, 0)
     assert spf.follow_actor(NPC, 0x14, 100, 300)
     assert not spf.follow_actor(NPC, NPC)
+    assert spf.use_magic(NPC, 0x5AD5C)
+    assert ("npc_use_magic", (NPC, 0x5AD5C, 0, 0.0)) in done
     assert spf.wander(NPC)
     assert ("npc_wander", (NPC, 0, 512.0)) in done
     assert set(isolated_spf_runtime.npc_controls[NPC]) == {1 << 0}

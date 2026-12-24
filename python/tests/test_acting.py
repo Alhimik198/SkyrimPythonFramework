@@ -6,8 +6,10 @@ import pytest
 
 import spf
 from spf._backend import module_owner_context
+from spf.events import bus
 from spf.tasks import task_runner
 from spf.timers import scheduler
+from spf.types import EventContext
 
 A, B = 0x501, 0x502
 CLOCK = [0.0]
@@ -118,6 +120,44 @@ def test_perform_checks_what_plays(cast) -> None:
     spf.spawn_task(scene())
     run(12.0)
     assert result == [False, True]
+
+
+def test_cast(cast) -> None:
+    log: list = []
+
+    async def scene() -> None:
+        async with spf.borrow_npcs(A, B) as (a, b):
+            log.append(await a.cast(0x99, b))
+            log.append(await a.cast(0x98, timeout=1.0))
+
+    spf.spawn_task(scene())
+    run(0.5)
+    assert done(cast, "npc_use_magic") == [(A, 0x99, B, 0.0)]
+    bus.dispatch(
+        EventContext(
+            name="spell_cast",
+            source="native",
+            timestamp_ms=0,
+            session_gen=0,
+            payload={"caster_id": B, "spell_id": 0x99},
+        )
+    )
+    run(0.5)
+    assert log == []
+    bus.dispatch(
+        EventContext(
+            name="spell_cast",
+            source="native",
+            timestamp_ms=0,
+            session_gen=0,
+            payload={"caster_id": A, "spell_id": 0x99},
+        )
+    )
+    run(1.0)
+    assert log == [True]
+    run(2.0)
+    assert log == [True, False]
+    assert not cast.npc_controls.get(A)
 
 
 def test_say_waits_for_the_voice(cast, monkeypatch) -> None:

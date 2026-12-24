@@ -24,6 +24,10 @@ namespace SPF::Engine::PackageFactory
 
 	RE::TESPackage* MakeUse(RE::FormID a_actorId, RE::ObjectRefHandle a_furniture);
 
+	// Casts the spell at the target again and again; a_seconds is how long a held spell lasts.
+	// No target = itself.
+	RE::TESPackage* MakeMagic(RE::FormID a_actorId, RE::MagicItem* a_spell, RE::ObjectRefHandle a_target, float a_seconds);
+
 	// The package is no longer offered to its actor; reused once the engine let go of it.
 	void Retire(RE::TESPackage* a_package);
 

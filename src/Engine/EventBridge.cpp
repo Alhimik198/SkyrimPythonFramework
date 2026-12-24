@@ -77,6 +77,7 @@ namespace SPF::Engine
 				holder->AddEventSink<RE::TESDeathEvent>(this);
 				holder->AddEventSink<RE::TESContainerChangedEvent>(this);
 				holder->AddEventSink<RE::TESMagicEffectApplyEvent>(this);
+				holder->AddEventSink<RE::TESSpellCastEvent>(this);
 				holder->AddEventSink<RE::TESCellAttachDetachEvent>(this);
 				holder->AddEventSink<RE::TESActivateEvent>(this);
 				holder->AddEventSink<RE::TESQuestStageEvent>(this);
@@ -85,7 +86,7 @@ namespace SPF::Engine
 				if (auto* ftSrc = holder->GetEventSource<RE::TESFastTravelEndEvent>(); ftSrc) {
 					ftSrc->AddEventSink(this);
 				}
-				logger::info("[Events] Installed 12 native ScriptEventSourceHolder sinks.");
+				logger::info("[Events] Installed 13 native ScriptEventSourceHolder sinks.");
 			} else {
 				logger::error("[Events] ScriptEventSourceHolder unavailable.");
 				installed_.store(false, std::memory_order_release);
@@ -154,6 +155,7 @@ namespace SPF::Engine
 				holder->RemoveEventSink<RE::TESDeathEvent>(this);
 				holder->RemoveEventSink<RE::TESContainerChangedEvent>(this);
 				holder->RemoveEventSink<RE::TESMagicEffectApplyEvent>(this);
+				holder->RemoveEventSink<RE::TESSpellCastEvent>(this);
 				holder->RemoveEventSink<RE::TESCellAttachDetachEvent>(this);
 				holder->RemoveEventSink<RE::TESActivateEvent>(this);
 				holder->RemoveEventSink<RE::TESQuestStageEvent>(this);
@@ -209,6 +211,7 @@ namespace SPF::Engine
 			else if (name == "actor_death") mask |= kActorDeath;
 			else if (name == "container_changed") mask |= kContainerChange;
 			else if (name == "magic_effect_apply") mask |= kMagicEffect;
+			else if (name == "spell_cast") mask |= kSpellCast;
 			else if (name == "cell_attach_detach") mask |= kCellAttach;
 			else if (name == "pre_health_damage") mask |= kPreHealthDamage;
 			else if (name == "menu_open_close") mask |= kMenuOpenClose;
@@ -466,6 +469,25 @@ namespace SPF::Engine
 				{ "caster_id", casterId },
 				{ "effect_id", a_event->magicEffect },
 				{ "target_is_player", targetId == 0x14 },
+				{ "caster_is_player", casterId == 0x14 }
+			}
+		});
+		return RE::BSEventNotifyControl::kContinue;
+	}
+
+	RE::BSEventNotifyControl EventBridge::ProcessEvent(const RE::TESSpellCastEvent* a_event, RE::BSTEventSource<RE::TESSpellCastEvent>*)
+	{
+		if (!a_event || !IsNativeEventSubscribed(kSpellCast)) return RE::BSEventNotifyControl::kContinue;
+
+		const auto casterId = SafeRefFormId(a_event->object);
+		PushEvent(EventSnapshot{
+			"spell_cast",
+			"native",
+			0,
+			0,
+			nlohmann::json{
+				{ "caster_id", casterId },
+				{ "spell_id", a_event->spell },
 				{ "caster_is_player", casterId == 0x14 }
 			}
 		});

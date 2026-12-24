@@ -29,6 +29,14 @@ namespace SPF::Engine
 	{
 		std::uint64_t NowMs() noexcept { return ::GetTickCount64(); }
 
+		enum class Guard : std::uint8_t
+		{
+			kNatural,
+			kEssential,
+			kProtected,
+			kNeither
+		};
+
 		// ------------------------------------------------------------------
 		// Hot state: read by engine job threads inside hooks.
 		// ------------------------------------------------------------------
@@ -39,8 +47,10 @@ namespace SPF::Engine
 			std::uint64_t   blockUntil{ 0 };
 			std::uint32_t   deny{ 0 };
 			bool            sneak{ false };
+			Guard           guard{ Guard::kNatural };
+			RE::FormID      guardBase{ 0 };  // form ids of deleted references are used again
 
-			bool Empty() const { return !package && !pin && !blockUntil && !deny && !sneak; }
+			bool Empty() const { return !package && !pin && !blockUntil && !deny && !sneak && guard == Guard::kNatural; }
 		};
 		std::shared_mutex                   g_hotLock;
 		std::unordered_map<RE::FormID, Hot> g_hot;
@@ -297,18 +307,32 @@ namespace SPF::Engine
 			}
 		}
 
+		// The engine copies both flags from the root of the NPC's template chain on every update.
+		void ApplyGuard(RE::Actor* a_actor, const Hot& a_hot)
+		{
+			if (a_hot.guard == Guard::kNatural) return;
+			const auto* base = a_actor->GetActorBase();
+			if (!base || base->GetFormID() != a_hot.guardBase) return;
+			auto& flags = a_actor->GetActorRuntimeData().boolFlags;
+			flags.set(a_hot.guard == Guard::kEssential, RE::Actor::BOOL_FLAGS::kEssential);
+			flags.set(a_hot.guard == Guard::kProtected, RE::Actor::BOOL_FLAGS::kProtected);
+		}
+
 		struct UpdateHook
 		{
 			static void thunk(RE::Actor* a_this, float a_delta)
 			{
-				Hot hot;
-				if (ReadHot(a_this, hot) && hot.sneak) {
+				Hot        hot;
+				const bool known = ReadHot(a_this, hot);
+				if (known) ApplyGuard(a_this, hot);
+				if (known && hot.sneak) {
 					ActorState2Bits(a_this).fetch_or(kForceSneakBit);
 					if (auto* cc = a_this->GetActorRuntimeData().combatController) {
 						cc->stance = RE::CombatController::COMBAT_STANCE::Sneak;
 					}
 				}
 				func(a_this, a_delta);
+				if (known) ApplyGuard(a_this, hot);
 			}
 			static inline REL::Relocation<decltype(thunk)> func;
 		};
@@ -1044,6 +1068,7 @@ namespace SPF::Engine
 			if (auto* pkg = actor->GetCurrentPackage()) {
 				out.package = GameApi::BuildFormSnapshot(pkg);
 				out.packageType = static_cast<std::int32_t>(pkg->packData.packType.underlying());
+				out.fleeing = pkg->packData.packType == RE::PACKAGE_TYPE::kFlee || pkg->packData.packType == RE::PACKAGE_TYPE::kFleeNotCombat;
 				if (rt.currentProcess) out.procedureIndex = rt.currentProcess->currentPackage.currentProcedureIndex;
 			}
 			if (const auto* scene = actor->GetCurrentScene()) out.scene = scene->GetFormID();
@@ -1051,7 +1076,7 @@ namespace SPF::Engine
 			out.inCombat = actor->IsInCombat();
 			if (const auto target = rt.currentCombatTarget.get()) out.combatTarget = target->GetFormID();
 			if (auto* cc = rt.combatController) {
-				out.fleeing = cc->state && cc->state->isFleeing;
+				out.fleeing = out.fleeing || (cc->state && cc->state->isFleeing);
 				if (auto* group = cc->combatGroup) {
 					std::vector<RE::ActorHandle> handles;
 					{
@@ -1176,6 +1201,24 @@ namespace SPF::Engine
 			const auto min = std::max(a_min, 32.0f);
 			Order      order;
 			order.package = PackageFactory::MakeFollow(a_actorId, target->GetHandle(), min, std::max(a_max, min + 32.0f));
+			if (!order.package) return;
+			SetOrder(actor, std::move(order), a_owner);
+		});
+	}
+
+	bool NpcControl::UseMagic(RE::FormID a_actorId, RE::FormID a_spellId, RE::FormID a_targetId, float a_seconds, std::string a_owner)
+	{
+		if (!a_actorId || !a_spellId || !std::isfinite(a_seconds) || !(SupportedFacets() & kPackage)) return false;
+		return Post("NpcUseMagic", [=]() {
+			auto* actor = ControllableNpc(a_actorId);
+			auto* spell = RE::TESForm::LookupByID<RE::SpellItem>(a_spellId);
+			auto* target = a_targetId ? ObjectHandle::ResolveRefrByIdOnGameThread(a_targetId) : actor;
+			if (!actor || actor->IsDead() || actor->IsDisabled() || !spell || spell->IsPermanent() || !target ||
+				target->IsDeleted() || target->IsDisabled()) {
+				return Refused("use_magic", a_actorId);
+			}
+			Order order;
+			order.package = PackageFactory::MakeMagic(a_actorId, spell, target == actor ? RE::ObjectRefHandle{} : target->GetHandle(), std::clamp(a_seconds, 0.0f, 600.0f));
 			if (!order.package) return;
 			SetOrder(actor, std::move(order), a_owner);
 		});
@@ -1489,6 +1532,30 @@ namespace SPF::Engine
 		auto                              due = next.load(std::memory_order_relaxed);
 		if (now < due || !next.compare_exchange_strong(due, now + 5000)) return;
 		Post("NpcRetryUndo", [this]() { ApplyPendingUndo(); });
+	}
+
+	void NpcControl::SetGuard(RE::Actor* a_actor, bool a_essential, bool a_value)
+	{
+		const auto* base = a_actor ? a_actor->GetActorBase() : nullptr;
+		if (!base || a_actor->IsPlayerRef()) return;
+		const auto wanted = a_essential ? Guard::kEssential : Guard::kProtected;
+		const bool had = a_essential ? a_actor->IsEssential() : a_actor->IsProtected();
+		EditHot(a_actor->GetFormID(), [&](Hot& a_hot) {
+			if (a_hot.guardBase != base->GetFormID()) a_hot.guard = Guard::kNatural;
+			a_hot.guardBase = base->GetFormID();
+			if (a_value) {
+				a_hot.guard = wanted;
+			} else if (a_hot.guard == wanted) {
+				a_hot.guard = Guard::kNatural;
+			} else if (a_hot.guard == Guard::kNatural && had) {
+				a_hot.guard = Guard::kNeither;
+			}
+		});
+	}
+
+	void NpcControl::HoldGuard(RE::Actor* a_actor)
+	{
+		if (Hot hot; ReadHot(a_actor, hot)) ApplyGuard(a_actor, hot);
 	}
 
 	void NpcControl::OnPreLoad()

@@ -18,6 +18,7 @@ namespace SPF::Engine
 		public RE::BSTEventSink<RE::TESDeathEvent>,
 		public RE::BSTEventSink<RE::TESContainerChangedEvent>,
 		public RE::BSTEventSink<RE::TESMagicEffectApplyEvent>,
+		public RE::BSTEventSink<RE::TESSpellCastEvent>,
 		public RE::BSTEventSink<RE::TESCellAttachDetachEvent>,
 		public RE::BSTEventSink<RE::TESActivateEvent>,
 		public RE::BSTEventSink<RE::TESQuestStageEvent>,
@@ -52,7 +53,8 @@ namespace SPF::Engine
 			kActorAction     = 1ull << 15,
 			kCrosshairRef    = 1ull << 16,
 			kCameraState     = 1ull << 17,
-			kProjectile      = 1ull << 18
+			kProjectile      = 1ull << 18,
+			kSpellCast       = 1ull << 19
 		};
 
 		static EventBridge* GetSingleton();
@@ -80,6 +82,7 @@ namespace SPF::Engine
 		RE::BSEventNotifyControl ProcessEvent(const RE::TESDeathEvent* a_event, RE::BSTEventSource<RE::TESDeathEvent>*) override;
 		RE::BSEventNotifyControl ProcessEvent(const RE::TESContainerChangedEvent* a_event, RE::BSTEventSource<RE::TESContainerChangedEvent>*) override;
 		RE::BSEventNotifyControl ProcessEvent(const RE::TESMagicEffectApplyEvent* a_event, RE::BSTEventSource<RE::TESMagicEffectApplyEvent>*) override;
+		RE::BSEventNotifyControl ProcessEvent(const RE::TESSpellCastEvent* a_event, RE::BSTEventSource<RE::TESSpellCastEvent>*) override;
 		RE::BSEventNotifyControl ProcessEvent(const RE::TESCellAttachDetachEvent* a_event, RE::BSTEventSource<RE::TESCellAttachDetachEvent>*) override;
 		RE::BSEventNotifyControl ProcessEvent(const RE::TESActivateEvent* a_event, RE::BSTEventSource<RE::TESActivateEvent>*) override;
 		RE::BSEventNotifyControl ProcessEvent(const RE::TESQuestStageEvent* a_event, RE::BSTEventSource<RE::TESQuestStageEvent>*) override;

@@ -2,6 +2,9 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- **`use_magic(npc, spell, target)`**: an NPC casts with its hands until released, no ESP needed. In `borrow_npcs` scenes `await a.cast(spell, target)` casts once. New event `spell_cast`.
+- `set_essential` and `set_protected` now hold on spawned and templated NPCs. The game rewrote the flag from the base NPC on every update, so such an NPC died.
+- `get_npc_ai_state().is_fleeing` is also True outside combat, for example after `initiate_flee`.
 - `get_ref_details`: `has_start_position` is False for references created while playing. It used to be True with the point (0, 0, 0).
 - **`spf.borrow_npcs`: scenes with NPCs.** Takes NPCs for one module at a time, offers `go_to`, `sit_on`, `face`, `look_at`, `mood`, `perform` and `say`, ends with `NpcInterrupted` when a fight, a dialogue or a quest scene begins, and puts everything back by itself. With it: `together`, `is_speaking`, `get_gaze`.
 - Under Mod Organizer 2, a module folder created while the game runs is loaded a few seconds later, and its edits are followed. It used to need a game restart.

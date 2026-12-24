@@ -18,10 +18,19 @@ from spf.actor_ai import (
 )
 from spf.animation import play_animation, stop_animation
 from spf.api import emit_event, get_actor, is_in_dialogue_with_player
-from spf.npc_control import get_npc_ai_state, release_npc, travel_to, turn_to, use_furniture
+from spf.events import bus
+from spf.npc_control import (
+    get_npc_ai_state,
+    hold_position,
+    release_npc,
+    travel_to,
+    turn_to,
+    use_furniture,
+    use_magic,
+)
 from spf.observe import get_active_clips, get_node_positions, get_recent_sounds
 from spf.tasks import sleep, wait_for_event
-from spf.types import SIT_SLEEP_SITTING, Vec3
+from spf.types import SIT_SLEEP_SITTING, EventContext, Vec3
 
 __all__ = ["BorrowedNpc", "NpcInterrupted", "NpcUnavailable", "borrow_npcs", "is_speaking"]
 MOODS = ...
@@ -71,6 +80,14 @@ class BorrowedNpc:
     def _clips(self) -> set[str]: ...
     async def perform(
         self, animation: str | int, *, longest: float = 6.0, clip: str = ""
+    ) -> bool: ...
+    async def cast(
+        self,
+        spell: int,
+        target: int | BorrowedNpc = 0,
+        *,
+        seconds: float = 0.0,
+        timeout: float = 12.0,
     ) -> bool: ...
     async def say(self, topics: int | Iterable[int]) -> float: ...
     def _give_back(self) -> None: ...

@@ -578,7 +578,9 @@ spf.print_console("Строка в консоль игры")
 - `place_at_me` с левелед-списком NPC или предметов создаёт разыгранный объект.
 - `kill_actor` убивает «по-настоящему»: тело падает, срабатывает событие смерти. `resurrect_actor` не трогает живых и NPC, которые по замыслу лежат мёртвыми.
 - `add_perk` / `remove_perk` работают и для NPC, но меняют **базовую** запись: перк получат все копии этого NPC.
-- `set_essential` и `set_protected` взаимоисключающие: включение одного снимает другое.
+- `set_essential` и `set_protected` взаимоисключающие: включение одного снимает другое. Для объекта NPC (не базовой записи) защита держится до загрузки сохранения или выхода из игры, в том числе у созданных скриптом NPC.
+- `cast_spell`: `effectiveness` меняет длительность, `magnitude_override` — силу. На снаряды (Огненная стрела и подобные) оба не действуют.
+- `knock_paralyze` роняет только того, у кого характеристика `Paralysis` больше 0: `override_actor_values(npc, {"Paralysis": 1})`, затем `knock_paralyze(npc)`; встанет после `release_npc(npc, "values")`. Просто сбить с ног — `knock_explosion`.
 - `set_angle` принимает углы в радианах.
 - `set_alpha`, `set_dont_move`, `set_player_teammate`, `set_ref_collision`, `set_lock` делают всё то же, что одноимённые команды Papyrus: прозрачность не сбрасывается движком, учитывается счётчик напарников, коллизия отключается и у загруженной модели, дверь при запирании закрывается.
 - Изменения, привязанные к игровой сессии, в главном меню и во время загрузки отклоняются.
@@ -616,7 +618,7 @@ spf.release_npc(npc_id)                                      # вернуть в
 | Функция | Имя для `release_npc` | Что делает |
 |---|---|---|
 | `override_package(npc, package)` | `"package"` | Этот NPC выполняет указанный пакет раньше своего списка |
-| `travel_to`, `use_furniture`, `follow_actor`, `wander` | `"package"` | Приказы: идти, занять мебель, следовать, бродить (см. ниже) |
+| `travel_to`, `use_furniture`, `follow_actor`, `wander`, `use_magic` | `"package"` | Приказы: идти, занять мебель, следовать, бродить, колдовать (см. ниже) |
 | `set_npc_packages`, `insert_npc_package`, `remove_npc_package` | `"packages"` | Правка списка пакетов базовой записи; индекс 0 — высший приоритет |
 | `hold_position`, `turn_to`, `follow_with_offset` | `"movement"` | Стоять на месте, повернуться к цели или держаться на смещении от неё |
 | `pin_combat_target(npc, target)` | `"target"` | Закрепить цель в бою; если боя с ней нет, начинает его |
@@ -640,6 +642,7 @@ spf.use_furniture(npc_id, chair_id)                                # сесть 
 spf.follow_actor(npc_id, spf.PLAYER_FORM_ID, 128, 256)             # следовать, как напарник
 spf.wander(npc_id, radius=600)                                     # бродить там, где стоит
 spf.wander(npc_id, inn_marker_id, 1024)                            # или вокруг объекта, локации, точки
+spf.use_magic(npc_id, spell_id, target_id)                         # колдовать руками, пока не снят
 
 spf.release_npc(npc_id, "package")                                 # вернуть к обычным делам
 ```
@@ -673,7 +676,8 @@ async def deliver(npc_id: int, chest_id: int) -> None:
 
 - После прибытия NPC возвращается к своим делам. С `stay=True` он ждёт на месте до `release_npc`.
 - `use_furniture(npc, мебель)` ведёт NPC к стулу, кровати или станку и оставляет там до `release_npc`. Тоже заканчивается `npc_travel_end`: `arrived` — NPC уже сел, лёг или работает; `refused` — объект не мебель. Если место занято, NPC не сядет: придёт `stuck` или `timeout`.
-- У NPC один приказ: `travel_to`, `use_furniture`, `follow_actor`, `wander` и `override_package` заменяют друг друга. Все, кроме `override_package`, ещё и снимают прежние `hold_position`, `turn_to` и `follow_with_offset`, даже если их дал другой модуль: «иди» важнее, чем «стой».
+- `use_magic(npc, заклинание, цель=0, seconds=0)` — NPC поворачивается к цели и колдует с жестом, снова и снова до `release_npc`. Без цели — на себя. `seconds` — сколько держать непрерывное заклинание. Каждое заклинание даёт событие `spell_cast` (`caster_id`, `spell_id`). Один раз и с ожиданием — `await a.cast(...)` в сцене `borrow_npcs`. `cast_spell` действует иначе: мгновенно и без жеста.
+- У NPC один приказ: `travel_to`, `use_furniture`, `follow_actor`, `wander`, `use_magic` и `override_package` заменяют друг друга. Все, кроме `override_package`, ещё и снимают прежние `hold_position`, `turn_to` и `follow_with_offset`, даже если их дал другой модуль: «иди» важнее, чем «стой».
 - Точка `(x, y, z)` должна лежать в загруженной местности рядом с NPC. В далёкое место отправляйте к объекту или в локацию (FormID ячейки).
 - `travel_to_ref` остался для старых скриптов. В новых берите `travel_to`: он сообщает о прибытии и снимается вместе с модулем.
 
@@ -752,6 +756,7 @@ async def toast(first: int, second: int) -> None:
 - `priority` выше, чем у текущего хозяина, отбирает NPC: у прежнего сцена кончается с причиной `taken`. `spf.borrow_npcs.holder(npc)` — кто занял. События: `npc_borrowed`, `npc_returned`.
 - `look_at` поворачивает только голову, примерно на 50–80° от направления тела. Стоящего сначала поверните через `face`; сидящего `face` не трогает.
 - `perform` возвращает `True`, только если анимация действительно сыграла: сравниваются файлы до и после.
+- `cast(заклинание, цель=себя, seconds=0)` колдует один раз с жестом и возвращает `True`, если заклинание сорвалось с рук. После этого NPC остаётся на месте.
 - `say` перебирает темы, пока NPC не заговорит, и ждёт конца фразы. Реплику выбирает игра по своим условиям и голосу; у NPC с голосом из мода общих реплик может не быть. Если к реплике темы приложен скрипт квеста, он выполнится, поэтому берите общие темы.
 - Вместе играют через `await spf.together(a.say(...), b.perform(...))`: результаты по порядку, ошибка одного отменяет остальных.
 - `spf.is_speaking(npc)` — говорит ли NPC сейчас; `spf.get_gaze(npc)` — куда повёрнуто лицо (вектор длины 1).
@@ -1422,6 +1427,7 @@ my_module._ouch(ev)
 | `actor_death` | `actor_id`, `killer_id`, `dead` (`False` — начало умирания, `True` — смерть), `actor_is_player`, `killer_is_player` |
 | `container_changed` | `old_container_id`, `new_container_id`, `item_id`, `count`, `unique_id`, `involves_player` |
 | `magic_effect_apply` | `target_id`, `caster_id`, `effect_id`, `target_is_player`, `caster_is_player` |
+| `spell_cast` | заклинание сотворено: `caster_id`, `spell_id`, `caster_is_player` |
 | `cell_attach_detach` | `ref_id`, `attached` |
 | `menu_open_close` | `menu_name`, `opening`, `game_paused` |
 | `mod_event` | `event_name`, `str_arg`, `num_arg`, `sender_form_id` |

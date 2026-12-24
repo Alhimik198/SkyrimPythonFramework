@@ -26,16 +26,19 @@ from spf.actor_ai import (
 )
 from spf.animation import play_animation, stop_animation
 from spf.api import emit_event, get_actor, is_in_dialogue_with_player
+from spf.events import bus
 from spf.npc_control import (
     get_npc_ai_state,
+    hold_position,
     release_npc,
     travel_to,
     turn_to,
     use_furniture,
+    use_magic,
 )
 from spf.observe import get_active_clips, get_node_positions, get_recent_sounds
 from spf.tasks import sleep, wait_for_event
-from spf.types import SIT_SLEEP_SITTING, Vec3
+from spf.types import SIT_SLEEP_SITTING, EventContext, Vec3
 
 __all__ = ["BorrowedNpc", "NpcInterrupted", "NpcUnavailable", "borrow_npcs", "is_speaking"]
 
@@ -241,6 +244,41 @@ class BorrowedNpc:
                 await self.wait(0.2)
             return True
         return False
+
+    async def cast(
+        self,
+        spell: int,
+        target: int | BorrowedNpc = 0,
+        *,
+        seconds: float = 0.0,
+        timeout: float = 12.0,
+    ) -> bool:
+        """Cast a spell once with the hands, at itself by default. True when the spell went off.
+
+        `seconds` is for spells that are held. The NPC stays where it stands afterwards.
+        """
+        self.check()
+        at = target.form_id if isinstance(target, BorrowedNpc) else target
+        gone: list[bool] = []
+
+        def went_off(ev: EventContext) -> None:
+            if (ev.payload.get("caster_id"), ev.payload.get("spell_id")) == (self.form_id, spell):
+                gone.append(True)
+
+        listening = bus.subscribe("spell_cast", went_off)
+        try:
+            if not use_magic(self.form_id, spell, at, seconds):
+                return False
+            while timeout > 0.0 and not gone:
+                await self.wait(0.1)
+                timeout -= 0.1
+            if gone:
+                await self.wait(max(seconds, 0.5))  # the hands finish the gesture
+        finally:
+            bus.unsubscribe(listening)
+        release_npc(self.form_id, "package")
+        hold_position(self.form_id)
+        return bool(gone)
 
     async def say(self, topics: int | Iterable[int]) -> float:
         """Speak the first of `topics` this NPC has a line for. Returns its seconds, 0 for silence.

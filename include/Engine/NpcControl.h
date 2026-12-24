@@ -116,6 +116,11 @@ namespace SPF::Engine
 		// Ends with npc_travel_end too: "arrived" = is using it.
 		bool UseFurniture(RE::FormID a_actorId, RE::FormID a_furnitureId, TravelOptions a_options, std::string a_owner);
 		bool Follow(RE::FormID a_actorId, RE::FormID a_targetId, float a_min, float a_max, std::string a_owner);
+		// Game thread. Keeps the essential/protected flag of this one actor against the engine, which
+		// rewrites it from the base NPC on every update; not saved. HoldGuard is for just before damage.
+		static void SetGuard(RE::Actor* a_actor, bool a_essential, bool a_value);
+		static void HoldGuard(RE::Actor* a_actor);
+		bool UseMagic(RE::FormID a_actorId, RE::FormID a_spellId, RE::FormID a_targetId, float a_seconds, std::string a_owner);
 		bool Wander(RE::FormID a_actorId, Where a_where, float a_radius, std::string a_owner);
 
 		// Only what a_owner holds; with a_force, whoever holds it.

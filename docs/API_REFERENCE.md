@@ -10,6 +10,7 @@
 ## `spf.acting`
 
 - **class `BorrowedNpc`** — One NPC inside ``borrow_npcs``.
+  - `cast(self, spell: 'int', target: 'int | BorrowedNpc' = 0, *, seconds: 'float' = 0.0, timeout: 'float' = 12.0) -> 'bool'` — Cast a spell once with the hands, at itself by default. True when the spell went off.
   - `check(self) -> 'None'` — Raise ``NpcInterrupted`` when any NPC of the scene can no longer act.
   - `face(self, target: 'int | Sequence[float]') -> 'None'` — Turn the whole body there. Seated NPCs stay as they are: use `look_at` for them.
   - `go_to(self, place: 'int | Sequence[float]', *, radius: 'float' = 60.0, speed: 'int' = 0, timeout: 'float' = 45.0) -> 'str'` — Walk there and stay. Returns "arrived" or why not, as `npc_travel_end` does.
@@ -61,7 +62,7 @@
 - `is_hostile_to_actor(actor_id: 'int', target_id: 'int' = 20) -> 'bool | None'` — Return whether `actor_id` considers `target_id` hostile.
 - `kill_actor(actor_id: 'int') -> 'bool'` — Immediately kill a non-player actor.
 - `knock_explosion(actor_id: 'int', x: 'float', y: 'float', z: 'float', magnitude: 'float' = 1.0) -> 'bool'` — Apply an explosion impulse/ragdoll knockback from `(x, y, z)` to `actor_id`.
-- `knock_paralyze(actor_id: 'int') -> 'bool'` — Knock `actor_id` into ragdoll paralysis state.
+- `knock_paralyze(actor_id: 'int') -> 'bool'` — Drop a paralysed actor to the ground. Nothing happens while its Paralysis value is 0.
 - `mod_crime_gold(faction_id: 'int', amount: 'int', *, violent: 'bool' = False) -> 'bool'` — Add/subtract player crime gold for `faction_id`.
 - `move_to_nearest_navmesh(ref_id: 'int', min_offset: 'float' = 0.0) -> 'bool'` — Snap `ref_id` onto the nearest valid navmesh triangle.
 - `play_idle(actor_id: 'int', idle_id: 'int', target_ref_id: 'int' = 0) -> 'bool'` — Play a `TESIdleForm` animation on `actor_id`.
@@ -346,6 +347,7 @@
 - `travel_to(actor_id: 'int', destination: 'int | Sequence[float]', radius: 'float' = 96.0, speed: 'int' = 0, *, stay: 'bool' = False, stop_on_combat: 'bool' = True, timeout: 'float' = 0.0) -> 'bool'` — Send an NPC to a reference, a cell or a point `(x, y, z)`; ends with `npc_travel_end`.
 - `turn_to(actor_id: 'int', target: 'int | Sequence[float]') -> 'bool'` — Turn a loaded NPC to face a reference or a point, then hold the position.
 - `use_furniture(actor_id: 'int', furniture_id: 'int', *, stop_on_combat: 'bool' = True, timeout: 'float' = 0.0) -> 'bool'` — Make an NPC walk to a chair, bed or workbench and use it until released (`"package"`).
+- `use_magic(actor_id: 'int', spell_id: 'int', target_id: 'int' = 0, seconds: 'float' = 0.0) -> 'bool'` — Let an NPC cast a spell with its hands, again and again until released (`"package"`).
 - `wander(actor_id: 'int', around: 'int | Sequence[float] | None' = None, radius: 'float' = 512.0) -> 'bool'` — Let an NPC live around a place (walk, sit, eat, talk) until released (`"package"`).
 - `get_npc_ai_state(actor_id: 'int') -> 'NpcAiState | None'` — Return the current package, combat targets, sneaking and active SPF controls of an NPC.
 - `get_npc_packages(actor_id: 'int') -> 'list[FormSnapshot] | None'` — Return the AI package list of the NPC's base record, highest priority first.

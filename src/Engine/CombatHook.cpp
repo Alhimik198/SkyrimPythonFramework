@@ -2,6 +2,7 @@
 #include "Core/Diagnostics.h"
 #include "Engine/CombatRuleEngine.h"
 #include "Engine/EventBridge.h"
+#include "Engine/NpcControl.h"
 
 namespace SPF::Engine
 {
@@ -100,6 +101,7 @@ namespace SPF::Engine
 			effectiveDamage = -res.finalDamage;
 		}
 
+		if (a_this) NpcControl::HoldGuard(a_this);
 		if (HookT::orig.address() != 0) {
 			HookT::orig(a_this, a_attacker, effectiveDamage);
 		}

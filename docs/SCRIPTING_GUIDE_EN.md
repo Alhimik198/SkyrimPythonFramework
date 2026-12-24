@@ -578,7 +578,9 @@ To reiterate the main point: mutations are queued and executed on an upcoming fr
 - `place_at_me` given a leveled actor or item list spawns the resolved entry.
 - `kill_actor` performs a real kill: the body ragdolls and the death event fires. `resurrect_actor` leaves living actors and NPCs marked to start dead untouched.
 - `add_perk` / `remove_perk` also work on NPCs, but they modify the **base** record: all copies of that NPC receive the perk.
-- `set_essential` and `set_protected` are mutually exclusive: enabling one clears the other.
+- `set_essential` and `set_protected` are mutually exclusive: enabling one clears the other. On an NPC reference (not a base record) the protection lasts until a save is loaded or the game is closed, also for NPCs a script created.
+- `cast_spell`: `effectiveness` changes the duration, `magnitude_override` the strength. Neither affects projectiles (Firebolt and the like).
+- `knock_paralyze` drops only an actor whose `Paralysis` value is above 0: `override_actor_values(npc, {"Paralysis": 1})`, then `knock_paralyze(npc)`; it gets up after `release_npc(npc, "values")`. To just knock somebody down, use `knock_explosion`.
 - `set_angle` takes angles in radians.
 - `set_alpha`, `set_dont_move`, `set_player_teammate`, `set_ref_collision`, and `set_lock` match their Papyrus counterparts: alpha isn't reset by the engine, teammate count is updated, collision is disabled on loaded 3D too, and locking a door closes it.
 - Session-bound mutations are rejected at the main menu and during loading screens.
@@ -616,7 +618,7 @@ spf.release_npc(npc_id)                                      # put everything ba
 | Function | Name for `release_npc` | What it does |
 |---|---|---|
 | `override_package(npc, package)` | `"package"` | This NPC runs the given package ahead of its own list |
-| `travel_to`, `use_furniture`, `follow_actor`, `wander` | `"package"` | Orders: go, follow, wander (see below) |
+| `travel_to`, `use_furniture`, `follow_actor`, `wander`, `use_magic` | `"package"` | Orders: go, use furniture, follow, wander, cast (see below) |
 | `set_npc_packages`, `insert_npc_package`, `remove_npc_package` | `"packages"` | Edit the base record's package list; index 0 has the highest priority |
 | `hold_position`, `turn_to`, `follow_with_offset` | `"movement"` | Stand still, turn to a target, or stay at an offset from it |
 | `pin_combat_target(npc, target)` | `"target"` | Keep one combat target; starts the fight if there is none with it |
@@ -640,6 +642,7 @@ spf.use_furniture(npc_id, chair_id)                                # sit on this
 spf.follow_actor(npc_id, spf.PLAYER_FORM_ID, 128, 256)             # follow like a follower
 spf.wander(npc_id, radius=600)                                     # wander where it stands
 spf.wander(npc_id, inn_marker_id, 1024)                            # or around a reference, cell, point
+spf.use_magic(npc_id, spell_id, target_id)                         # cast with the hands until released
 
 spf.release_npc(npc_id, "package")                                 # back to its normal life
 ```
@@ -673,7 +676,8 @@ async def deliver(npc_id: int, chest_id: int) -> None:
 
 - After arriving, the NPC returns to its normal life. With `stay=True` it waits there until `release_npc`.
 - `use_furniture(npc, furniture)` leads the NPC to a chair, bed or workbench and keeps it there until `release_npc`. It also ends with `npc_travel_end`: `arrived` means the NPC sits, lies or works there; `refused` means the reference is not furniture. If the place is taken, the NPC does not sit: you get `stuck` or `timeout`.
-- An NPC has one order: `travel_to`, `use_furniture`, `follow_actor`, `wander` and `override_package` replace each other. All but `override_package` also release an earlier `hold_position`, `turn_to` or `follow_with_offset`, even one of another module: "go" beats "stand still".
+- `use_magic(npc, spell, target=0, seconds=0)`: the NPC turns to the target and casts with a gesture, again and again until `release_npc`. Without a target it casts at itself. `seconds` is how long a continuous spell is held. Each cast raises the event `spell_cast` (`caster_id`, `spell_id`). To cast once and wait for it, use `await a.cast(...)` in a `borrow_npcs` scene. `cast_spell` is different: instant and without a gesture.
+- An NPC has one order: `travel_to`, `use_furniture`, `follow_actor`, `wander`, `use_magic` and `override_package` replace each other. All but `override_package` also release an earlier `hold_position`, `turn_to` or `follow_with_offset`, even one of another module: "go" beats "stand still".
 - A point `(x, y, z)` must be in the loaded area near the NPC. For a distant place use a reference or a cell FormID.
 - `travel_to_ref` stays for older scripts. In new ones use `travel_to`: it reports arrival and is released together with the module.
 
@@ -752,6 +756,7 @@ async def toast(first: int, second: int) -> None:
 - A `priority` above the current holder's takes the NPC over: the earlier scene ends with the reason `taken`. `spf.borrow_npcs.holder(npc)` tells who has it. Events: `npc_borrowed`, `npc_returned`.
 - `look_at` turns only the head, some 50-80 degrees away from the body. Turn a standing NPC with `face` first; `face` leaves seated ones alone.
 - `perform` returns `True` only when the animation really played: the files before and after are compared.
+- `cast(spell, target=itself, seconds=0)` casts once with a gesture and returns `True` when the spell went off. The NPC stays where it stands afterwards.
 - `say` tries the topics until the NPC speaks, then waits for the end of the line. The game picks the line by its own conditions and the voice; an NPC with a voice from a mod may have no generic lines. A quest script attached to a line runs, so choose generic topics.
 - To act at the same time: `await spf.together(a.say(...), b.perform(...))`. Results come in order; an error in one cancels the others.
 - `spf.is_speaking(npc)` tells whether the NPC is talking now; `spf.get_gaze(npc)` is where the face points (a vector of length 1).
@@ -1422,6 +1427,7 @@ Fields common to many events: `*_id` — FormID (0 if none); `*_is_player` — b
 | `actor_death` | `actor_id`, `killer_id`, `dead` (`False` = dying started, `True` = dead), `actor_is_player`, `killer_is_player` |
 | `container_changed` | `old_container_id`, `new_container_id`, `item_id`, `count`, `unique_id`, `involves_player` |
 | `magic_effect_apply` | `target_id`, `caster_id`, `effect_id`, `target_is_player`, `caster_is_player` |
+| `spell_cast` | a spell was cast: `caster_id`, `spell_id`, `caster_is_player` |
 | `cell_attach_detach` | `ref_id`, `attached` |
 | `menu_open_close` | `menu_name`, `opening`, `game_paused` |
 | `mod_event` | `event_name`, `str_arg`, `num_arg`, `sender_form_id` |

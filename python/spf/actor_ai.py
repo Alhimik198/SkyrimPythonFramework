@@ -279,7 +279,10 @@ def knock_explosion(actor_id: int, x: float, y: float, z: float, magnitude: floa
 
 
 def knock_paralyze(actor_id: int) -> bool:
-    """Knock `actor_id` into ragdoll paralysis state."""
+    """Drop a paralysed actor to the ground. Nothing happens while its Paralysis value is 0.
+
+    For a fall the actor gets up from by itself, use `knock_explosion`.
+    """
     return bool(get_backend().knock_paralyze(int(actor_id)))
 
 

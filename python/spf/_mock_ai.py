@@ -569,6 +569,12 @@ class InMemoryAiMixin:
         valid = bool(target_id) and target_id != actor_id
         return valid and self._npc_hold(actor_id, 1 << 0, owner)
 
+    def npc_use_magic(
+        self, actor_id: int, spell_id: int, target_id: int, seconds: float, owner: str
+    ) -> bool:
+        self._record_ai("npc_use_magic", actor_id, spell_id, target_id, seconds)
+        return spell_id != 0 and self._npc_hold(actor_id, 1 << 0, owner)
+
     def npc_wander(
         self, actor_id: int, form_id: int, point: list[float] | None, radius: float, owner: str
     ) -> bool:
