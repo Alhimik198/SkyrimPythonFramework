@@ -7,6 +7,7 @@ from pathlib import Path
 from tools.prepare_embedded_python import stage_spf_layout
 
 import spf
+from spf._backend import get_backend
 
 
 def _repo_root() -> Path:
@@ -234,3 +235,13 @@ def test_typings_examples_and_staging_tool(tmp_path) -> None:
     modules_dir = out_spf.parent.parent.parent / "PythonScripts"
     assert (modules_dir / "hello_player" / "main.py").is_file()
     assert (modules_dir / "last_stand_mechanic" / "main.py").is_file()
+
+
+def test_alarms_are_raised_by_the_criminal() -> None:
+    """The game asks the thief to raise the alarm; asked of a witness it does nothing."""
+    backend = get_backend()
+    assert spf.steal_alarm(0x501, spf.PLAYER_FORM_ID, 0x64B33, owner_id=7)
+    assert spf.trespass_alarm(0x501, spf.PLAYER_FORM_ID, ownership_id=7)
+    calls = {name: args for name, args in backend.mutations if name.endswith("_alarm")}
+    assert calls["steal_alarm"][0] == spf.PLAYER_FORM_ID
+    assert calls["trespass_alarm"][:2] == (spf.PLAYER_FORM_ID, 0x501)

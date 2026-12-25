@@ -91,6 +91,7 @@ namespace SPF::Engine
 
 		// v5 Extended AI, combat state, equipment, furniture & location
 		bool        isAlarmed{ false };
+		bool        isChild{ false };
 		bool        isAiEnabled{ true };
 		bool        isAttacking{ false };
 		bool        isBlocking{ false };

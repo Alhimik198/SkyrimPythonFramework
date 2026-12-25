@@ -191,7 +191,21 @@ class BorrowedNpc:
                 break
             move_to_nearest_navmesh(self.form_id)
             await self.wait(0.5)
+        if result == "arrived":
+            await self._settle()
         return result
+
+    async def _settle(self) -> None:
+        """The game says "arrived" up to 64 units early: wait for the last steps."""
+        last = None
+        for _ in range(10):
+            await self.wait(0.3)
+            now = get_actor(self.form_id)
+            if now is None:
+                return
+            if last is not None and math.dist((now.pos.x, now.pos.y), last) < 4.0:
+                return
+            last = (now.pos.x, now.pos.y)
 
     async def sit_on(self, furniture: int, *, timeout: float = 45.0) -> str:
         """Walk to a chair, a bed or a workbench and use it. Returns the same as `go_to`."""

@@ -606,6 +606,17 @@ spf.print_console("Строка в консоль игры")
 
 **Преступления и отношения:** `set_crime_gold`, `mod_crime_gold`, `set_relationship_rank`, `set_faction_enemy` и др. — в разделе `spf.actor_ai` справочника.
 
+Чтобы пришла стража, преступление должно быть *замечено*. Штраф, заданный через `set_crime_gold`, стражник рядом может не заметить. Тревогу поднимают `steal_alarm` и `trespass_alarm`:
+
+```python
+law = spf.get_actor_extended(witness).crime_faction_form_id
+spf.steal_alarm(witness, spf.PLAYER_FORM_ID, item, owner_id=owner, allow_warning=False)
+for moment in (0.1, 0.6):  # игра добавит свою цену, поэтому нужную сумму ставим после неё
+    spf.after(moment, lambda: spf.set_crime_gold(law, 40))
+```
+
+Кто увидел игрока, игра решает сама. Владелец — фракция или NPC; с неверным владельцем никто не отзовётся. Если у игрока обнажено оружие, стражник сначала потребует его убрать. Детей отличает `get_actor_extended(npc).is_child`.
+
 ### Управление NPC с возвратом
 
 Функции `spf.npc_control` меняют поведение NPC **на время**. Всё, что модуль поменял, принадлежит ему и возвращается само: при `release_npc`, выгрузке, перезагрузке, отключении или удалении модуля. ESP не нужен.

@@ -121,6 +121,7 @@ namespace
 		}
 		d["active_effects"] = std::move(effects);
 		d["is_alarmed"] = a_ext.isAlarmed;
+		d["is_child"] = a_ext.isChild;
 		d["is_ai_enabled"] = a_ext.isAiEnabled;
 		d["is_attacking"] = a_ext.isAttacking;
 		d["is_blocking"] = a_ext.isBlocking;

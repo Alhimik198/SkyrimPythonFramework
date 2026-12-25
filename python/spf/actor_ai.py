@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from spf._backend import get_backend
-from spf.api import call_papyrus_method, papyrus_form
+from spf.api import call_papyrus_method, get_actor, papyrus_form
 from spf.types import (
     HEADTRACK_SCRIPT,
     PLAYER_FORM_ID,
@@ -424,6 +424,12 @@ def set_faction_enemy(
     )
 
 
+def _owner_form(owner_id: int) -> int:
+    """The game knows owners by faction or by base form: that of an NPC given by reference."""
+    actor = get_actor(int(owner_id)) if owner_id else None
+    return actor.base_form_id if actor is not None else int(owner_id)
+
+
 def steal_alarm(
     actor_id: int,
     thief_id: int,
@@ -434,15 +440,24 @@ def steal_alarm(
     owner_id: int = 0,
     allow_warning: bool = True,
 ) -> bool:
-    """Make `actor_id` react to `thief_id` stealing `item_id`."""
+    """Report a theft the way the game does when somebody is caught.
+
+    `item_id` is the thing itself in the world or its base form, `actor_id` somebody near by.
+    Everybody who sees the thief reacts, a fine is added by the value of the thing, and guards come
+    to arrest. Guards do not ask for a fine that was only set with `set_crime_gold`.
+    """
+    # The game asks the thief, not the witness: it looks for those who see the crime by itself
+    info = get_ref_details(int(item_id))
+    is_ref = info is not None and info.valid and bool(info.base_form_id)
+    ref, base = (int(item_id), info.base_form_id) if info and is_ref else (int(actor_id), item_id)
     return bool(
         get_backend().steal_alarm(
-            int(actor_id),
             int(thief_id),
-            int(item_id),
+            ref,
+            int(base),
             int(num),
             int(total),
-            int(owner_id),
+            _owner_form(owner_id),
             bool(allow_warning),
         )
     )
@@ -455,10 +470,14 @@ def trespass_alarm(
     ownership_id: int = 0,
     crime: int = -1,
 ) -> bool:
-    """Make `actor_id` issue a trespassing alarm against `trespasser_id`."""
+    """Report that `trespasser_id` is where they must not be, next to `actor_id`.
+
+    Those who see it react, a small fine is added and guards come to arrest, as in `steal_alarm`.
+    `ownership_id` is whose place it is: a faction or an NPC. Without a right one nobody reacts.
+    """
     return bool(
         get_backend().trespass_alarm(
-            int(actor_id), int(trespasser_id), int(ownership_id), int(crime)
+            int(trespasser_id), int(actor_id), _owner_form(ownership_id), int(crime)
         )
     )
 

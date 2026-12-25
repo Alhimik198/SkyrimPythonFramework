@@ -241,6 +241,7 @@ class ActorExtendedSnapshot:
     occupied_furniture_editor_id: str = ""
     current_location_form_id: int = 0
     current_location_name: str = ""
+    is_child: bool = False
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ActorExtendedSnapshot:
@@ -284,6 +285,10 @@ class ActorExtendedSnapshot:
             occupied_furniture_editor_id=str(data.get("occupied_furniture_editor_id", "")),
             current_location_form_id=int(data.get("current_location_form_id", 0)),
             current_location_name=str(data.get("current_location_name", "")),
+            # An older core does not tell: the races of children have it in their EditorID
+            is_child=bool(
+                data.get("is_child", "child" in str(data.get("race_editor_id", "")).lower())
+            ),
         )
 
 

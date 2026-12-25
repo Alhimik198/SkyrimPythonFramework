@@ -606,6 +606,17 @@ To reiterate the main point: mutations are queued and executed on an upcoming fr
 
 **Crime and relationships:** `set_crime_gold`, `mod_crime_gold`, `set_relationship_rank`, `set_faction_enemy`, etc. — see the `spf.actor_ai` section in the API reference.
 
+Guards come when a crime is *reported*. A guard near by may ignore a fine that was only set with `set_crime_gold`. The alarm is raised by `steal_alarm` and `trespass_alarm`:
+
+```python
+law = spf.get_actor_extended(witness).crime_faction_form_id
+spf.steal_alarm(witness, spf.PLAYER_FORM_ID, item, owner_id=owner, allow_warning=False)
+for moment in (0.1, 0.6):  # the game adds a price of its own, so set yours after it
+    spf.after(moment, lambda: spf.set_crime_gold(law, 40))
+```
+
+The game itself decides who saw the player. The owner is a faction or an NPC; with a wrong owner nobody reacts. If the player's weapon is drawn, a guard first asks to put it away. `get_actor_extended(npc).is_child` tells children.
+
 ### Reversible NPC control
 
 `spf.npc_control` functions change an NPC's behaviour **temporarily**. Whatever a module changes belongs to it and is put back on its own: by `release_npc`, or when the module is unloaded, reloaded, disabled or deleted. No ESP is needed.
