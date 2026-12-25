@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 import spf
-from spf import player
+from spf import _player_fight, _player_sight, _player_walk, player
 from spf.events import bus
 from spf.timers import scheduler
 from spf.types import EventContext, Vec3
@@ -159,12 +159,12 @@ def test_the_ai_leads_and_the_keys_help_out(game) -> None:
 
 def test_knows_its_place_on_the_way() -> None:
     path = [Vec3(0.0, 0.0, 0.0), Vec3(300.0, 0.0, 0.0), Vec3(300.0, 900.0, 0.0)]
-    step, place, off = player._on_way(Vec3(100.0, 20.0, 0.0), path, 0)
+    step, place, off = _player_walk._on_way(Vec3(100.0, 20.0, 0.0), path, 0)
     assert (step, place.x, off) == (1, 100.0, 20.0)
     # The bend was cut by a wide margin: it is behind all the same.
-    step, place, off = player._on_way(Vec3(120.0, 300.0, 0.0), path, 1)
+    step, place, off = _player_walk._on_way(Vec3(120.0, 300.0, 0.0), path, 1)
     assert (step, place.y) == (1, 0.0) or (step, place.y, off) == (2, 300.0, 180.0)
-    assert player._length(place, path, step) == 600.0
+    assert _player_walk._length(place, path, step) == 600.0
 
 
 def test_runs_fast_through_bends_without_turning_back(game) -> None:
@@ -177,12 +177,12 @@ def test_runs_fast_through_bends_without_turning_back(game) -> None:
         walked[0] += math.hypot(at["x"] - last["x"], at["y"] - last["y"])
         last.update(at)
 
-    original = player.find_path
+    original = _player_walk.find_path
     try:
-        player.find_path = lambda _who, _to: SimpleNamespace(points=way, reachable=True)
+        _player_walk.find_path = lambda _who, _to: SimpleNamespace(points=way, reachable=True)
         assert game.run(player.go((4200.0, 0.0, 0.0)), 30.0, each)
     finally:
-        player.find_path = original
+        _player_walk.find_path = original
     assert walked[0] < 5400.0
 
 
@@ -372,15 +372,15 @@ def test_look_around_tells_the_sides(game, monkeypatch) -> None:
         ref(4, 30, 0.0, -80.0, "Ale"),
     ]
     monkeypatch.setattr(
-        player,
+        _player_sight,
         "get_references_in_range",
         lambda *_a, actors_only=False, **_k: people if actors_only else things,
     )
     here = SimpleNamespace(cell_name="Inn", location_name="", worldspace_name="", game_hour=2.5)
     me = SimpleNamespace(pos=Vec3(0.0, 0.0, 0.0), angle=Vec3(0.0, 0.0, 0.0))
     calm = SimpleNamespace(is_dead=False, is_in_combat=False, sit_sleep_state=0)
-    monkeypatch.setattr(player, "get_world", lambda: here)
-    monkeypatch.setattr(player, "get_actor", lambda i: me if i == 0x14 else calm)
+    monkeypatch.setattr(_player_sight, "get_world", lambda: here)
+    monkeypatch.setattr(_player_sight, "get_actor", lambda i: me if i == 0x14 else calm)
     around = player.look_around()
     assert [(s.name, s.kind, s.side) for s in around.seen] == [
         ("Ale", "item", "behind"),
@@ -400,10 +400,10 @@ def test_fight_ends_with_the_foe(game, monkeypatch) -> None:
         return True
 
     foe = SimpleNamespace(is_dead=False, pos=Vec3(50.0, 0.0, 0.0))
-    real = player.get_actor
-    monkeypatch.setattr(player, "attack", attack)
+    real = _player_fight.get_actor
+    monkeypatch.setattr(_player_fight, "attack", attack)
     monkeypatch.setattr(
-        player,
+        _player_fight,
         "get_actor",
         lambda i: (SimpleNamespace(is_dead=len(blows) >= 5, pos=foe.pos) if i == NPC else real(i)),
     )
@@ -432,7 +432,7 @@ def test_goes_through_several_doors(game) -> None:
     game.place(3, 200.0, 0.0, world=5, leads_to=4)
     game.place(4, 0.0, 0.0, world=7, leads_to=3)
     game.place(NPC, 300.0, 0.0, world=7)
-    assert player._route(NPC) == [1, 3]
+    assert _player_walk._route(NPC) == [1, 3]
     used = []
 
     def load() -> None:
@@ -456,7 +456,7 @@ def test_finds_by_name(monkeypatch) -> None:
     people = [ref(0x14, "Hulda", 0.0), ref(1, "Hulda's guest", 10.0), ref(2, "Hulda", 90.0)]
     things = [ref(3, "Ale", 5.0)]
     monkeypatch.setattr(
-        player,
+        _player_sight,
         "get_references_in_range",
         lambda *_a, actors_only=False, **_k: people if actors_only else things,
     )
@@ -498,9 +498,9 @@ def test_about_me_reads_well(game, monkeypatch) -> None:
         equipped_right_form_id=0x12EB7,
         equipped_left_form_id=0,
     )
-    monkeypatch.setattr(player, "get_world", lambda: here)
-    monkeypatch.setattr(player, "get_actor_extended", lambda _i: more)
-    monkeypatch.setattr(player, "_form_name", lambda i: "Iron Sword" if i else "")
+    monkeypatch.setattr(_player_sight, "get_world", lambda: here)
+    monkeypatch.setattr(_player_sight, "get_actor_extended", lambda _i: more)
+    monkeypatch.setattr(_player_sight, "_form_name", lambda i: "Iron Sword" if i else "")
     text = str(player.about_me())
     assert text.startswith("Inn, 02:30; health 100%") and text.endswith("overloaded")
     assert "right Iron Sword, left empty" in text
@@ -510,16 +510,21 @@ def test_does_not_shoot_through_people(game, monkeypatch) -> None:
     game.mock.player["is_weapon_drawn"] = True
     game.place(NPC, 500.0, 0.0)
     guard = SimpleNamespace(form_id=0x77, is_dead=False, pos=Vec3(250.0, 20.0, 0.0))
-    monkeypatch.setattr(player, "get_references_in_range", lambda *_a, **_k: [guard])
-    assert player._in_the_way(NPC) == 0x77
+    monkeypatch.setattr(_player_fight, "get_references_in_range", lambda *_a, **_k: [guard])
+    assert _player_fight._in_the_way(NPC) == 0x77
     game.taps.clear()
     assert game.run(player.shoot(NPC), 8.0) is False
     assert game.taps == [player.key_of("draw")] and not game.held
     guard.pos = Vec3(250.0, 200.0, 0.0)
-    assert player._in_the_way(NPC) == 0
+    assert _player_fight._in_the_way(NPC) == 0
 
 
 def test_looks_further_along_the_way() -> None:
     line = [Vec3(0.0, 0.0, 0.0), Vec3(100.0, 0.0, 0.0), Vec3(100.0, 200.0, 0.0)]
-    assert player._further(line[0], line, 1, 150.0) == Vec3(100.0, 50.0, 0.0)
-    assert player._further(line[0], line, 1, 999.0) == line[-1]
+    assert _player_walk._further(line[0], line, 1, 150.0) == Vec3(100.0, 50.0, 0.0)
+    assert _player_walk._further(line[0], line, 1, 999.0) == line[-1]
+
+
+def test_gathers_what_the_guides_name() -> None:
+    assert all(hasattr(player, name) for name in player.__all__)
+    assert player.KEYS["jump"] == "Jump"

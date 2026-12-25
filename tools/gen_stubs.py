@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "python" / "spf"
 OUT = ROOT / "python" / "typings" / "spf"
+PARTS = "spf._player_"  # private files a public module is made of
 
 
 def _stub_body(body: list[ast.stmt], in_class: bool) -> list[ast.stmt]:
@@ -25,10 +26,10 @@ def _stub_body(body: list[ast.stmt], in_class: bool) -> list[ast.stmt]:
             node.body = _stub_body(node.body, True) or [ast.Expr(ast.Constant(...))]
             out.append(node)
         elif isinstance(node, ast.Import | ast.ImportFrom):
-            # Private implementation modules (spf._backend, spf._mock_ai) have no stubs.
-            if not in_class and not (
-                isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("spf._")
-            ):
+            # Private implementation modules (spf._backend, spf._mock_ai) have no stubs; parts of a
+            # public module do: it only gathers them.
+            module = getattr(node, "module", None) or ""
+            if not in_class and (not module.startswith("spf._") or module.startswith(PARTS)):
                 out.append(node)
         elif isinstance(node, ast.AnnAssign):
             node.value = ast.Constant(...) if node.value is not None else None
@@ -77,7 +78,8 @@ def generate() -> list[Path]:
     OUT.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
     for src in sorted(SRC.glob("*.py")):
-        if src.name.startswith("_") and src.name != "__init__.py":
+        part = f"spf.{src.stem}".startswith(PARTS)
+        if src.name.startswith("_") and src.name != "__init__.py" and not part:
             continue
         tree = ast.parse(src.read_text(encoding="utf-8"))
         tree.body = _stub_body(tree.body, False)
