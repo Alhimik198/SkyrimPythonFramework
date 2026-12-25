@@ -923,6 +923,8 @@ async def greet(npc_id: int) -> None:
 
 ### Reach for a Thing
 
+> **Experimental.** It turns the bones during the animation and has not been proven in the game yet: the first version caused a crash. Do not use it in mods for other people; let the NPC get up and play `IdleTake` instead.
+
 The game has no animation of a seated person reaching for a table, and gestures for standing people (`IdleTake`, `AO_IdleTake`) throw it off the chair. So the framework stretches the arm out itself, over any pose and right to the thing:
 
 ```python
