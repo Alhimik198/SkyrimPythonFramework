@@ -1,6 +1,7 @@
 #include "Engine/Observe.h"
 #include "Engine/GameApi.h"
 #include "Engine/NpcControl.h"
+#include "Engine/PlayerControl.h"
 #include "Engine/ProjectileWatcher.h"
 #include "UI/ControlCenter.h"
 #include "UI/Localization.h"
@@ -2421,8 +2422,13 @@ namespace SPF::UI
 		self->MarkDirectInputAlive();
 		ScopedQueueHookGuard guard(self->inQueueHookDepth_);
 
+		const auto send = [a_dispatcher](RE::InputEvent* a_first) {
+			RE::InputEvent* const out[] = { Engine::PlayerControl::AddButtons(a_first) };
+			orig(a_dispatcher, out);
+		};
+
 		if (!a_events || !*a_events) {
-			orig(a_dispatcher, a_events);
+			send(nullptr);
 			return;
 		}
 
@@ -2434,6 +2440,7 @@ namespace SPF::UI
 
 		auto* ui = RE::UI::GetSingleton();
 		if (ui && ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME)) {
+			Engine::PlayerControl::ForgetButtons();
 			orig(a_dispatcher, a_events);
 			return;
 		}
@@ -2475,13 +2482,7 @@ namespace SPF::UI
 			}
 		}
 
-		if (keptCount == 0) {
-			constexpr RE::InputEvent* const empty[] = { nullptr };
-			orig(a_dispatcher, empty);
-		} else {
-			RE::InputEvent* const out[] = { first };
-			orig(a_dispatcher, out);
-		}
+		send(keptCount == 0 ? nullptr : first);
 	}
 
 	LRESULT CALLBACK ControlCenter::WndProcHook(HWND a_hwnd, UINT a_msg, WPARAM a_wParam, LPARAM a_lParam)

@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from spf._backend import get_backend
-from spf.actor_ai import activate_ref, get_ref_details
+from spf.actor_ai import activate_ref, get_ref_details, has_line_of_sight
 from spf.api import (
     call_papyrus_method,
     call_papyrus_static,
@@ -25,16 +25,18 @@ from spf.api import (
     get_inventory,
     get_player,
     get_references_in_range,
+    get_world,
     papyrus_form,
 )
-from spf.npc_control import get_npc_ai_state
 from spf.observe import find_path, get_node_positions
 from spf.plugins import invoke_plugin_command
 from spf.tasks import sleep
 from spf.types import PLAYER_FORM_ID, SIT_SLEEP_SITTING, RefDetailsSnapshot, Vec3
 
 __all__ = [
+    "Around",
     "MenuItem",
+    "Seen",
     "Talk",
     "Topic",
     "UiState",
@@ -47,6 +49,7 @@ __all__ = [
     "choose_topic",
     "close_menus",
     "drop",
+    "fight",
     "get_menu_items",
     "get_menu_value",
     "get_ui",
@@ -57,6 +60,7 @@ __all__ = [
     "jump",
     "key_of",
     "look",
+    "look_around",
     "look_at",
     "loot",
     "open_barter",
@@ -252,7 +256,16 @@ def key_of(control: str | int) -> int:
 
 
 def _input(function: str, key: int) -> None:
-    call_papyrus_static("Input", function, key)
+    if key < 256:
+        call_papyrus_static("Input", function, key)
+        return
+    press = getattr(get_backend(), "player_hold_button", None)  # SKSE knows the keyboard only
+    if press is None:
+        raise RuntimeError("mouse buttons need a newer SkyrimPythonFrameworkCore.dll")
+    if function != "ReleaseKey":
+        press(key - 256, True)
+    if function != "HoldKey":
+        press(key - 256, False)
 
 
 @contextmanager
@@ -327,6 +340,85 @@ async def look_at(target: Place) -> bool:
     return True
 
 
+# -- Looking around --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Seen:
+    """Something near the player. `side` counts from where the player faces, "ahead" to "behind"."""
+
+    form_id: int
+    name: str
+    kind: str
+    distance: float
+    side: str
+    in_sight: bool
+    note: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class Around:
+    """What `look_around` found, nearest first. `print` it to read it."""
+
+    place: str
+    hour: float
+    seen: tuple[Seen, ...]
+
+    def of(self, kind: str) -> list[Seen]:
+        """Only one kind: "person", "door", "container", "seat", "plant", "item", "other"."""
+        return [thing for thing in self.seen if thing.kind == kind]
+
+    def __str__(self) -> str:
+        lines = [f"{self.place}, {int(self.hour):02}:{int(self.hour % 1 * 60):02}"]
+        for s in self.seen:
+            note = "".join(
+                (f", {s.note}" if s.note else "", "" if s.in_sight else ", out of sight")
+            )
+            lines.append(f"  {s.kind} {s.name} 0x{s.form_id:X}: {s.distance:.0f} {s.side}{note}")
+        return "\n".join(lines)
+
+
+_KINDS = {29: "door", 28: "container", 40: "seat", 38: "plant", 39: "plant", 24: "other"}
+_KINDS |= dict.fromkeys((23, 26, 27, 30, 32, 41, 42, 45, 46, 52), "item")
+_SIDES = ("ahead", "ahead right", "right", "behind right", "behind")
+_SIDES += ("behind left", "left", "ahead left")
+
+
+def look_around(radius: float = 1500.0, *, limit: int = 12) -> Around | None:
+    """What a person would notice: people, doors, containers, seats, plants and things nearby.
+
+    At most `limit` of each kind, and only those with a name. `in_sight` is for what lies ahead:
+    turn with `look_at` to see the rest.
+    """
+    me, world = get_actor(PLAYER_FORM_ID), get_world()
+    if me is None or world is None:
+        return None
+    people = get_references_in_range(PLAYER_FORM_ID, radius, 64, actors_only=True) or []
+    things = (
+        get_references_in_range(PLAYER_FORM_ID, radius, 512, base_form_types=list(_KINDS)) or []
+    )
+    seen: list[Seen] = []
+    counts: dict[str, int] = {}
+    for ref in sorted((*people, *things), key=lambda r: r.distance):
+        kind = "person" if ref.is_actor else _KINDS.get(ref.base_form_type, "other")
+        if ref.form_id == PLAYER_FORM_ID or not ref.name or ref.is_disabled:
+            continue
+        if counts.get(kind, 0) >= limit:
+            continue
+        counts[kind] = counts.get(kind, 0) + 1
+        yaw = math.atan2(ref.pos.x - me.pos.x, ref.pos.y - me.pos.y) - me.angle.z
+        side = _SIDES[round(yaw / (math.pi / 4)) % 8]
+        note = "locked" if ref.is_locked else ""
+        if ref.is_actor and (actor := get_actor(ref.form_id)) is not None:
+            note = "dead" if actor.is_dead else "fighting" if actor.is_in_combat else ""
+            note = note or ("sitting" if actor.sit_sleep_state == SIT_SLEEP_SITTING else "")
+        # The game sees nothing behind the player, and each question to it takes a frame.
+        visible = side.startswith("ahead") and bool(has_line_of_sight(PLAYER_FORM_ID, ref.form_id))
+        seen.append(Seen(ref.form_id, ref.name, kind, ref.distance, side, visible, note))
+    place = world.cell_name or world.location_name or world.worldspace_name
+    return Around(place, world.game_hour, tuple(seen))
+
+
 # -- Walking ---------------------------------------------------------------------------------
 
 
@@ -358,6 +450,15 @@ async def _step_aside(yaw: float, side: float) -> None:
         await _wait(0.3)
 
 
+def _is_behind(at: Vec3, points: Sequence[Vec3], step: int) -> bool:
+    """Whether a point of the path is reached, or was run past between two looks at it."""
+    point = points[step]
+    away = _flat(at, point)
+    if away < 45.0 or step + 1 >= len(points):
+        return away < 45.0
+    return away < 170.0 and _flat(at, points[step + 1]) < _flat(point, points[step + 1])
+
+
 async def _walk(target: Place, reach: float, sprint: bool, end: float) -> Walk:
     """Walk to a target in the same place, following it when it moves."""
     points: list[Vec3] = []
@@ -386,7 +487,7 @@ async def _walk(target: Place, reach: float, sprint: bool, end: float) -> Walk:
                 return Walk("no way", left)
             points, planned, step = [*path.points, *([goal] if path.reachable else [])], goal, 0
             best, since = math.inf, time.monotonic()
-        while step < len(points) and _flat(me.pos, points[step]) < 45.0:
+        while step < len(points) and _is_behind(me.pos, points, step):
             step, best = step + 1, math.inf
         if step >= len(points):
             return Walk("no way", left)
@@ -540,6 +641,31 @@ async def attack(target: Place | None = None, *, times: int = 1, power: bool = F
     return True
 
 
+async def fight(target: int, *, ranged: bool = False, timeout: float = 60.0) -> bool:
+    """Fight an actor until it is dead (then True): keep close to it, or shoot when `ranged`."""
+    end = time.monotonic() + timeout
+    blows = 0
+    while time.monotonic() < end:
+        foe, me, ui = get_actor(target), get_player(), get_ui()
+        if foe is not None and foe.is_dead:
+            return True
+        if foe is None or me is None or me.health <= 0.0 or (ui is not None and ui.is_paused):
+            return False
+        if ranged:
+            if not await shoot(target):
+                return False
+            continue
+        if _flat(me.pos, foe.pos) > 140.0:
+            left = max(0.5, min(4.0, end - time.monotonic()))
+            walk = await go(target, reach=110.0, timeout=left)
+            if not walk and walk.reason not in ("timeout", "stuck", "no way"):
+                return False
+        blows += 1
+        if not await attack(target, power=blows % 4 == 0):
+            return False
+    return False
+
+
 async def shoot(target: Place | None = None, *, draw_time: float = 1.6) -> bool:
     """Draw the bow in hand (or load a crossbow), aim and let go. Aims straight at the target."""
     if not await _draw() or not (key := key_of("attack")):
@@ -568,12 +694,13 @@ async def jump() -> bool:
 async def sneak(on: bool = True) -> bool:
     """Start or stop sneaking. True when the player is as asked."""
     for _ in range(3):
-        state = get_npc_ai_state(PLAYER_FORM_ID)
-        if state is not None and state.is_sneaking == on:
+        me = get_actor(PLAYER_FORM_ID)
+        if me is not None and me.is_sneaking == on:
             return True
         await press("sneak")
-        await _wait(0.5)
-    return False
+        await _wait(0.7)
+    me = get_actor(PLAYER_FORM_ID)
+    return me is not None and me.is_sneaking == on
 
 
 # -- Things ----------------------------------------------------------------------------------

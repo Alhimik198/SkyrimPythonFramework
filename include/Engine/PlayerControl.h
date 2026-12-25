@@ -76,4 +76,12 @@ namespace SPF::Engine::PlayerControl
 
 	/// Code of the key bound to a control, as Papyrus `Input` takes it, or 0.
 	std::uint32_t GetControlKey(std::string a_control);
+
+	/// Presses or releases a mouse button (0 left, 1 right...) for the game only. SKSE's Papyrus
+	/// `Input` presses keys of the keyboard alone. Let go by itself after a minute.
+	bool HoldButton(std::uint32_t a_button, bool a_down);
+
+	/// From the hook on the game's input queue: adds the pressed buttons to the events of this frame.
+	RE::InputEvent* AddButtons(RE::InputEvent* a_first);
+	void            ForgetButtons();
 }

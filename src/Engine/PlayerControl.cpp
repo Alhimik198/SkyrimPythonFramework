@@ -271,4 +271,76 @@ namespace SPF::Engine::PlayerControl
 			return button < 16 ? 256 + button : 0;
 		}).value_or(0);
 	}
+
+	namespace
+	{
+		using Clock = std::chrono::steady_clock;
+
+		struct Button
+		{
+			bool              wanted{ false };
+			bool              sent{ false };  // the game has seen it go down
+			Clock::time_point since;
+			RE::ButtonEvent*  event{ nullptr };
+		};
+		std::mutex            g_buttonLock;
+		std::array<Button, 8> g_buttons;
+		std::atomic<bool>     g_anyButton{ false };
+	}
+
+	bool HoldButton(std::uint32_t a_button, bool a_down)
+	{
+		if (a_button >= g_buttons.size()) return false;
+		std::scoped_lock lk(g_buttonLock);
+		auto&            button = g_buttons[a_button];
+		if (a_down && !button.wanted) {
+			button.since = Clock::now();
+			button.sent = false;
+		}
+		// Let go before the game has seen it: AddButtons still sends one press, then the release.
+		button.wanted = a_down;
+		if (a_down) g_anyButton.store(true, std::memory_order_release);
+		return true;
+	}
+
+	RE::InputEvent* AddButtons(RE::InputEvent* a_first)
+	{
+		if (!g_anyButton.load(std::memory_order_acquire)) return a_first;
+		std::scoped_lock lk(g_buttonLock);
+		const auto*      map = RE::ControlMap::GetSingleton();
+		const auto       now = Clock::now();
+		bool             left = false;
+		for (std::uint32_t id = 0; map && id < g_buttons.size(); ++id) {
+			auto& button = g_buttons[id];
+			if (button.since == Clock::time_point{}) continue;
+			const float held = std::chrono::duration<float>(now - button.since).count();
+			if (held > 60.0f) button.wanted = false;
+			const bool down = button.wanted || !button.sent;
+			if (!button.event) button.event = RE::ButtonEvent::Create(RE::INPUT_DEVICE::kMouse, "", id, 0.0f, 0.0f);
+			if (!button.event) continue;
+			const RE::BSFixedString name{ map->GetUserEventName(id, RE::INPUT_DEVICE::kMouse) };
+			button.event->Init(RE::INPUT_DEVICE::kMouse, static_cast<std::int32_t>(id), down ? 1.0f : 0.0f,
+				button.sent ? std::max(held, 0.001f) : 0.0f, name);
+			button.event->next = a_first;
+			a_first = button.event;
+			if (down) {
+				button.sent = true;
+				left = true;
+			} else {
+				button.since = {};
+			}
+		}
+		g_anyButton.store(left, std::memory_order_release);
+		return a_first;
+	}
+
+	void ForgetButtons()
+	{
+		if (!g_anyButton.exchange(false, std::memory_order_acq_rel)) return;
+		std::scoped_lock lk(g_buttonLock);
+		for (auto& button : g_buttons) {
+			button.wanted = false;
+			button.since = {};
+		}
+	}
 }

@@ -7,7 +7,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
-from spf.actor_ai import activate_ref, get_ref_details
+from spf.actor_ai import activate_ref, get_ref_details, has_line_of_sight
 from spf.api import (
     call_papyrus_method,
     call_papyrus_static,
@@ -17,16 +17,18 @@ from spf.api import (
     get_inventory,
     get_player,
     get_references_in_range,
+    get_world,
     papyrus_form,
 )
-from spf.npc_control import get_npc_ai_state
 from spf.observe import find_path, get_node_positions
 from spf.plugins import invoke_plugin_command
 from spf.tasks import sleep
 from spf.types import PLAYER_FORM_ID, SIT_SLEEP_SITTING, RefDetailsSnapshot, Vec3
 
 __all__ = [
+    "Around",
     "MenuItem",
+    "Seen",
     "Talk",
     "Topic",
     "UiState",
@@ -39,6 +41,7 @@ __all__ = [
     "choose_topic",
     "close_menus",
     "drop",
+    "fight",
     "get_menu_items",
     "get_menu_value",
     "get_ui",
@@ -49,6 +52,7 @@ __all__ = [
     "jump",
     "key_of",
     "look",
+    "look_around",
     "look_at",
     "loot",
     "open_barter",
@@ -126,6 +130,29 @@ def _spot(target: Place, *, face: bool = False) -> Vec3 | None: ...
 def _flat(a: Vec3, b: Vec3) -> float: ...
 async def look_at(target: Place) -> bool: ...
 @dataclass(frozen=True, slots=True)
+class Seen:
+    form_id: int
+    name: str
+    kind: str
+    distance: float
+    side: str
+    in_sight: bool
+    note: str = ...
+
+@dataclass(frozen=True, slots=True)
+class Around:
+    place: str
+    hour: float
+    seen: tuple[Seen, ...]
+
+    def of(self, kind: str) -> list[Seen]: ...
+    def __str__(self) -> str: ...
+
+_KINDS = ...
+_SIDES = ...
+
+def look_around(radius: float = 1500.0, *, limit: int = 12) -> Around | None: ...
+@dataclass(frozen=True, slots=True)
 class Walk:
     reason: str
     distance: float = ...
@@ -134,6 +161,7 @@ class Walk:
 
 def _place_of(ref: RefDetailsSnapshot) -> int: ...
 async def _step_aside(yaw: float, side: float) -> None: ...
+def _is_behind(at: Vec3, points: Sequence[Vec3], step: int) -> bool: ...
 async def _walk(target: Place, reach: float, sprint: bool, end: float) -> Walk: ...
 
 class _Hands:
@@ -149,6 +177,7 @@ async def go_through(door: int, *, sprint: bool = True, timeout: float = 60.0) -
 async def use(ref: int, *, timeout: float = 60.0) -> Walk: ...
 async def _draw() -> bool: ...
 async def attack(target: Place | None = None, *, times: int = 1, power: bool = False) -> bool: ...
+async def fight(target: int, *, ranged: bool = False, timeout: float = 60.0) -> bool: ...
 async def shoot(target: Place | None = None, *, draw_time: float = 1.6) -> bool: ...
 async def block(seconds: float = 1.0) -> bool: ...
 async def shout(seconds: float = 1.2) -> bool: ...

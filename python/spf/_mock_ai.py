@@ -569,6 +569,10 @@ class InMemoryAiMixin:
         keys = {"Forward": 17, "Jump": 57, "Sprint": 56, "Sneak": 29, "Ready Weapon": 19}
         return keys.get(control, 256)
 
+    def player_hold_button(self, button: int, down: bool) -> bool:
+        self.mutations.append(("player_hold_button", (button, down)))
+        return True
+
     # -- spf.npc_control ---------------------------------------------------------------------
 
     def npc_control_support(self) -> int:

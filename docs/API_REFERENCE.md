@@ -380,7 +380,10 @@
 
 ## `spf.player`
 
+- **class `Around`** — What `look_around` found, nearest first. `print` it to read it.
+  - `of(self, kind: 'str') -> 'list[Seen]'` — Only one kind: "person", "door", "container", "seat", "plant", "item", "other".
 - **class `MenuItem`** — A line of an item menu. `owner_id` tells whose it is: the player's or the other side's.
+- **class `Seen`** — Something near the player. `side` counts from where the player faces, "ahead" to "behind".
 - **class `Talk`** — A talk with an NPC, from `talk_to`. `heard` keeps what the NPC has said.
   - `leave(self) -> 'None'`
   - `listen(self, *, skip: 'bool' = False, timeout: 'float' = 60.0) -> 'list[str]'` — Wait until the NPC has finished, and return what it said. `skip` cuts it short.
@@ -397,6 +400,7 @@
 - `choose_topic(topic: 'int | str') -> 'bool'` — Say a line of the open talk, by number from 0 or by a part of its text.
 - `close_menus(timeout: 'float' = 5.0) -> 'bool'` — Close whatever pauses the game or takes the keys. A message box gets its first button.
 - `drop(item_id: 'int', count: 'int' = 1) -> 'bool'` — Drop an item from the player's inventory to the ground.
+- `fight(target: 'int', *, ranged: 'bool' = False, timeout: 'float' = 60.0) -> 'bool'` — Fight an actor until it is dead (then True): keep close to it, or shoot when `ranged`.
 - `get_menu_items(menu: 'str' = 'InventoryMenu') -> 'list[MenuItem] | None'` — Items of the open "InventoryMenu", "ContainerMenu", "BarterMenu" or "GiftMenu".
 - `get_menu_value(menu: 'str', path: 'str') -> 'float | str | bool | None'` — A variable of an open menu's own script, e.g. "_root.Menu_mc._visible".
 - `get_ui() -> 'UiState | None'` — Open menus, the message box, the talk and the subtitles, or None when the game is loading.
@@ -407,6 +411,7 @@
 - `jump() -> 'bool'`
 - `key_of(control: 'str | int') -> 'int'` — Code of the key bound to a control now (`KEYS` or the game's own name), or 0.
 - `look(yaw: 'float', pitch: 'float' = 0.0) -> 'bool'` — Turn the player and the view; radians, `pitch` > 0 looks down.
+- `look_around(radius: 'float' = 1500.0, *, limit: 'int' = 12) -> 'Around | None'` — What a person would notice: people, doors, containers, seats, plants and things nearby.
 - `look_at(target: 'Place') -> 'bool'` — Turn the view to a reference (its face, if it has one) or a point.
 - `loot(ref: 'int', *, timeout: 'float' = 60.0) -> 'bool'` — Walk to a container or a body and open it as the player does. Then `take`.
 - `open_barter(merchant: 'int') -> 'bool'` — Show the trade window of an NPC that is a merchant.

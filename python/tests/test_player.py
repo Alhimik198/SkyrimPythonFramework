@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+from types import SimpleNamespace
 
 import pytest
 
@@ -102,6 +103,13 @@ def test_walks_after_a_moving_target(game) -> None:
     came = game.run(player.go(NPC), 30.0, flee)
     assert came and came.reason == "arrived" and came.distance <= 120.0
     assert game.mock.player["pos"]["y"] > 100.0 and not game.held
+
+
+def test_a_point_run_past_is_behind() -> None:
+    path = [Vec3(0.0, 0.0, 0.0), Vec3(300.0, 0.0, 0.0)]
+    assert player._is_behind(Vec3(100.0, 20.0, 0.0), path, 0)
+    assert not player._is_behind(Vec3(-100.0, 0.0, 0.0), path, 0)
+    assert not player._is_behind(Vec3(200.0, 0.0, 0.0), path, 1)
 
 
 def test_walk_ends_for_a_reason(game) -> None:
@@ -262,3 +270,62 @@ def test_items_in_the_window_of_elerium(game) -> None:
     assert ("take", {"form_id": 7, "sig": 5, "count": 3}) in asked
     state["mode"] = "barter"
     assert not game.run(player.buy("ale"), 3.0)  # refused: nothing has moved
+
+
+def test_look_around_tells_the_sides(game, monkeypatch) -> None:
+    def ref(form_id: int, kind: int, x: float, y: float, name: str) -> SimpleNamespace:
+        return SimpleNamespace(
+            form_id=form_id,
+            name=name,
+            base_form_type=kind,
+            pos=Vec3(x, y, 0.0),
+            distance=math.hypot(x, y),
+            is_actor=kind == 43,
+            is_disabled=False,
+            is_locked=kind == 29,
+        )
+
+    people = [ref(NPC, 43, 0.0, 300.0, "Hulda")]
+    things = [
+        ref(2, 29, 200.0, 0.0, "Door"),
+        ref(3, 40, -90.0, 0.0, ""),
+        ref(4, 30, 0.0, -80.0, "Ale"),
+    ]
+    monkeypatch.setattr(
+        player,
+        "get_references_in_range",
+        lambda *_a, actors_only=False, **_k: people if actors_only else things,
+    )
+    here = SimpleNamespace(cell_name="Inn", location_name="", worldspace_name="", game_hour=2.5)
+    me = SimpleNamespace(pos=Vec3(0.0, 0.0, 0.0), angle=Vec3(0.0, 0.0, 0.0))
+    calm = SimpleNamespace(is_dead=False, is_in_combat=False, sit_sleep_state=0)
+    monkeypatch.setattr(player, "get_world", lambda: here)
+    monkeypatch.setattr(player, "get_actor", lambda i: me if i == 0x14 else calm)
+    around = player.look_around()
+    assert [(s.name, s.kind, s.side) for s in around.seen] == [
+        ("Ale", "item", "behind"),
+        ("Door", "door", "right"),
+        ("Hulda", "person", "ahead"),
+    ]
+    assert around.of("door")[0].note == "locked" and "door Door 0x2: 200 right, locked" in str(
+        around
+    )
+
+
+def test_fight_ends_with_the_foe(game, monkeypatch) -> None:
+    blows = []
+
+    async def attack(target, *, power=False, times=1) -> bool:
+        blows.append(power)
+        return True
+
+    foe = SimpleNamespace(is_dead=False, pos=Vec3(50.0, 0.0, 0.0))
+    real = player.get_actor
+    monkeypatch.setattr(player, "attack", attack)
+    monkeypatch.setattr(
+        player,
+        "get_actor",
+        lambda i: (SimpleNamespace(is_dead=len(blows) >= 5, pos=foe.pos) if i == NPC else real(i)),
+    )
+    assert game.run(player.fight(NPC), 5.0) is True
+    assert blows == [False, False, False, True, False]

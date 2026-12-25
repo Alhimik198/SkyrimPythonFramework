@@ -581,7 +581,7 @@ To reiterate the main point: mutations are queued and executed on an upcoming fr
 - `place_at_me` given a leveled actor or item list spawns the resolved entry.
 - `kill_actor` performs a real kill: the body ragdolls and the death event fires. `resurrect_actor` leaves living actors and NPCs marked to start dead untouched.
 - `add_perk` / `remove_perk` also work on NPCs, but they modify the **base** record: all copies of that NPC receive the perk.
-- `set_essential` and `set_protected` are mutually exclusive: enabling one clears the other. On an NPC reference (not a base record) the protection lasts until a save is loaded or the game is closed, also for NPCs a script created.
+- `set_essential` and `set_protected` are mutually exclusive: enabling one clears the other. On an NPC reference (not a base record) the protection lasts until a save is loaded or the game is closed, also for NPCs a script created. A killing blow leaves the NPC with a tenth of its health.
 - `cast_spell`: `effectiveness` changes the duration, `magnitude_override` the strength. Neither affects projectiles (Firebolt and the like).
 - `knock_paralyze` drops only an actor whose `Paralysis` value is above 0: `override_actor_values(npc, {"Paralysis": 1})`, then `knock_paralyze(npc)`; it gets up after `release_npc(npc, "values")`. To just knock somebody down, use `knock_explosion`.
 - `set_angle` takes angles in radians.
@@ -682,7 +682,7 @@ async def deliver(npc_id: int, chest_id: int) -> None:
 - `use_furniture(npc, furniture)` leads the NPC to a chair, bed or workbench and keeps it there until `release_npc`. It also ends with `npc_travel_end`: `arrived` means the NPC sits, lies or works there; `refused` means the reference is not furniture. If the place is taken, the NPC does not sit: you get `stuck` or `timeout`.
 - `use_magic(npc, spell, target=0, seconds=0)`: the NPC turns to the target and casts with a gesture, again and again until `release_npc`. Without a target it casts at itself. `seconds` is how long a continuous spell is held. Each cast raises the event `spell_cast` (`caster_id`, `spell_id`). To cast once and wait for it, use `await a.cast(...)` in a `borrow_npcs` scene. `cast_spell` is different: instant and without a gesture.
   A shout (the FormID of a Shout record) works in place of the spell.
-- `use_weapon(npc, target, ranged=False, damage=False, pause=1.0)`: the NPC strikes or shoots at the target until `release_npc`, without starting a fight. It takes a fitting weapon from its inventory; a bow needs arrows. The target is any reference: a dummy, an archery target, another NPC. Without `damage=True` nobody is hurt. The strikes show in the event `actor_action` (`weapon_swing`, `bow_release`).
+- `use_weapon(npc, target, ranged=False, damage=False, pause=1.0)`: the NPC strikes or shoots at the target until `release_npc`, without starting a fight. It takes a fitting weapon from its inventory; a bow needs arrows. The target is any reference: a dummy, an archery target, another NPC. Without `damage=True` nobody is hurt. With a blade it follows a moving target, so it may take long to strike; with a bow it shoots only at a target it can see. The strikes show in the event `actor_action` (`weapon_swing`, `bow_release`).
 - An NPC has one order: `travel_to`, `use_furniture`, `follow_actor`, `wander`, `use_magic`, `use_weapon` and `override_package` replace each other. All but `override_package` also release an earlier `hold_position`, `turn_to` or `follow_with_offset`, even one of another module: "go" beats "stand still".
 - A point `(x, y, z)` must be in the loaded area near the NPC. For a distant place use a reference or a cell FormID.
 - **Orders also work on the player** (`spf.PLAYER_FORM_ID`): while the order lasts, the AI drives the character, who walks, sits and casts like an NPC. Control comes back on `release_npc`, at the end of a journey, when the module unloads and when a save is loaded. A movement key takes it back at once; the journey then ends with `player`. `borrow_npcs` accepts the player too. The AI does not handle menus or dialogue, and a message box pauses the game.
@@ -799,9 +799,12 @@ async def evening() -> None:
 - `await go_through(door)`: pass a door and wait for the loading. `await use(ref)`: walk up and activate.
 - `await look_at(target)`: turn the view to a face, a thing or a point. `look(yaw, pitch)`: the same in radians. `set_first_person(True)`: first person view.
 
+- `look_around(1500)`: what is nearby: people, doors, containers, seats, plants, items. Each entry has `name`, `form_id`, `kind`, `distance`, `side` (`ahead`, `left`, `behind right`...), `in_sight` and `note` (`locked`, `sitting`, `fighting`, `dead`). `print(...)` gives a readable list, `.of("door")` keeps one kind. `in_sight` is checked only for what lies ahead.
+
 **Keys and fighting**
 
 - `await press("jump")`, `await press("attack", 0.7)`, `with holding("forward"):`. The names are in `player.KEYS`; the game's own control names and key codes work too. The key is the one the player has bound.
+- `await fight(target, timeout=60)`: fight until the target is dead, keeping close to it; `ranged=True` uses the bow. Returns `True` when the target is dead.
 - `await attack(target, times=3)`, `power=True` for a power attack; `await shoot(target)` with a bow; `await block(2.0)`; `await shout(1.2)`; `await sneak(True)`; `await jump()`.
 
 **Windows**
