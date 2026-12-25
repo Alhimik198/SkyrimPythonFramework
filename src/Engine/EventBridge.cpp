@@ -1,5 +1,6 @@
 #include "Engine/EventBridge.h"
 #include "Engine/AnimationEvents.h"
+#include "Engine/MoreEvents.h"
 #include "Engine/ProjectileWatcher.h"
 #include "Papyrus/PapyrusEventHook.h"
 #include "Core/Config.h"
@@ -69,6 +70,7 @@ namespace SPF::Engine
 
 	void EventBridge::InstallSinks()
 	{
+		MoreEvents::Install();
 		if (!installed_.exchange(true, std::memory_order_acq_rel)) {
 			if (auto* holder = RE::ScriptEventSourceHolder::GetSingleton(); holder) {
 				holder->AddEventSink<RE::TESHitEvent>(this);
@@ -229,6 +231,7 @@ namespace SPF::Engine
 		activeMask_.store(mask, std::memory_order_release);
 		ProjectileWatcher::GetSingleton()->SetEnabled((mask & kProjectile) != 0);
 		AnimationEvents::GetSingleton()->SetFilter(a_eventNames);
+		MoreEvents::SetFilter(a_eventNames);
 		Papyrus::PapyrusEventHook::GetSingleton()->SetFilter(std::move(papyrusEvents));
 	}
 

@@ -157,6 +157,8 @@ namespace SPF::Engine
 				const auto& rt = actor->GetActorRuntimeData();
 				out.isAlarmed = actor->IsAlarmed();
 				out.isChild = actor->IsChild();
+				out.isInWater = actor->IsInWater();
+				out.isSwimming = actor->AsActorState()->IsSwimming();
 				out.isAiEnabled = actor->IsAIEnabled();
 				out.isAttacking = actor->IsAttacking();
 				out.isBlocking = actor->IsBlocking();

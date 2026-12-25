@@ -92,6 +92,8 @@ namespace SPF::Engine
 		// v5 Extended AI, combat state, equipment, furniture & location
 		bool        isAlarmed{ false };
 		bool        isChild{ false };
+		bool        isInWater{ false };
+		bool        isSwimming{ false };
 		bool        isAiEnabled{ true };
 		bool        isAttacking{ false };
 		bool        isBlocking{ false };
@@ -455,6 +457,8 @@ namespace SPF::Engine
 		static bool SetScale(RE::FormID a_refId, float a_scale);
 		static bool SetDisabled(RE::FormID a_refId, bool a_disabled);
 		static bool DeleteReference(RE::FormID a_refId);
+		/// "snow", "rain", "cloudy", "clear" or "".
+		static const char* WeatherKind(const RE::TESWeather* a_weather);
 		static void OnFrame();  // any thread: finishes deferred deletions
 		static bool EvaluatePackage(RE::FormID a_actorId, bool a_immediate = false, bool a_resetAI = false);
 		static bool StartCombat(RE::FormID a_actorId, RE::FormID a_targetId);

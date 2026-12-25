@@ -627,6 +627,36 @@ went = spf.give_back_stolen(owner_form_id, npc_id)  # всё этого влад
 
 Владелец — NPC (базовая форма) или фракция. Такие же вещи, купленные честно, останутся. Квестовые не трогаются.
 
+### Люди, лавки, настройки, сохранения
+
+```python
+for r in spf.get_relations(npc_id) or []:        # семья, друзья, враги
+    print(hex(r.base_form_id), r.kind, r.is_family, r.rank)
+shop = spf.get_vendor(npc_id)                     # сундук с товаром и часы работы, None — не торгует
+if shop and not shop.is_open(spf.get_world().game_hour): ...
+allies = spf.get_combat_allies(npc_id)            # кто дерётся на его стороне
+z = spf.get_ground_height(x, y)                   # высота земли, None — в помещении
+old = spf.get_game_setting("fJumpHeightMin")      # настройка игры; set_game_setting меняет до выхода
+lang = spf.get_ini_setting("sLanguage:General")
+spf.save_game("before_the_fight"); spf.load_game("before_the_fight")
+spf.run_console("tcl")
+```
+
+### Лучшее из дополнений Papyrus
+
+Мод из второго столбца становится обязательным: впишите его в `uses_mods` с `"required": true`.
+
+| Функция (`await`) | Мод | Что делает |
+|---|---|---|
+| `set_can_detect(npc, False)` | powerofthree's Papyrus Extender | NPC никого не замечает, пока не вернёте `True` |
+| `set_can_be_detected(actor, False)` | он же | актёра, в том числе игрока, не замечает никто |
+| `launch_arrow`, `launch_spell` | он же | стрела или заклинание летит сразу, без лука и жеста |
+| `conditions_met(form, кто, с кем)` | он же | выполняются ли условия формы: анимации, заклинания, реплики |
+| `choose(список)` | UIExtensions | список любой длины с прокруткой; номер или `None` |
+| `ask_text("начало")` | UIExtensions | игрок вводит строку |
+
+Остальное вызывается напрямую: `spf.papyrus.script("PO3_SKSEFunctions")`. Что установлено, скажет `spf.papyrus.available_extensions()`. Вызов идёт через Papyrus и занимает несколько кадров: для разовых действий, не для каждого тика.
+
 ### Управление NPC с возвратом
 
 Функции `spf.npc_control` меняют поведение NPC **на время**. Всё, что модуль поменял, принадлежит ему и возвращается само: при `release_npc`, выгрузке, перезагрузке, отключении или удалении модуля. ESP не нужен.
@@ -1723,6 +1753,21 @@ my_module._ouch(ev)
 | `npc_travel_end` | поход `travel_to` или `use_furniture` закончен: `actor_id`, `result`, `arrived`, `destination_id` (0 для точки), `seconds`, `pos` (`{x,y,z}`), `owner` (id модуля) |
 | `npc_turn_end` | поворот `turn_to` закончен: `actor_id`, `result`, `degrees_left`, `owner` |
 | `npc_borrowed`, `npc_returned` | модуль занял NPC через `borrow_npcs` или вернул: `actor_id`, `owner` |
+| `furniture_use` | сел, лёг, встал, начал работать: `actor_id`, `furniture_id`, `entered`, `actor_is_player` |
+| `location_changed` | NPC или игрок перешёл в другое место: `actor_id`, `old_location_id`, `new_location_id`, `name`, `actor_is_player` |
+| `player_cell` | игрок вошёл в ячейку или вышел: `cell_id`, `entered` |
+| `weather_changed` | `weather_id`, `old_weather_id`, `kind` (`snow`, `rain`, `cloudy`, `clear`) |
+| `open_close` | дверь или сундук: `ref_id`, `actor_id`, `opened`, `actor_is_player` |
+| `object_grabbed` | игрок схватил предмет или отпустил: `ref_id`, `grabbed` |
+| `npc_line` | NPC начал или закончил реплику игры: `actor_id`, `info_id`, `started` |
+| `sleep_end`, `wait_end` | `interrupted` |
+| `bleedout` | упал на колено: `actor_id`, `actor_is_player` |
+| `tracked_stat` | статистика игры изменилась, например «Items Stolen», «Locks Picked»: `stat`, `value` |
+| `level_up`, `skill_up` | `level`; `skill`, `skill_code` |
+| `location_discovered` | место открыто на карте: `name`, `world` |
+| `item_crafted`, `item_harvested` | `item_id`; `item_id`, `actor_id`, `actor_is_player` |
+| `book_read`, `player_shout` | `book_id`, `teaches`; `shout_id` |
+| `critical_hit`, `disarmed`, `soul_trapped` | `actor_id`, `weapon_id`, `sneak`; `actor_id`, `target_id` |
 | `question_answered` | игрок нажал кнопку в окне `spf.ask`: `question_id`, `button` |
 | `screenshot_saved` | снимок готов или не удался: `name`, `ok`, `path`, `width`, `height`, `error` (проще: `await spf.take_screenshot()`) |
 | `projectile_expired` | заряд исчез без попадания; те же поля без `impact_*` |

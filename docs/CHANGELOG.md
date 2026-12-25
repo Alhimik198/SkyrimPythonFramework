@@ -2,6 +2,10 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- **21 more events:** `furniture_use`, `player_cell`, `location_changed`, `weather_changed`, `open_close`, `object_grabbed`, `npc_line`, `tracked_stat`, `item_crafted` and others. Scripts need not ask again and again.
+- `spf.facts`: `get_relations` (family), `get_vendor` (shop and hours), `get_combat_allies`, `get_ground_height`, settings of the game and the INI, `save_game` / `load_game`, `run_console`.
+- `spf.extenders`: the best of the Papyrus extenders: `set_can_detect`, `set_can_be_detected`, `launch_arrow`, `launch_spell`, `conditions_met`, `choose`, `ask_text`.
+- `ActorExtendedSnapshot.is_in_water`, `is_swimming`.
 - **`spf.player`: scripts play for the player.** `go` (follows a moving target, steps around obstacles, passes doors), `look_at`, `look_around` (who and what is nearby, and on which side), `fight` (until the target is dead), `attack`, `shoot`, `block`, `shout`, `sneak`, `talk_to` with lines to choose, `loot` / `take` / `put`, `buy` / `sell` (also in the window of EleriumUI, with its SPF bridge), `use_item`, `drop`; `get_ui` tells which windows are open, `answer` presses a button of a message box; `set_game_speed`.
 - `spf.player`: `watch` (what happened around the player), `about_me`, `find` and names in place of FormIDs. `go` passes several doors and finds long ways outdoors part by part. `attack`, `shoot`, `block` and `shout` return `True` only when the game confirms the act.
 - `find_path` leads towards a goal that is not loaded yet, with the note "goal is not loaded".

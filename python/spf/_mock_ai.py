@@ -39,6 +39,9 @@ class InMemoryAiMixin:
             "subtitles": [],
         }
         self.menu_items: dict[str, list[dict[str, Any]]] = {}
+        self.relations: dict[int, list[dict[str, Any]]] = {}
+        self.vendors: dict[int, dict[str, Any]] = {}
+        self.settings: dict[str, Any] = {}
         self.stolen_items: dict[int, list[dict[str, Any]]] = {}
         self.menu_values: dict[str, Any] = {}
         self.relationship_ranks: dict[tuple[int, int], int] = {}
@@ -562,6 +565,36 @@ class InMemoryAiMixin:
 
     def show_subtitle(self, speaker: int, text: str, seconds: float) -> bool:
         return self._record_ai("show_subtitle", speaker, text, seconds)
+
+    def get_relations(self, actor: int) -> list[dict[str, Any]] | None:
+        return [dict(item) for item in self.relations.get(actor, [])]
+
+    def get_vendor(self, actor: int) -> dict[str, Any] | None:
+        return self.vendors.get(actor)
+
+    def get_combat_group(self, actor: int) -> list[int] | None:
+        return []
+
+    def get_ground_height(self, x: float, y: float, z: float) -> float | None:
+        return 0.0
+
+    def get_setting(self, name: str, ini: bool) -> bool | float | str | None:
+        return self.settings.get(name)
+
+    def set_game_setting(self, name: str, value: float) -> bool:
+        if name not in self.settings:
+            return False
+        self.settings[name] = value
+        return True
+
+    def save_game(self, name: str) -> bool:
+        return self._record_ai("save_game", name)
+
+    def load_game(self, name: str) -> bool:
+        return self._record_ai("load_game", name)
+
+    def run_console(self, command: str, target: int) -> bool:
+        return self._record_ai("run_console", command, target)
 
     def ask_question(self, question: int, text: str, options: list[str], cancel: int) -> bool:
         return self._record_ai("ask_question", question, text, options, cancel)

@@ -1,5 +1,6 @@
 #include "Engine/Observe.h"
 #include "Engine/GameApi.h"
+#include "Engine/MoreEvents.h"
 #include "Engine/NpcControl.h"
 #include "Engine/PlayerControl.h"
 #include "Engine/ProjectileWatcher.h"
@@ -2352,6 +2353,7 @@ namespace SPF::UI
 		Engine::EventBridge::GetSingleton()->RefreshGamePausedState();
 		Engine::ProjectileWatcher::GetSingleton()->OnFrame();
 		Engine::Subtitles::OnFrame();
+		Engine::MoreEvents::OnFrame();
 		Engine::NpcControl::GetSingleton()->OnFrame();
 		Engine::GameApi::OnFrame();
 		auto*      self = GetSingleton();

@@ -242,6 +242,8 @@ class ActorExtendedSnapshot:
     current_location_form_id: int = 0
     current_location_name: str = ""
     is_child: bool = False
+    is_in_water: bool = False
+    is_swimming: bool = False
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ActorExtendedSnapshot:
@@ -289,6 +291,8 @@ class ActorExtendedSnapshot:
             is_child=bool(
                 data.get("is_child", "child" in str(data.get("race_editor_id", "")).lower())
             ),
+            is_in_water=bool(data.get("is_in_water", False)),
+            is_swimming=bool(data.get("is_swimming", False)),
         )
 
 

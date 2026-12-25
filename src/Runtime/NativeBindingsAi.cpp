@@ -8,6 +8,7 @@
 #include "Engine/Question.h"
 #include "Engine/StolenItems.h"
 #include "Engine/Subtitles.h"
+#include "Engine/WorldFacts.h"
 
 #pragma warning(push)
 #pragma warning(disable : 4127 4456 4457 4458 4459 4996)
@@ -547,6 +548,57 @@ namespace SPF::Runtime
 		a_m.def("player_menu_call", &Pc::CallMenu, Released());
 		a_m.def("player_menu_select", &Pc::SelectMenuItem, Released());
 		a_m.def("player_show_menu", &Pc::ShowMenu, Released());
+		namespace Facts = SPF::Engine::WorldFacts;
+		a_m.def("get_relations", [](std::uint32_t a_actor) -> py::object {
+			std::optional<std::vector<Facts::Relation>> res;
+			{
+				SPF::Runtime::WorkerRelease release;
+				res = Facts::GetRelations(a_actor);
+			}
+			if (!res) return py::none();
+			py::list out;
+			for (const auto& relation : *res) {
+				py::dict d;
+				d["base_form_id"] = relation.npcId;
+				d["kind"] = GameText(relation.kind);
+				d["is_family"] = relation.family;
+				d["rank"] = relation.rank;
+				out.append(std::move(d));
+			}
+			return out;
+		});
+		a_m.def("get_vendor", [](std::uint32_t a_actor) -> py::object {
+			std::optional<Facts::Vendor> res;
+			{
+				SPF::Runtime::WorkerRelease release;
+				res = Facts::GetVendor(a_actor);
+			}
+			if (!res) return py::none();
+			py::dict d;
+			d["faction_form_id"] = res->factionId;
+			d["chest_id"] = res->chestId;
+			d["opens"] = res->opens;
+			d["closes"] = res->closes;
+			d["buys_stolen"] = res->buysStolen;
+			return d;
+		});
+		a_m.def("get_combat_group", &Facts::GetCombatGroup, Released());
+		a_m.def("get_ground_height", &Facts::GetGroundHeight, Released());
+		a_m.def("get_setting", [](const std::string& a_name, bool a_ini) -> py::object {
+			Facts::Setting res;
+			{
+				SPF::Runtime::WorkerRelease release;
+				res = Facts::GetSetting(a_name, a_ini);
+			}
+			if (const auto* flag = std::get_if<bool>(&res)) return py::bool_(*flag);
+			if (const auto* number = std::get_if<double>(&res)) return py::float_(*number);
+			if (const auto* text = std::get_if<std::string>(&res)) return GameText(*text);
+			return py::none();
+		});
+		a_m.def("set_game_setting", &Facts::SetGameSetting, Released());
+		a_m.def("save_game", &Facts::SaveGame, Released());
+		a_m.def("load_game", &Facts::LoadGame, Released());
+		a_m.def("run_console", &Facts::RunConsole, Released());
 		const auto stolenToPy = [](const std::optional<std::vector<SPF::Engine::StolenItems::Item>>& a_items) -> py::object {
 			if (!a_items) return py::none();
 			py::list out;

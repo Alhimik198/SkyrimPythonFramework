@@ -249,13 +249,7 @@ namespace SPF::Engine
 				}
 				if (auto* sky = RE::Sky::GetSingleton(); sky && sky->currentWeather) {
 					out.weatherFormId = sky->currentWeather->GetFormID();
-					using Kind = RE::TESWeather::WeatherDataFlag;
-					const auto& flags = sky->currentWeather->data.flags;
-					out.weatherKind = flags.any(Kind::kSnow) ? "snow" :
-					                  flags.any(Kind::kRainy) ? "rain" :
-					                  flags.any(Kind::kCloudy) ? "cloudy" :
-					                  flags.any(Kind::kPleasant) ? "clear" :
-					                                               "";
+					out.weatherKind = WeatherKind(sky->currentWeather);
 					if (const char* ed = sky->currentWeather->GetFormEditorID(); ed) {
 						out.weatherEditorId = ed;
 					}
@@ -532,6 +526,18 @@ namespace SPF::Engine
 				g_anyDoomed = true;
 				DeleteDoomed();
 			});
+	}
+
+	const char* GameApi::WeatherKind(const RE::TESWeather* a_weather)
+	{
+		using Kind = RE::TESWeather::WeatherDataFlag;
+		if (!a_weather) return "";
+		const auto& flags = a_weather->data.flags;
+		return flags.any(Kind::kSnow)     ? "snow" :
+		       flags.any(Kind::kRainy)    ? "rain" :
+		       flags.any(Kind::kCloudy)   ? "cloudy" :
+		       flags.any(Kind::kPleasant) ? "clear" :
+		                                    "";
 	}
 
 	void GameApi::OnFrame()

@@ -79,6 +79,7 @@ set(CORE_SOURCES
     src/Engine/GameThreadDispatcher.cpp
     src/Engine/AnimationEvents.cpp
     src/Engine/ArmReach.cpp
+    src/Engine/MoreEvents.cpp
     src/Engine/NpcControl.cpp
     src/Engine/PackageFactory.cpp
     src/Engine/ObjectHandle.cpp
@@ -89,6 +90,7 @@ set(CORE_SOURCES
     src/Engine/ProjectileWatcher.cpp
     src/Engine/StolenItems.cpp
     src/Engine/Subtitles.cpp
+    src/Engine/WorldFacts.cpp
     src/Papyrus/PapyrusBridge.cpp
     src/Papyrus/PapyrusEventHook.cpp
     src/Papyrus/PythonCall.cpp

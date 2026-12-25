@@ -312,6 +312,32 @@
 
 - `papyrus_callable(name: 'str | None' = None) -> 'Callable[[Callable[..., Any]], Callable[..., Any]]'` — Register a function callable from Papyrus via ``SPF_Bridge.CallPython*``.
 
+## `spf.extenders`
+
+- `ask_text(text: 'str' = '') -> 'str | None'` — Let the player type a line; `text` stands there already. None for Esc or an empty line.
+- `choose(options: 'Sequence[str]') -> 'int | None'` — Pick from a scrolling list of any length. Returns the number from 0, or None for Esc.
+- `conditions_met(form_id: 'int', subject_id: 'int', target_id: 'int') -> 'bool | None'` — Do the conditions of a form (an idle, a spell, a line of a dialogue) hold for these two now?
+- `launch_arrow(actor_id: 'int', ammo_id: 'int', weapon_id: 'int', target_id: 'int' = 0, *, node: 'str' = '') -> 'bool'` — Let an arrow fly from an actor at once, without a bow in hand and without the gesture.
+- `launch_spell(actor_id: 'int', spell_id: 'int', source: 'int' = 2) -> 'bool'` — Let the projectile of a spell fly. `source`: 0 left hand, 1 right hand, 2 neither.
+- `set_can_be_detected(actor_id: 'int', can: 'bool' = True) -> 'bool'` — Whether others notice this actor, the player too. Off: nobody does, whatever they do.
+- `set_can_detect(actor_id: 'int', can: 'bool' = True) -> 'bool'` — Whether an NPC notices anybody at all. Off: they are blind and deaf until it is on again.
+
+## `spf.facts`
+
+- **class `Relation`** — A bond between two people. `base_form_id` is the base form of the other one.
+- **class `Vendor`** — What a merchant trades with: the chest with the goods and the hours of the shop.
+  - `is_open(self, hour: 'float') -> 'bool'`
+- `get_combat_allies(actor_id: 'int') -> 'list[int]'` — Those who fight on the side of this actor now. Empty outside of a fight.
+- `get_game_setting(name: 'str') -> 'bool | float | str | None'` — A setting of the game (GMST), like "fJumpHeightMin". `None` when there is none.
+- `get_ground_height(x: 'float', y: 'float', z: 'float' = 0.0) -> 'float | None'` — Height of the land outdoors at a point, or `None` indoors and where nothing is loaded.
+- `get_ini_setting(name: 'str') -> 'bool | float | str | None'` — A setting of Skyrim.ini or SkyrimPrefs.ini with its section: "sLanguage:General".
+- `get_relations(actor_id: 'int') -> 'list[Relation] | None'` — Family, friends and foes of an NPC as the plugins have them. `None`: no answer.
+- `get_vendor(actor_id: 'int') -> 'Vendor | None'` — The shop of an NPC, or `None` when they do not trade.
+- `load_game(name: 'str') -> 'bool'` — Load a save by its name. Everything that is not saved is lost.
+- `run_console(command: 'str', target_id: 'int' = 0) -> 'bool'` — Run a command of the console, for `target_id` if given. True means it was given to the game, which does not tell whether it understood.
+- `save_game(name: 'str') -> 'bool'` — Write a save with this name.
+- `set_game_setting(name: 'str', value: 'bool | float') -> 'bool'` — Change a number or a switch of the game. It lasts until the game is closed, for everybody: keep the old value and put it back.
+
 ## `spf.mechanics`
 
 - **class `Mechanic`** — Base class for modular Skyrim mechanics with scoped events, timers, and storage.
@@ -548,7 +574,7 @@
 - `SIT_SLEEP_WANT_TO_STAND = 4`
 - **class `ActiveEffectSnapshot`** — ActiveEffectSnapshot(base_effect_form_id: 'int', base_effect_editor_id: 'str', name: 'str', spell_form_id: 'int', magnitude: 'float', duration: 'float', elapsed_seconds: 'float', inactive: 'bool', dispelled: 'bool')
   - `from_dict(data: 'dict[str, Any]') -> 'ActiveEffectSnapshot'`
-- **class `ActorExtendedSnapshot`** — ActorExtendedSnapshot(valid: 'bool', form_id: 'int', race_form_id: 'int', race_editor_id: 'str', race_name: 'str', combat_target_form_id: 'int', current_package_form_id: 'int', current_package_editor_id: 'str', keywords: 'tuple[str, ...]', factions: 'tuple[FactionRank, ...]', active_effects: 'tuple[ActiveEffectSnapshot, ...]', is_alarmed: 'bool' = False, is_ai_enabled: 'bool' = True, is_attacking: 'bool' = False, is_blocking: 'bool' = False, is_casting: 'bool' = False, is_ghost: 'bool' = False, is_in_bleedout: 'bool' = False, is_on_mount: 'bool' = False, is_over_encumbered: 'bool' = False, is_staggering: 'bool' = False, is_trespassing: 'bool' = False, is_movement_blocked: 'bool' = False, can_talk_to_player: 'bool' = True, crime_faction_form_id: 'int' = 0, crime_faction_editor_id: 'str' = '', equipped_right_form_id: 'int' = 0, equipped_left_form_id: 'int' = 0, current_ammo_form_id: 'int' = 0, current_shout_form_id: 'int' = 0, mount_form_id: 'int' = 0, commanding_actor_form_id: 'int' = 0, occupied_furniture_ref_id: 'int' = 0, occupied_furniture_base_id: 'int' = 0, occupied_furniture_editor_id: 'str' = '', current_location_form_id: 'int' = 0, current_location_name: 'str' = '', is_child: 'bool' = False)
+- **class `ActorExtendedSnapshot`** — ActorExtendedSnapshot(valid: 'bool', form_id: 'int', race_form_id: 'int', race_editor_id: 'str', race_name: 'str', combat_target_form_id: 'int', current_package_form_id: 'int', current_package_editor_id: 'str', keywords: 'tuple[str, ...]', factions: 'tuple[FactionRank, ...]', active_effects: 'tuple[ActiveEffectSnapshot, ...]', is_alarmed: 'bool' = False, is_ai_enabled: 'bool' = True, is_attacking: 'bool' = False, is_blocking: 'bool' = False, is_casting: 'bool' = False, is_ghost: 'bool' = False, is_in_bleedout: 'bool' = False, is_on_mount: 'bool' = False, is_over_encumbered: 'bool' = False, is_staggering: 'bool' = False, is_trespassing: 'bool' = False, is_movement_blocked: 'bool' = False, can_talk_to_player: 'bool' = True, crime_faction_form_id: 'int' = 0, crime_faction_editor_id: 'str' = '', equipped_right_form_id: 'int' = 0, equipped_left_form_id: 'int' = 0, current_ammo_form_id: 'int' = 0, current_shout_form_id: 'int' = 0, mount_form_id: 'int' = 0, commanding_actor_form_id: 'int' = 0, occupied_furniture_ref_id: 'int' = 0, occupied_furniture_base_id: 'int' = 0, occupied_furniture_editor_id: 'str' = '', current_location_form_id: 'int' = 0, current_location_name: 'str' = '', is_child: 'bool' = False, is_in_water: 'bool' = False, is_swimming: 'bool' = False)
   - `from_dict(data: 'dict[str, Any]') -> 'ActorExtendedSnapshot'`
 - **class `ActorSnapshot`** — ActorSnapshot(form_id: 'int', stable_key: 'str', name: 'str', editor_id: 'str', level: 'int', is_player: 'bool', is_dead: 'bool', is_in_combat: 'bool', is_sneaking: 'bool', health: 'float', max_health: 'float', magicka: 'float', max_magicka: 'float', stamina: 'float', max_stamina: 'float', pos: 'Vec3', angle: 'Vec3', cell_form_id: 'int', cell_name: 'str', worldspace_form_id: 'int', worldspace_name: 'str', gold_count: 'int', base_form_id: 'int' = 0, attack_state: 'int' = 0, sit_sleep_state: 'int' = 0, weapon_state: 'int' = 0, life_state: 'int' = 0, is_weapon_drawn: 'bool' = False, is_running: 'bool' = False, is_sprinting: 'bool' = False, is_swimming: 'bool' = False, is_guard: 'bool' = False, is_player_teammate: 'bool' = False, is_essential: 'bool' = False, is_protected: 'bool' = False)
   - `from_dict(data: 'dict[str, Any]') -> 'ActorSnapshot'`

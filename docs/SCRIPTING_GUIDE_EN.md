@@ -627,6 +627,36 @@ went = spf.give_back_stolen(owner_form_id, npc_id)  # all of this owner, worn th
 
 The owner is an NPC (base form) or a faction. The same things bought honestly stay. Quest items are left alone.
 
+### People, shops, settings, saves
+
+```python
+for r in spf.get_relations(npc_id) or []:        # family, friends, foes
+    print(hex(r.base_form_id), r.kind, r.is_family, r.rank)
+shop = spf.get_vendor(npc_id)                     # chest with the goods and hours; None: does not trade
+if shop and not shop.is_open(spf.get_world().game_hour): ...
+allies = spf.get_combat_allies(npc_id)            # who fights on their side
+z = spf.get_ground_height(x, y)                   # height of the land, None indoors
+old = spf.get_game_setting("fJumpHeightMin")      # set_game_setting changes it until the game is closed
+lang = spf.get_ini_setting("sLanguage:General")
+spf.save_game("before_the_fight"); spf.load_game("before_the_fight")
+spf.run_console("tcl")
+```
+
+### The best of the Papyrus extenders
+
+The mod in the second column becomes a requirement: put it into `uses_mods` with `"required": true`.
+
+| Function (`await`) | Mod | What it does |
+|---|---|---|
+| `set_can_detect(npc, False)` | powerofthree's Papyrus Extender | the NPC notices nobody until you give `True` |
+| `set_can_be_detected(actor, False)` | the same | nobody notices the actor, the player too |
+| `launch_arrow`, `launch_spell` | the same | an arrow or a spell flies at once, without a bow or a gesture |
+| `conditions_met(form, who, with_whom)` | the same | do the conditions of a form hold: of an idle, a spell, a line |
+| `choose(options)` | UIExtensions | a scrolling list of any length; the number or `None` |
+| `ask_text("start")` | UIExtensions | the player types a line |
+
+Everything else is called directly: `spf.papyrus.script("PO3_SKSEFunctions")`. `spf.papyrus.available_extensions()` tells what is installed. A call goes through Papyrus and takes a few frames: for single acts, not for every tick.
+
 ### Reversible NPC control
 
 `spf.npc_control` functions change an NPC's behaviour **temporarily**. Whatever a module changes belongs to it and is put back on its own: by `release_npc`, or when the module is unloaded, reloaded, disabled or deleted. No ESP is needed.
@@ -1723,6 +1753,21 @@ Fields common to many events: `*_id` — FormID (0 if none); `*_is_player` — b
 | `npc_travel_end` | a `travel_to` or `use_furniture` journey is over: `actor_id`, `result`, `arrived`, `destination_id` (0 for a point), `seconds`, `pos` (`{x,y,z}`), `owner` (module id) |
 | `npc_turn_end` | a `turn_to` turn is over: `actor_id`, `result`, `degrees_left`, `owner` |
 | `npc_borrowed`, `npc_returned` | a module took an NPC with `borrow_npcs` or gave it back: `actor_id`, `owner` |
+| `furniture_use` | sat, lay down, got up, began to work: `actor_id`, `furniture_id`, `entered`, `actor_is_player` |
+| `location_changed` | an NPC or the player went to another place: `actor_id`, `old_location_id`, `new_location_id`, `name`, `actor_is_player` |
+| `player_cell` | the player entered a cell or left it: `cell_id`, `entered` |
+| `weather_changed` | `weather_id`, `old_weather_id`, `kind` (`snow`, `rain`, `cloudy`, `clear`) |
+| `open_close` | a door or a chest: `ref_id`, `actor_id`, `opened`, `actor_is_player` |
+| `object_grabbed` | the player grabbed a thing or let go: `ref_id`, `grabbed` |
+| `npc_line` | an NPC began or ended a line of the game: `actor_id`, `info_id`, `started` |
+| `sleep_end`, `wait_end` | `interrupted` |
+| `bleedout` | fell on a knee: `actor_id`, `actor_is_player` |
+| `tracked_stat` | a statistic of the game changed, like "Items Stolen", "Locks Picked": `stat`, `value` |
+| `level_up`, `skill_up` | `level`; `skill`, `skill_code` |
+| `location_discovered` | a place was found on the map: `name`, `world` |
+| `item_crafted`, `item_harvested` | `item_id`; `item_id`, `actor_id`, `actor_is_player` |
+| `book_read`, `player_shout` | `book_id`, `teaches`; `shout_id` |
+| `critical_hit`, `disarmed`, `soul_trapped` | `actor_id`, `weapon_id`, `sneak`; `actor_id`, `target_id` |
 | `question_answered` | the player pressed a button in the box of `spf.ask`: `question_id`, `button` |
 | `screenshot_saved` | a picture is ready or failed: `name`, `ok`, `path`, `width`, `height`, `error` (easier: `await spf.take_screenshot()`) |
 | `projectile_expired` | a projectile vanished without any impact; same fields without `impact_*` |
