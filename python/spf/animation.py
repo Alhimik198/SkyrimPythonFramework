@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 from spf._backend import game_data_dir, get_backend
@@ -20,6 +21,8 @@ from spf.types import EventContext
 
 # actor -> token of the sequence that owns the actor's animation now
 _running: dict[int, object] = {}
+# actor -> the last event name played on it: animations of mods end in a way of their own
+_last: dict[int, str] = {}
 
 
 def _bus_name(event_name: str, actor_id: int | None) -> str:
@@ -84,6 +87,9 @@ def wait_for_animation_event(
     return wait_for_event(_bus_name(event_name, actor_id), timeout=timeout)
 
 
+_ENDINGS = frozenset({"IdleStop", "IdleChairExitStart", "OffsetStop", "IdleForceDefaultState"})
+
+
 def play_animation(actor_id: int, animation: str | int, target_id: int = 0) -> bool | None:
     """Play an animation event (`str`) or an idle form (FormID) and tell if the actor took it.
 
@@ -94,6 +100,11 @@ def play_animation(actor_id: int, animation: str | int, target_id: int = 0) -> b
     if not event and idle <= 0:
         raise ValueError("animation must be an event name or an idle FormID")
     result = get_backend().play_animation(int(actor_id), event, idle, int(target_id))
+    if result and event not in _ENDINGS:
+        _last.pop(int(actor_id), None)
+        _last[int(actor_id)] = event
+        if len(_last) > 256:
+            del _last[next(iter(_last))]
     return None if result is None else bool(result)
 
 
@@ -188,9 +199,17 @@ def list_mod_animations(search: str = "", *, actors: str = "character") -> list[
     return out
 
 
+@lru_cache(maxsize=2)
+def _mod_kinds(data: Path) -> dict[str, str]:
+    """Name of an animation of a mod, in lower case -> its kind. `data` only keys the cache."""
+    return {a.name.lower(): a.kind for a in list_mod_animations()}
+
+
 def _in_furniture(actor: int) -> bool:
-    ext = get_actor_extended(actor)
-    return ext is not None and ext.occupied_furniture_ref_id != 0
+    # A place to lean on or to read a note is furniture too, but does not hold who stands there.
+    state, ext = get_actor(actor), get_actor_extended(actor)
+    seated = state is None or state.sit_sleep_state != 0
+    return seated and ext is not None and ext.occupied_furniture_ref_id != 0
 
 
 def stop_animation(actor_id: int) -> bool:
@@ -198,12 +217,21 @@ def stop_animation(actor_id: int) -> bool:
 
     Looping idles answer to `IdleStop`, kneeling, lying and cowering ones to another event; getting
     up from those takes 1 to 4 seconds. False while the actor is still getting into the pose (up to
-    3 seconds): ask again. An actor in a chair or a bed stays there.
+    3 seconds): ask again. An actor in a chair or a bed stays there. Animations of mods are ended
+    too, when they were started from a script.
     """
     actor = int(actor_id)
     if play_animation(actor, "IdleStop") is True:
+        _last.pop(actor, None)
         return True
-    return not _in_furniture(actor) and play_animation(actor, "IdleChairExitStart") is True
+    if _in_furniture(actor):
+        return False
+    if kind := _mod_kinds(game_data_dir()).get(_last.get(actor, "").lower(), ""):
+        ending = "OffsetStop" if kind == "ofa" else "IdleForceDefaultState"
+        if play_animation(actor, ending) is True:
+            del _last[actor]
+            return True
+    return play_animation(actor, "IdleChairExitStart") is True
 
 
 @dataclass(frozen=True, slots=True)
@@ -253,7 +281,7 @@ async def _start_step(actor: int, step: AnimStep, still_ours: Callable[[], bool]
     if state is None or state.is_dead:
         return False
     # Kneeling and lying idles count as sitting too, but only furniture really holds an actor.
-    if state.sit_sleep_state != 0 and _in_furniture(actor):
+    if _in_furniture(actor):
         # A seated actor plays small idles by itself and takes nothing else during one.
         for _ in range(6):
             stop_animation(actor)

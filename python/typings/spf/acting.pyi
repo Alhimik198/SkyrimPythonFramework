@@ -17,7 +17,7 @@ from spf.actor_ai import (
     set_headtrack_position,
     set_headtrack_target,
 )
-from spf.animation import play_animation, stop_animation
+from spf.animation import play_any_animation, stop_animation
 from spf.api import emit_event, get_actor, is_in_dialogue_with_player, set_angle
 from spf.events import bus
 from spf.npc_control import (
@@ -81,7 +81,7 @@ class BorrowedNpc:
     def mood(self, name: str | None, strength: float = 0.8) -> None: ...
     def _clips(self) -> set[str]: ...
     async def perform(
-        self, animation: str | int, *, longest: float = 6.0, clip: str = ""
+        self, animation: str | int | tuple[str | int, ...], *, longest: float = 6.0, clip: str = ""
     ) -> bool: ...
     async def cast(
         self,

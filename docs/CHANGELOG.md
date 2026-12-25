@@ -8,6 +8,8 @@
 - `spf.player`: `shoot` does not shoot through people; `go` starts counting obstacles anew after it got past one.
 - `spf.player.go`: the game's AI leads the player, the keys take over where it gets stuck (`keys=True`: keys only). No more circles at speed; `find_path` returns a straight way instead of the middles of triangles.
 - `travel_to` takes a `Vec3`.
+- `stop_animation` ends animations of mods; `BorrowedNpc.perform` takes several names.
+- Manifest field `uses_mods`: the mods a script uses, for the requirements when it is published.
 - Guides: scripts for any game language.
 - Animations of mods: `list_mod_animations`, `play_any_animation` with a fallback, several names in one `AnimStep`.
 - `spf.papyrus` looks for `.psc` sources in the game's `Data`, not only in the framework's folder.

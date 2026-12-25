@@ -38,6 +38,16 @@ class LoadedModuleState:
     code: CodeType | None = None  # compiled entry of the running version (rollback source)
 
 
+def _description(manifest: ModuleManifest) -> str:
+    """The description with the mods the module uses: the Control Center shows it as is."""
+    lines = [manifest.description] if manifest.description else []
+    lines += [
+        f"{'Requires' if mod.required else 'Uses if installed'}: {mod.name}"
+        for mod in manifest.uses_mods
+    ]
+    return "\n".join(lines)
+
+
 class ModuleManager:
     """Discovers, topologically orders, and hot-reloads SPF script modules."""
 
@@ -605,7 +615,7 @@ class ModuleManager:
                 "enabled": st.manifest.enabled,
                 "active": st.py_module is not None,
                 "category": self.settings.category_of(st.manifest),
-                "description": st.manifest.description,
+                "description": _description(st.manifest),
                 "quarantined": st.quarantined,
                 "last_error": st.last_error or "",
                 "hotkeys": events.module_hotkeys(st.manifest.id),

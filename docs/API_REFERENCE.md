@@ -17,7 +17,7 @@
   - `go_to(self, place: 'int | Sequence[float]', *, radius: 'float' = 60.0, speed: 'int' = 0, timeout: 'float' = 45.0) -> 'str'` — Walk there and stay. Returns "arrived" or why not, as `npc_travel_end` does.
   - `look_at(self, target: 'int | Vec3 | Sequence[float] | BorrowedNpc | None') -> 'None'` — Turn the head to somebody or to a point; None looks away.
   - `mood(self, name: 'str | None', strength: 'float' = 0.8) -> 'None'` — Face expression, one of `MOODS`; None is the usual face.
-  - `perform(self, animation: 'str | int', *, longest: 'float' = 6.0, clip: 'str' = '') -> 'bool'` — Play an animation to its end, `longest` seconds at most. True when it really played.
+  - `perform(self, animation: 'str | int | tuple[str | int, ...]', *, longest: 'float' = 6.0, clip: 'str' = '') -> 'bool'` — Play an animation to its end, `longest` seconds at most. True when it really played.
   - `say(self, topics: 'int | Iterable[int]') -> 'float'` — Speak the first of `topics` this NPC has a line for. Returns its seconds, 0 for silence.
   - `sit_on(self, furniture: 'int', *, timeout: 'float' = 45.0) -> 'str'` — Walk to a chair, a bed or a workbench and use it. Returns the same as `go_to`.
   - `wait(self, seconds: 'float') -> 'None'` — Sleep, but wake with ``NpcInterrupted`` when the scene breaks.
@@ -553,7 +553,7 @@
   - `from_dict(data: 'dict[str, Any]') -> 'HotkeyBindingInfo'`
 - **class `InventoryItem`** — InventoryItem(form_id: 'int', stable_key: 'str', name: 'str', editor_id: 'str', form_type: 'int', count: 'int', worn: 'bool')
   - `from_dict(data: 'dict[str, Any]') -> 'InventoryItem'`
-- **class `ModuleManifest`** — ModuleManifest(id: 'str', name: 'str', version: 'str', entry: 'str', trust_level: 'str' = 'standard', enabled: 'bool' = True, reloadable: 'bool' = True, description: 'str' = '', dependencies: 'tuple[str, ...]' = (), category: 'str' = '')
+- **class `ModuleManifest`** — ModuleManifest(id: 'str', name: 'str', version: 'str', entry: 'str', trust_level: 'str' = 'standard', enabled: 'bool' = True, reloadable: 'bool' = True, description: 'str' = '', dependencies: 'tuple[str, ...]' = (), category: 'str' = '', uses_mods: 'tuple[UsedMod, ...]' = ())
   - `from_dict(data: 'dict[str, Any]', fallback_id: 'str' = '') -> 'ModuleManifest'`
   - `from_file(manifest_path: 'Path') -> 'ModuleManifest'`
 - **class `NativeCommandSpec`** — NativeCommandSpec(name: 'str', doc: 'str', signature: 'dict[str, Any]')

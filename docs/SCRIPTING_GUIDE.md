@@ -107,6 +107,22 @@ scripts/
 | `description` | нет | | Описание, видно в Control Center. |
 | `dependencies` | нет | `[]` | Список `id` модулей, которые нужно загрузить раньше. |
 | `category` | нет | | Категория в Control Center по умолчанию (пользователь может переназначить). |
+| `uses_mods` | нет | `[]` | Чужие моды, которыми пользуется скрипт: `name`, `url`, `required`, `note`. Видны в описании модуля в Control Center. |
+
+**Чужие моды.** Взяли анимацию, звук или предмет из мода — сразу впишите его в `uses_mods`. При публикации этот список переносится в требования на странице мода:
+
+```json
+"uses_mods": [
+  {
+    "name": "Immersive Interactions - Animated Actions",
+    "url": "https://www.nexusmods.com/skyrimspecialedition/mods/47670",
+    "required": false,
+    "note": "AO_IdleKnock; without it IdleWave"
+  }
+]
+```
+
+Старайтесь, чтобы `required` оставалось `false`: давайте ванильный запасной вариант ([анимации из других модов](#анимации-из-других-модов-по-шагам)). Сам фреймворк наличие модов не проверяет.
 
 **Вспомогательные файлы.** Папка модуля — это Python-пакет. Свои файлы импортируйте относительно:
 
@@ -903,23 +919,83 @@ async def greet(npc_id: int) -> None:
 - Пока NPC держит длящаяся анимация, другую он не примет. `spf.stop_animation(npc_id)` закончит любую: одного `IdleStop` мало, если NPC стоит на коленях, лежит или съёжился. Дальше нужна пауза: около секунды, с земли до 4 секунд. `False` значит, что NPC ещё принимает позу (до 3 секунд) или сидит на мебели: повторите чуть позже. `play_sequence` делает это сама.
 - У NPC анимацию может перебить его ИИ. Поставьте на время `spf.hold_position(npc_id)`.
 - Имена событий у людей и существ разные. Те, что есть только в модах, без этих модов не сработают.
-- Новые файлы анимаций так не добавить: их подключают Open Animation Replacer или Nemesis.
+- Анимации из модов и свои файлы: [по шагам](#анимации-из-других-модов-по-шагам).
 
-**Анимации из модов.** Моды добавляют их двумя способами:
+### Анимации из других модов: по шагам
 
-- **Замена** (Open Animation Replacer, DAR). Скрипт запускает ванильное имя, а мод сам подставляет свой файл, если выполнены его условия: фракция, эффект, вещь в руке. В скрипте ничего менять не нужно.
-- **Новые имена** (Nemesis, Pandora, FNIS). Их запускают по имени. У игрока такого мода может не быть, поэтому давайте запасной вариант:
+**1. Узнайте, как мод добавляет анимации.** Посмотрите в папку мода, `meshes/actors/character/animations/`:
+
+| Что лежит | Что это | Что делать в скрипте |
+|---|---|---|
+| `OpenAnimationReplacer/` или `DynamicAnimationReplacer/` | **замена** ванильных анимаций при условиях | ничего: запускайте ванильное имя, мод подставит свой файл |
+| `<Мод>/FNIS_<Мод>_List.txt` | **новые имена** (Nemesis, Pandora, FNIS) | запускать по имени, шаги 2–7 |
+| только `.hkx` | файлы никто не подключил | сначала подключить, см. «Свои файлы» ниже |
+
+**2. Запустите Nemesis или Pandora** после установки мода. Без этого игра не знает новых имён.
+
+**3. Посмотрите имена.** Искать можно по части имени или папки мода:
 
 ```python
-spf.play_any_animation(npc_id, "MM_Ashe_Wave", "IdleWave")      # что сыграло или None
-spf.AnimStep(("AO_KneelEnter", "IdlePrayCrouchedEnter"), seconds=4)  # то же в последовательности
-
-for anim in spf.list_mod_animations("ashe"):                    # часть имени или папки мода
-    anim.name, anim.looping, anim.objects, anim.ready
+for a in spf.list_mod_animations("ashe"):
+    spf.log_info(f"{a.name} тип={a.kind} зациклена={a.looping} предметы={a.objects} готова={a.ready}")
 ```
 
-- Неизвестное имя игра отклоняет (`False`), и пробуется следующее. Занятый или сидящий актёр отклоняет и знакомые имена.
-- `list_mod_animations` читает файлы с диска: вызовите один раз, например в `on_load()`. Замены в списке не видны. `ready=False` — мод установлен, но Nemesis с ним не запускали.
+`ready=False` — мод установлен, но Nemesis с ним не запускали. Функция читает файлы с диска, поэтому вызывайте её один раз, а не в каждом обработчике. Для существ: `actors="canine"` и другие папки из `meshes/actors`. Замен из шага 1 в списке нет.
+
+**4. Проверьте в игре.** Наведитесь на стоящего NPC и нажмите клавишу:
+
+```python
+@spf.on_hotkey("F7", shift=True)
+def _try(_ev) -> None:
+    ref = spf.get_crosshair_ref()
+    if ref is not None:
+        _show(ref.form_id, "MM_Ashe_Wave")
+
+
+@spf.async_task()
+async def _show(npc_id: int, name: str) -> None:
+    took = spf.play_animation(npc_id, name)          # False: имени нет или NPC занят
+    await spf.sleep(0.7)
+    for clip in spf.get_active_clips(npc_id) or []:  # что играет на самом деле
+        spf.log_info(f"{took} {clip.animation} {clip.duration:.1f} с")
+```
+
+**5. Используйте с запасным вариантом.** Модовые имена первыми, ванильное последним. Неизвестное имя игра отклоняет, и пробуется следующее:
+
+```python
+spf.play_any_animation(npc_id, "MM_Ashe_Wave", "IdleWave")           # что сыграло или None
+await npc.perform(("MM_Ashe_Nod", "IdleExamine"), longest=3.0)       # у занятого NPC (borrow_npcs)
+spf.AnimStep(("AO_KneelEnter", "IdlePrayCrouchedEnter"), seconds=4)  # шаг play_sequence
+```
+
+Занятый или сидящий NPC отклоняет и знакомые имена, поэтому `None` не означает, что мода нет.
+
+**6. Остановите.** `spf.stop_animation(npc_id)` сама выбирает способ, если анимацию запустил скрипт. Он зависит от типа:
+
+| Тип (`kind`) | Что это | Чем заканчивается |
+|---|---|---|
+| `b`, `o` | обычная; с предметом в руке | сама или `IdleForceDefaultState` |
+| `ofa` | поверх движения | сама, `OffsetStop` или `IdleForceDefaultState` |
+| `s`, `+` | последовательность: запускают `s`, части `+` по отдельности не играют | `IdleForceDefaultState` |
+
+Пока играет анимация типа `b` или `o`, другую NPC не примет.
+
+**7. Впишите мод в `uses_mods`** [манифеста](#2-модуль-структура-и-манифест): при публикации он попадёт в требования.
+
+**Проверено в игре на NPC** (имя, секунды):
+
+- Ashe - Crystal Heart: `MM_Ashe_Wave` 3, `MM_Ashe_Nod` 3, `MM_Ashe_ShakingHead` 4, `MM_Ashe_ClenchingFist` 4,5, `MM_Ashe_Gesturing` 6, `MM_Ashe_Swaying` 7, `MM_Ashe_PlayfulTalking` 7, `MM_Ashe_CrossingArms` 8, `MM_Ashe_Twirling` 9. Мод делался для женского персонажа, на мужчинах часть жестов смотрится странно.
+- Immersive Interactions: `AO_IdleTake` 1,7, `AO_OpenDoor` 2,7, `AO_PickUp` 2,7, `AO_PickupLow` 2,7, `AO_IdleLockPick` 4,1, `AO_Cut` 7,3, `AO_IdleKnock` 8, `AO_KneelEnter` 1, `AO_Tan` (зациклена), `AO_NoteStart` (читает до остановки).
+
+**Свои файлы `.hkx`.** Фреймворк их не загружает, но подключить можно двумя путями:
+
+- **Как замену**, через Open Animation Replacer. Положите файл с именем ванильной анимации в `meshes/actors/character/animations/OpenAnimationReplacer/<Мой мод>/<Вариант>/` и задайте условия в редакторе мода прямо в игре. Условие `IsInFaction` удобно для скрипта: добавьте NPC в свою фракцию через `spf.set_faction_rank(npc_id, faction_id, 0)`, запустите ванильное имя, потом `spf.remove_from_faction(npc_id, faction_id)`.
+- **Как новое имя.** Положите файлы в `meshes/actors/character/animations/MyMod/` вместе со списком `FNIS_MyMod_List.txt`, где строка `b -a MyMod_Wave wave.hkx` задаёт тип, имя и файл (`-a` — не зациклена). Нужен и файл поведения `FNIS_MyMod_Behavior.hkx`: его создаёт FNIS for Modders. Затем пользователь запускает Nemesis или Pandora.
+
+Проверяйте авторские права: чужие файлы анимаций нельзя класть в свой мод без разрешения, укажите мод в требованиях.
+
+**Что ещё учесть**
+
 - В списке бывают и анимации модов для взрослых: берите конкретные имена, а не случайные.
 - Некоторые моды запускают анимацию сами, по эффекту. Например, Eating Animations and Sounds срабатывает, когда игрок ест. Одного имени события (`EasStart`) ему мало: еду в руку выбирает эффект.
 

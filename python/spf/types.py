@@ -811,6 +811,16 @@ class PapyrusFuture:
 
 
 @dataclass(frozen=True, slots=True)
+class UsedMod:
+    """A mod of another author a script uses: goes to the requirements when it is published."""
+
+    name: str
+    url: str = ""
+    required: bool = False
+    note: str = ""
+
+
+@dataclass(frozen=True, slots=True)
 class ModuleManifest:
     id: str
     name: str
@@ -822,6 +832,7 @@ class ModuleManifest:
     description: str = ""
     dependencies: tuple[str, ...] = ()
     category: str = ""
+    uses_mods: tuple[UsedMod, ...] = ()
 
     @classmethod
     def from_dict(cls, data: dict[str, Any], fallback_id: str = "") -> ModuleManifest:
@@ -845,6 +856,16 @@ class ModuleManifest:
             description=str(data.get("description") or ""),
             dependencies=deps,
             category=str(data.get("category") or "").strip(),
+            uses_mods=tuple(
+                UsedMod(
+                    name=str(mod["name"]),
+                    url=str(mod.get("url") or ""),
+                    required=bool(mod.get("required", False)),
+                    note=str(mod.get("note") or ""),
+                )
+                for mod in data.get("uses_mods") or ()
+                if isinstance(mod, dict) and mod.get("name")
+            ),
         )
 
     @classmethod

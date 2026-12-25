@@ -211,3 +211,34 @@ def test_lists_animations_of_mods(isolated_spf_runtime, tmp_path) -> None:
     assert [a.name for a in spf.list_mod_animations("NOTE")] == ["Note_Read"]
     with pytest.raises(ValueError):
         spf.list_mod_animations(actors="../character")
+
+
+def test_stops_animations_of_mods(isolated_spf_runtime, tmp_path) -> None:
+    isolated_spf_runtime.paths["data_root"] = str(tmp_path)
+    folder = tmp_path / "meshes" / "actors" / "character" / "animations" / "Ashe"
+    folder.mkdir(parents=True)
+    (folder / "FNIS_Ashe_List.txt").write_text("b -a Ashe_Wave w.hkx\nofa -a Ashe_Cut c.hkx\n")
+    isolated_spf_runtime.refused_animations.update({"IdleStop", "IdleChairExitStart"})
+    for name, ending in {"Ashe_Wave": "IdleForceDefaultState", "Ashe_Cut": "OffsetStop"}.items():
+        assert spf.play_animation(NPC, name) and spf.stop_animation(NPC)
+        assert _played(isolated_spf_runtime)[-1] == ending
+        assert not spf.stop_animation(NPC)
+    assert spf.play_animation(NPC, "IdleWave") and not spf.stop_animation(NPC)
+
+
+def test_stands_at_a_leaning_place(isolated_spf_runtime) -> None:
+    isolated_spf_runtime.actors[NPC] = {"form_id": NPC}
+    isolated_spf_runtime.actors_extended[NPC] = {"form_id": NPC, "occupied_furniture_ref_id": 0x99}
+    isolated_spf_runtime.refused_animations.add("IdleStop")
+    assert spf.stop_animation(NPC) and _played(isolated_spf_runtime) == ["IdleChairExitStart"]
+
+
+def test_manifest_names_the_mods_it_uses() -> None:
+    from spf.hot_reload import _description
+    from spf.types import ModuleManifest
+
+    manifest = ModuleManifest.from_dict(
+        {"id": "m", "description": "D", "uses_mods": [{"name": "Ashe", "url": "u"}, {"name": ""}]}
+    )
+    assert [m.required for m in manifest.uses_mods] == [False]
+    assert _description(manifest) == "D\nUses if installed: Ashe"

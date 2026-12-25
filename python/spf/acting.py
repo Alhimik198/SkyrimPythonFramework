@@ -25,7 +25,7 @@ from spf.actor_ai import (
     set_headtrack_position,
     set_headtrack_target,
 )
-from spf.animation import play_animation, stop_animation
+from spf.animation import play_any_animation, stop_animation
 from spf.api import emit_event, get_actor, is_in_dialogue_with_player, set_angle
 from spf.events import bus
 from spf.npc_control import (
@@ -233,16 +233,21 @@ class BorrowedNpc:
     def _clips(self) -> set[str]:
         return {c.animation for c in get_active_clips(self.form_id) or () if not c.finished}
 
-    async def perform(self, animation: str | int, *, longest: float = 6.0, clip: str = "") -> bool:
+    async def perform(
+        self, animation: str | int | tuple[str | int, ...], *, longest: float = 6.0, clip: str = ""
+    ) -> bool:
         """Play an animation to its end, `longest` seconds at most. True when it really played.
+
+        Of a tuple the first one the NPC takes is played: names from mods first, a vanilla one last.
 
         The game may accept an animation and drop it at once, so the files that play are compared
         with those from before. With `clip`, only a file with that text in its name counts.
         """
+        options = animation if isinstance(animation, tuple) else (animation,)
         for _ in range(3):
             self.check()
             before = self._clips()
-            if play_animation(self.form_id, animation) is not True:
+            if play_any_animation(self.form_id, *options) is None:
                 await self.wait(0.8)
                 continue
             self._changed.add("anim")
