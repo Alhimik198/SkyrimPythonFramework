@@ -33,6 +33,7 @@ SUPPORTED_OPS: dict[str, Callable[..., Any]] = {
     "get_actor_value": api.get_actor_value,
     "lookup_form": api.lookup_form,
     "lookup_form_by_editor_id": api.lookup_form_by_editor_id,
+    "lookup_form_by_mod_and_id": api.lookup_form_by_mod_and_id,
     "get_world": api.get_world,
     "get_crosshair_ref": api.get_crosshair_ref,
     "get_references_in_range": api.get_references_in_range,

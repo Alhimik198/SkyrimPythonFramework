@@ -248,6 +248,15 @@ def get_actor_value(form_id: int, av_name: str) -> ActorValueSnapshot | None:
     return ActorValueSnapshot.from_dict(raw) if raw is not None else None
 
 
+def get_game_language() -> str:
+    """Language the game runs in, as in its INI and in lower case: "english", "russian"...
+
+    A translated modpack may run on another one, so let the player choose as well.
+    """
+    ask = getattr(get_backend(), "game_language", None)
+    return str(ask()).strip().lower() if callable(ask) else ""
+
+
 def lookup_form(form_id: int) -> FormSnapshot | None:
     raw = get_backend().lookup_form(int(form_id))
     return FormSnapshot.from_dict(raw) if raw is not None else None

@@ -73,3 +73,12 @@ def test_batch_reads_references_and_ai_state(isolated_spf_runtime) -> None:
     assert isinstance(ref.value, spf.RefDetailsSnapshot)
     assert missing.value is None
     assert state.value.scene_id == 7
+
+
+def test_looks_up_by_plugin_in_a_batch(isolated_spf_runtime) -> None:
+    form = {"valid": True, "form_id": 0x5000801, "local_form_id": 0x801, "name": "Mug"}
+    isolated_spf_runtime.forms_by_mod_id[("a.esp", 0x801)] = form
+    with spf.Batch() as b:
+        found, none = (b.lookup_form_by_mod_and_id("A.esp", i) for i in (0x801, 0x802))
+    assert found.value.form_id == 0x5000801 and none.value is None
+    assert spf.get_game_language() == "english"

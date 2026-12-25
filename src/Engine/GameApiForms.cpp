@@ -263,6 +263,9 @@ namespace SPF::Engine
 				if (const auto* wForm = inspectForm->As<RE::TESWeightForm>(); wForm) {
 					out.weight = wForm->weight;
 				}
+				if (const auto* model = inspectForm->As<RE::TESModel>(); model) {
+					if (const char* path = model->GetModel(); path) out.model = path;
+				}
 				if (const auto* kwForm = inspectForm->As<RE::BGSKeywordForm>(); kwForm) {
 					AppendKeywordForm(kwForm, out.keywords, 64);
 				}

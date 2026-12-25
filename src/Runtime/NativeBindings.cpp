@@ -316,6 +316,7 @@ namespace
 		d["spell_cast_duration"] = OptionalToPy(a_d.spellCastDuration);
 		d["spell_range"] = OptionalToPy(a_d.spellRange);
 		d["consume_as"] = OptionalToPy(a_d.consumeAs);
+		d["model"] = a_d.model;
 		d["furniture_use"] = OptionalToPy(a_d.furnitureUse);
 		d["is_essential"] = OptionalToPy(a_d.isEssential);
 		d["is_protected"] = OptionalToPy(a_d.isProtected);
@@ -632,6 +633,12 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 		}
 		return (snap && snap->valid) ? py::object(FormSnapshotToDict(*snap)) : py::none();
 	}, py::arg("form_id"));
+
+	m.def("game_language", []() -> std::string {
+		const auto* setting = RE::GetINISetting("sLanguage:General");
+		const char* text = setting && setting->GetType() == RE::Setting::Type::kString ? setting->GetString() : nullptr;
+		return text ? text : "";
+	});
 
 	m.def("lookup_form_by_editor_id", [](const std::string& a_editorId) -> py::object {
 		std::optional<SPF::Engine::FormSnapshot> snap;
@@ -1262,6 +1269,12 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 		b["lookup_form_by_editor_id"] = [str](const py::tuple& a) -> GtOp {
 			return [e = str(a, 0)] {
 				auto s = GA::GameApi::LookupFormByEditorId(e);
+				return Converter([s] { return (s && s->valid) ? py::object(FormSnapshotToDict(*s)) : py::none(); });
+			};
+		};
+		b["lookup_form_by_mod_and_id"] = [str, u32](const py::tuple& a) -> GtOp {
+			return [p = str(a, 0), id = u32(a, 1)] {
+				auto s = GA::GameApi::LookupFormByModAndId(p, id);
 				return Converter([s] { return (s && s->valid) ? py::object(FormSnapshotToDict(*s)) : py::none(); });
 			};
 		};

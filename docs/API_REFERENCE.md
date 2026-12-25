@@ -161,6 +161,7 @@
 - `get_dialogue_speaker() -> 'NearbyRefSnapshot | None'` — Return the NPC reference currently conversing with the player, or None.
 - `get_faction_rank(actor_id: 'int', faction_id: 'int') -> 'int | None'`
 - `get_form_details(form_id: 'int') -> 'FormDetailsSnapshot | None'` — Return extended metadata, keywords, weapon/armor/spell stats for `form_id`.
+- `get_game_language() -> 'str'` — Language the game runs in, as in its INI and in lower case: "english", "russian"...
 - `get_global_value(global_id: 'int') -> 'float | None'`
 - `get_graph_var_bool(actor_id: 'int', var_name: 'str') -> 'bool | None'`
 - `get_graph_var_float(actor_id: 'int', var_name: 'str') -> 'float | None'`
@@ -549,7 +550,7 @@
   - `from_dict(data: 'dict[str, Any]') -> 'EventContext'`
 - **class `FactionRank`** — FactionRank(form_id: 'int', editor_id: 'str', name: 'str', rank: 'int', is_vendor: 'bool' = False)
   - `from_dict(data: 'dict[str, Any]') -> 'FactionRank'`
-- **class `FormDetailsSnapshot`** — FormDetailsSnapshot(valid: 'bool', form_id: 'int', local_form_id: 'int', plugin_name: 'str', stable_key: 'str', form_type: 'int', editor_id: 'str', name: 'str', base_form_type: 'int' = 0, value: 'int' = 0, weight: 'float' = 0.0, keywords: 'tuple[str, ...]' = (), attack_damage: 'int | None' = None, weapon_speed: 'float | None' = None, weapon_reach: 'float | None' = None, weapon_stagger: 'float | None' = None, crit_damage: 'int | None' = None, armor_rating: 'float | None' = None, spell_cost: 'int | None' = None, spell_charge_time: 'float | None' = None, spell_cast_duration: 'float | None' = None, spell_range: 'float | None' = None, consume_as: 'str | None' = None, furniture_use: 'str | None' = None, is_essential: 'bool | None' = None, is_protected: 'bool | None' = None)
+- **class `FormDetailsSnapshot`** — FormDetailsSnapshot(valid: 'bool', form_id: 'int', local_form_id: 'int', plugin_name: 'str', stable_key: 'str', form_type: 'int', editor_id: 'str', name: 'str', base_form_type: 'int' = 0, value: 'int' = 0, weight: 'float' = 0.0, keywords: 'tuple[str, ...]' = (), attack_damage: 'int | None' = None, weapon_speed: 'float | None' = None, weapon_reach: 'float | None' = None, weapon_stagger: 'float | None' = None, crit_damage: 'int | None' = None, armor_rating: 'float | None' = None, spell_cost: 'int | None' = None, spell_charge_time: 'float | None' = None, spell_cast_duration: 'float | None' = None, spell_range: 'float | None' = None, consume_as: 'str | None' = None, model: 'str' = '', furniture_use: 'str | None' = None, is_essential: 'bool | None' = None, is_protected: 'bool | None' = None)
   - `from_dict(data: 'dict[str, Any]') -> 'FormDetailsSnapshot'`
 - **class `FormSnapshot`** — FormSnapshot(valid: 'bool', form_id: 'int', local_form_id: 'int', plugin_name: 'str', stable_key: 'str', form_type: 'int', editor_id: 'str', name: 'str')
   - `from_dict(data: 'dict[str, Any]') -> 'FormSnapshot'`

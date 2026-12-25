@@ -464,6 +464,7 @@ class FormDetailsSnapshot:
     spell_range: float | None = None
     # Things to swallow: "food", "drink", "potion" or "poison". None for the rest, or an old core.
     consume_as: str | None = None
+    model: str = ""  # file of the 3D model: the same for every language and load order
     # Furniture: "sit" (chairs, benches, stools, counters), "sleep" or "lean".
     furniture_use: str | None = None
     is_essential: bool | None = None
@@ -495,6 +496,7 @@ class FormDetailsSnapshot:
             spell_cast_duration=_opt_float(data.get("spell_cast_duration")),
             spell_range=_opt_float(data.get("spell_range")),
             consume_as=None if data.get("consume_as") is None else str(data["consume_as"]),
+            model=str(data.get("model", "")),
             furniture_use=(
                 None if data.get("furniture_use") is None else str(data["furniture_use"])
             ),

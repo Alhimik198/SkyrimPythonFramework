@@ -556,6 +556,9 @@ class InMemoryAiMixin:
     def player_open_barter(self, actor_id: int) -> bool:
         return self._record_ai("player_open_barter", actor_id)
 
+    def game_language(self) -> str:
+        return "ENGLISH"
+
     def arm_reach(self, actor_id: int, x: float, y: float, z: float, hand: int, where: int) -> bool:
         return self._record_ai("arm_reach", actor_id, (x, y, z), hand)
 

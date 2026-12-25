@@ -1059,6 +1059,8 @@ Players use different translations, so names are good for display only. Whatever
 | open a file of your own | the path of the mod folder: it differs with MO2, Vortex and manual installs | `Path(__file__).parent` |
 | find the staff of an inn or a shop | names, and also `JobInnkeeperFaction`: in the plain game not every innkeeper has it | the place belongs to a faction or an NPC: `world.cell_owner_form_id`; the staff are its members, those who trade have a faction with `is_vendor` |
 | tell a chair from a bed | keywords `ChairType…`: the mod Sonders Keyword Distribution adds them | `spf.get_form_details(furniture).furniture_use`: `"sit"`, `"sleep"`, `"lean"`; counters, cooking pots and walls have the keyword `FurnitureSpecial` |
+| tell a table, a shelf, a barrel | its name or EditorID | the model file: `"table" in spf.get_form_details(base).model.lower()`, the same in every language |
+| speak the language of the player | one set of lines for all | `spf.get_game_language()` (`"russian"`, `"english"`…), English as the fallback, and a choice in the settings |
 | tell a drink from food | "ale", "wine" in the name | `spf.get_form_details(item).consume_as == "drink"` (also `"food"`, `"potion"`, `"poison"`) |
 | know that this is an inn | the word "inn" in the name | `"LocTypeInn" in spf.get_form_details(world.location_form_id).keywords` |
 | know that this is food | words in the name | the keyword `VendorItemFood` |
@@ -1468,7 +1470,7 @@ print(player.value.health, enemy.value.name, dist.value, los.value)
 player, world = spf.read_many([("get_player",), ("get_world",)])
 ```
 
-Results are converted identically to the standalone `spf.*` functions (`ActorSnapshot`, etc.). Only read queries are supported: `get_player`, `get_actor`, `get_actor_extended`, `get_actor_value`, `lookup_form`, `lookup_form_by_editor_id`, `get_world`, `get_crosshair_ref`, `get_references_in_range`, `get_inventory`, `get_quest`, `get_form_details`, `get_ref_details`, `get_npc_ai_state`, `has_perk`, `has_spell`, `has_keyword`, `get_detection_level`, `get_graph_var_*`, `get_global_value`, `get_faction_rank`, `is_quest_stage_done`, `has_line_of_sight`, `is_hostile_to_actor`, `get_relationship_rank`, `get_faction_reaction`, `get_distance`, `get_heading_angle`, `has_magic_effect_with_keyword`, `form_list_has_form`.
+Results are converted identically to the standalone `spf.*` functions (`ActorSnapshot`, etc.). Only read queries are supported: `get_player`, `get_actor`, `get_actor_extended`, `get_actor_value`, `lookup_form`, `lookup_form_by_editor_id`, `lookup_form_by_mod_and_id`, `get_world`, `get_crosshair_ref`, `get_references_in_range`, `get_inventory`, `get_quest`, `get_form_details`, `get_ref_details`, `get_npc_ai_state`, `has_perk`, `has_spell`, `has_keyword`, `get_detection_level`, `get_graph_var_*`, `get_global_value`, `get_faction_rank`, `is_quest_stage_done`, `has_line_of_sight`, `is_hostile_to_actor`, `get_relationship_rank`, `get_faction_reaction`, `get_distance`, `get_heading_angle`, `has_magic_effect_with_keyword`, `form_list_has_form`.
 
 ---
 

@@ -1059,6 +1059,8 @@ f = spf.lookup_form_by_mod_and_id("Skyrim.esm", 0x012EB7)  # по плагину
 | открыть свой файл | путь к папке мода: у MO2, Vortex и ручной установки они разные | `Path(__file__).parent` |
 | найти персонал таверны или лавки | имена, а также `JobInnkeeperFaction`: в чистой игре она не у всех трактирщиков | заведение принадлежит фракции или NPC: `world.cell_owner_form_id`; персонал состоит в ней, торговцы есть там, где `faction.is_vendor` |
 | отличить стул от кровати | ключи `ChairType…`: их раздаёт мод Sonders Keyword Distribution | `spf.get_form_details(furniture).furniture_use`: `"sit"`, `"sleep"`, `"lean"`; у стоек, котлов и стен есть ключ `FurnitureSpecial` |
+| узнать стол, полку, бочку | название или EditorID | файл модели: `"table" in spf.get_form_details(base).model.lower()`, он один на всех языках |
+| говорить на языке игрока | одни фразы на всех | `spf.get_game_language()` (`"russian"`, `"english"`…), запасной английский и выбор в настройках |
 | отличить напиток от еды | «эль», «вино» в названии | `spf.get_form_details(item).consume_as == "drink"` (ещё `"food"`, `"potion"`, `"poison"`) |
 | понять, что это таверна | слово «таверна» в названии | `"LocTypeInn" in spf.get_form_details(world.location_form_id).keywords` |
 | понять, что это еда | слова в названии | ключевое слово `VendorItemFood` |
@@ -1468,7 +1470,7 @@ print(player.value.health, enemy.value.name, dist.value, los.value)
 player, world = spf.read_many([("get_player",), ("get_world",)])
 ```
 
-Результаты преобразуются так же, как у одноимённых функций `spf.*` (`ActorSnapshot` и т. д.). Поддерживаются только чтения: `get_player`, `get_actor`, `get_actor_extended`, `get_actor_value`, `lookup_form`, `lookup_form_by_editor_id`, `get_world`, `get_crosshair_ref`, `get_references_in_range`, `get_inventory`, `get_quest`, `get_form_details`, `get_ref_details`, `get_npc_ai_state`, `has_perk`, `has_spell`, `has_keyword`, `get_detection_level`, `get_graph_var_*`, `get_global_value`, `get_faction_rank`, `is_quest_stage_done`, `has_line_of_sight`, `is_hostile_to_actor`, `get_relationship_rank`, `get_faction_reaction`, `get_distance`, `get_heading_angle`, `has_magic_effect_with_keyword`, `form_list_has_form`.
+Результаты преобразуются так же, как у одноимённых функций `spf.*` (`ActorSnapshot` и т. д.). Поддерживаются только чтения: `get_player`, `get_actor`, `get_actor_extended`, `get_actor_value`, `lookup_form`, `lookup_form_by_editor_id`, `lookup_form_by_mod_and_id`, `get_world`, `get_crosshair_ref`, `get_references_in_range`, `get_inventory`, `get_quest`, `get_form_details`, `get_ref_details`, `get_npc_ai_state`, `has_perk`, `has_spell`, `has_keyword`, `get_detection_level`, `get_graph_var_*`, `get_global_value`, `get_faction_rank`, `is_quest_stage_done`, `has_line_of_sight`, `is_hostile_to_actor`, `get_relationship_rank`, `get_faction_reaction`, `get_distance`, `get_heading_angle`, `has_magic_effect_with_keyword`, `form_list_has_form`.
 
 ---
 
