@@ -537,6 +537,14 @@ namespace SPF::Runtime
 		a_m.def("player_view", &Pc::SetFirstPerson, Released());
 		a_m.def("player_game_speed", &Pc::SetGameSpeed, Released());
 		a_m.def("player_control_key", &Pc::GetControlKey, Released());
+		a_m.def("find_door_route", [](std::uint32_t a_from, std::uint32_t a_to) -> py::object {
+			std::optional<std::vector<RE::FormID>> route;
+			{
+				SPF::Runtime::WorkerRelease release;
+				route = Pc::FindDoorRoute(a_from, a_to);
+			}
+			return route ? py::cast(*route) : py::none();
+		});
 		a_m.def("player_hold_button", &Pc::HoldButton, Released());
 
 		a_m.def("play_idle", &SPF::Engine::GameApi::PlayIdle,

@@ -336,7 +336,9 @@ namespace SPF::Engine::Observe
 					if (const float away = Away(corners, a_to); away < goalAway) goalAway = away, goal = key(m, t);
 				}
 			}
-			if (start == none || goal == none) {
+			// Too far to be loaded: the way leads as near to it as the loaded area allows.
+			const bool unloaded = goal == none && std::hypot(a_to.x - a_from.x, a_to.y - a_from.y) > 4096.0f;
+			if (start == none || goal == none && !unloaded) {
 				out.note = start == none ? "start is off the navmesh" : "goal is off the navmesh";
 				return out;
 			}
@@ -402,7 +404,7 @@ namespace SPF::Engine::Observe
 			}
 			std::ranges::reverse(out.points);
 			if (start == goal) out.points.push_back(a_to);
-			if (!out.reachable) out.note = visits >= kMaxVisits ? "too far" : "no way";
+			if (!out.reachable) out.note = unloaded ? "goal is not loaded" : visits >= kMaxVisits ? "too far" : "no way";
 			return out;
 		});
 	}

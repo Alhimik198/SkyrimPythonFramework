@@ -10,8 +10,9 @@ import pytest
 
 import spf
 from spf import player
+from spf.events import bus
 from spf.timers import scheduler
-from spf.types import Vec3
+from spf.types import EventContext, Vec3
 
 NPC, DOOR, FAR_DOOR, CHEST = 0x501, 0x601, 0x602, 0x701
 CLOCK = [0.0]
@@ -84,6 +85,14 @@ class Game:
         assert task.done and task.error is None, task.error
         self.step(0.0)
         return result[0]
+
+
+def happen(name: str, **payload) -> None:
+    bus.dispatch(EventContext(name, "test", 0, 1, payload))
+
+
+def act(name: str) -> None:
+    happen("actor_action", actor_id=0x14, action_name=name)
 
 
 @pytest.fixture
@@ -170,7 +179,13 @@ def test_keys_and_aim(game) -> None:
     assert game.run(player.jump(), 1.0) and game.taps == [57]
     game.mock.player["is_weapon_drawn"] = True
     game.place(NPC, 500.0, 0.0)
-    assert game.run(player.shoot(NPC), 5.0) and not game.held
+    assert game.run(player.shoot(NPC), 5.0) is False and not game.held  # no arrow left the bow
+
+    def loose() -> None:
+        if game.mock.mutations[-1:] == [("player_hold_button", (0, False))]:
+            act("bow_release")
+
+    assert game.run(player.shoot(NPC), 5.0, loose) is True
     assert game.yaw == pytest.approx(math.pi / 2)
     assert player.look(0.5) and game.yaw == 0.5
     assert game.run(player.look_at(Vec3(0.0, -100.0, 0.0)), 2.0)
@@ -329,3 +344,98 @@ def test_fight_ends_with_the_foe(game, monkeypatch) -> None:
     )
     assert game.run(player.fight(NPC), 5.0) is True
     assert blows == [False, False, False, True, False]
+
+
+def test_attack_tells_whether_it_swung(game) -> None:
+    game.mock.player["is_weapon_drawn"] = True
+    assert game.run(player.attack(times=2), 5.0) is False
+    seen = [len(game.mock.mutations)]
+
+    def swing() -> None:
+        new = game.mock.mutations[seen[0] :]
+        seen[0] = len(game.mock.mutations)
+        if ("player_hold_button", (0, True)) in new:
+            act("weapon_swing")
+
+    assert game.run(player.attack(times=2), 5.0, swing) is True
+    assert bus.subscriber_count("actor_action") == 0
+
+
+def test_goes_through_several_doors(game) -> None:
+    game.place(1, 200.0, 0.0, world=1, leads_to=2)
+    game.place(2, 0.0, 0.0, world=5, leads_to=1)
+    game.place(3, 200.0, 0.0, world=5, leads_to=4)
+    game.place(4, 0.0, 0.0, world=7, leads_to=3)
+    game.place(NPC, 300.0, 0.0, world=7)
+    assert player._route(NPC) == [1, 3]
+    used = []
+
+    def load() -> None:
+        for name, args in game.mock.mutations:
+            if name == "activate_ref" and args[0] in (1, 3) and args[0] not in used:
+                used.append(args[0])
+                game.mock.player["pos"] = {"x": 0.0, "y": 0.0, "z": 0.0}
+                game.place(0x14, 0.0, 0.0, world={1: 5, 3: 7}[args[0]])
+
+    came = game.run(player.go(NPC), 30.0, load)
+    assert came and used == [1, 3]
+    game.mock.ref_details[3]["is_locked"] = True
+    game.place(0x14, 0.0, 0.0)
+    assert game.run(player.go(NPC), 5.0).reason == "no door"
+
+
+def test_finds_by_name(monkeypatch) -> None:
+    def ref(form_id: int, name: str, distance: float) -> SimpleNamespace:
+        return SimpleNamespace(form_id=form_id, name=name, distance=distance)
+
+    people = [ref(0x14, "Hulda", 0.0), ref(1, "Hulda's guest", 10.0), ref(2, "Hulda", 90.0)]
+    things = [ref(3, "Ale", 5.0)]
+    monkeypatch.setattr(
+        player,
+        "get_references_in_range",
+        lambda *_a, actors_only=False, **_k: people if actors_only else things,
+    )
+    assert [player.find(n) for n in ("hulda", "guest", "ale", "dragon")] == [2, 1, 3, 0]
+
+
+def test_watch_remembers(game) -> None:
+    game.mock.ref_details[NPC] = {"valid": True, "form_id": NPC, "name": "Hulda"}
+
+    async def scene() -> list[str]:
+        with player.watch() as news:
+            await spf.sleep(0.5, pause_in_menus=False)
+            game.mock.ui_state["subtitles"] = [(NPC, "Welcome.")]
+            await spf.sleep(1.0, pause_in_menus=False)
+            for _ in range(2):
+                happen("actor_hit", cause_id=NPC, target_id=0x14)
+            happen("actor_hit", cause_id=NPC, target_id=0x99)
+            happen("combat_state", actor_id=NPC, target_id=0x14, state="combat")
+            happen("actor_death", actor_id=NPC, killer_id=0x14, dead=True)
+            found = [n.text for n in news.read()]
+            assert news.read() == []
+            return found
+
+    assert game.run(scene(), 5.0) == [
+        "Hulda: Welcome.",
+        "Hulda hit you",
+        "Hulda fights you",
+        "Hulda died, by you",
+    ]
+    assert bus.subscriber_count("actor_hit") == 0
+
+
+def test_about_me_reads_well(game, monkeypatch) -> None:
+    here = SimpleNamespace(cell_name="Inn", location_name="", worldspace_name="", game_hour=2.5)
+    more = SimpleNamespace(
+        is_on_mount=False,
+        is_over_encumbered=True,
+        is_trespassing=False,
+        equipped_right_form_id=0x12EB7,
+        equipped_left_form_id=0,
+    )
+    monkeypatch.setattr(player, "get_world", lambda: here)
+    monkeypatch.setattr(player, "get_actor_extended", lambda _i: more)
+    monkeypatch.setattr(player, "_form_name", lambda i: "Iron Sword" if i else "")
+    text = str(player.about_me())
+    assert text.startswith("Inn, 02:30; health 100%") and text.endswith("overloaded")
+    assert "right Iron Sword, left empty" in text

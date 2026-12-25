@@ -382,6 +382,8 @@
 
 - **class `Around`** — What `look_around` found, nearest first. `print` it to read it.
   - `of(self, kind: 'str') -> 'list[Seen]'` — Only one kind: "person", "door", "container", "seat", "plant", "item", "other".
+- **class `Happening`** — One thing that happened near the player. `form_id` is who or what it is about.
+- **class `Me`** — The player's own state, from `about_me`. `print` it to read it.
 - **class `MenuItem`** — A line of an item menu. `owner_id` tells whose it is: the player's or the other side's.
 - **class `Seen`** — Something near the player. `side` counts from where the player faces, "ahead" to "behind".
 - **class `Talk`** — A talk with an NPC, from `talk_to`. `heard` keeps what the NPC has said.
@@ -392,20 +394,25 @@
 - **class `UiState`** — Windows of the game now. `message` is None when no message box waits for an answer.
   - `is_open(self, menu: 'str') -> 'bool'`
 - **class `Walk`** — How a walk ended. True when the player arrived.
+- **class `Watch`** — Remembers what happens around the player, from `watch`.
+  - `read(self) -> 'list[Happening]'` — What happened since the last `read`, oldest first.
+  - `stop(self) -> 'None'`
+- `about_me() -> 'Me | None'` — Where the player is, how it feels and what it holds.
 - `answer(button: 'int | str' = 0) -> 'bool'` — Press a button of the open message box, by number from 0 or by a part of its text.
 - `attack(target: 'Place | None' = None, *, times: 'int' = 1, power: 'bool' = False) -> 'bool'` — Swing the weapon in the right hand, at a target if given. Draws it first.
-- `block(seconds: 'float' = 1.0) -> 'bool'`
+- `block(seconds: 'float' = 1.0) -> 'bool'` — Hold the block. True when the character did raise it.
 - `buy(item: 'int | str', count: 'int' = 1) -> 'bool'` — Buy an item in the open trade window, by FormID or by a part of its name.
 - `call_menu(menu: 'str', method: 'str', *args: 'float | str | bool') -> 'bool'` — Call what a button of an open menu calls in the game, such as "CloseMenu".
 - `choose_topic(topic: 'int | str') -> 'bool'` — Say a line of the open talk, by number from 0 or by a part of its text.
 - `close_menus(timeout: 'float' = 5.0) -> 'bool'` — Close whatever pauses the game or takes the keys. A message box gets its first button.
 - `drop(item_id: 'int', count: 'int' = 1) -> 'bool'` — Drop an item from the player's inventory to the ground.
-- `fight(target: 'int', *, ranged: 'bool' = False, timeout: 'float' = 60.0) -> 'bool'` — Fight an actor until it is dead (then True): keep close to it, or shoot when `ranged`.
+- `fight(target: 'int | str', *, ranged: 'bool' = False, timeout: 'float' = 60.0) -> 'bool'` — Fight an actor until it is dead (then True): keep close to it, or shoot when `ranged`.
+- `find(name: 'str', radius: 'float' = 8000.0) -> 'int'` — FormID of the nearest thing with this name or a part of it, or 0. People come first.
 - `get_menu_items(menu: 'str' = 'InventoryMenu') -> 'list[MenuItem] | None'` — Items of the open "InventoryMenu", "ContainerMenu", "BarterMenu" or "GiftMenu".
 - `get_menu_value(menu: 'str', path: 'str') -> 'float | str | bool | None'` — A variable of an open menu's own script, e.g. "_root.Menu_mc._visible".
 - `get_ui() -> 'UiState | None'` — Open menus, the message box, the talk and the subtitles, or None when the game is loading.
 - `go(target: 'Place', *, reach: 'float' = 120.0, sprint: 'bool' = True, timeout: 'float' = 90.0) -> 'Walk'` — Walk to a reference or a point over the navmesh, following a target that moves.
-- `go_through(door: 'int', *, sprint: 'bool' = True, timeout: 'float' = 60.0) -> 'Walk'` — Walk to a door, open it and wait until the player stands on the other side.
+- `go_through(door: 'int | str', *, sprint: 'bool' = True, timeout: 'float' = 60.0) -> 'Walk'` — Walk to a door, open it and wait until the player stands on the other side.
 - `holding(control: 'str | int') -> 'Iterator[None]'` — Hold a key inside the block. It is released however the block ends.
 - `invoke_menu(menu: 'str', path: 'str', *args: 'float | str | bool') -> 'Any'` — Call a function of an open menu's own script and return its number, text or flag.
 - `jump() -> 'bool'`
@@ -413,7 +420,7 @@
 - `look(yaw: 'float', pitch: 'float' = 0.0) -> 'bool'` — Turn the player and the view; radians, `pitch` > 0 looks down.
 - `look_around(radius: 'float' = 1500.0, *, limit: 'int' = 12) -> 'Around | None'` — What a person would notice: people, doors, containers, seats, plants and things nearby.
 - `look_at(target: 'Place') -> 'bool'` — Turn the view to a reference (its face, if it has one) or a point.
-- `loot(ref: 'int', *, timeout: 'float' = 60.0) -> 'bool'` — Walk to a container or a body and open it as the player does. Then `take`.
+- `loot(ref: 'int | str', *, timeout: 'float' = 60.0) -> 'bool'` — Walk to a container or a body and open it as the player does. Then `take`.
 - `open_barter(merchant: 'int') -> 'bool'` — Show the trade window of an NPC that is a merchant.
 - `open_container(ref: 'int') -> 'bool'` — Show what a container, a body or an NPC carries, from any distance. Nothing is stolen.
 - `press(control: 'str | int', seconds: 'float' = 0.0) -> 'bool'` — Press a key, by control or by key code. False when no key is bound to the control.
@@ -428,9 +435,10 @@
 - `show_menu(name: 'str', show: 'bool' = True) -> 'bool'` — Open or close a menu by its name in the game: "InventoryMenu", "MapMenu", "Journal Menu".
 - `sneak(on: 'bool' = True) -> 'bool'` — Start or stop sneaking. True when the player is as asked.
 - `take(item: 'int | str', count: 'int' = 1) -> 'bool'` — Take an item out of the open container, by FormID or by a part of its name.
-- `talk_to(npc: 'int', *, skip: 'bool' = False, timeout: 'float' = 60.0) -> 'Talk | None'` — Walk to an NPC and start a talk. None when it did not begin: an NPC may only greet.
-- `use(ref: 'int', *, timeout: 'float' = 60.0) -> 'Walk'` — Walk to a thing and activate it: a lever, a chair, a book, an item lying around.
+- `talk_to(npc: 'int | str', *, skip: 'bool' = False, timeout: 'float' = 60.0) -> 'Talk | None'` — Walk to an NPC and start a talk. None when it did not begin: an NPC may only greet.
+- `use(ref: 'int | str', *, timeout: 'float' = 60.0) -> 'Walk'` — Walk to a thing and activate it: a lever, a chair, a book, an item lying around.
 - `use_item(item_id: 'int') -> 'bool'` — Eat, drink, read or put on an item the player carries.
+- `watch(near: 'float' = 350.0, *, limit: 'int' = 200) -> 'Watch'` — Start remembering what happens around the player: who spoke, came near, struck or died, what was taken or given, where the player got to. `read()` it now and then, `stop()` it at the end.
 
 ## `spf.plugins`
 

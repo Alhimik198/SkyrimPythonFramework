@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import time
+from collections import deque
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -21,26 +22,34 @@ from spf.api import (
     call_papyrus_static,
     equip_item,
     get_actor,
+    get_actor_extended,
     get_camera,
+    get_form_details,
     get_inventory,
     get_player,
+    get_quest,
     get_references_in_range,
     get_world,
     papyrus_form,
 )
+from spf.events import bus
 from spf.observe import find_path, get_node_positions
 from spf.plugins import invoke_plugin_command
-from spf.tasks import sleep
-from spf.types import PLAYER_FORM_ID, SIT_SLEEP_SITTING, RefDetailsSnapshot, Vec3
+from spf.tasks import sleep, spawn_task
+from spf.types import PLAYER_FORM_ID, SIT_SLEEP_SITTING, EventContext, RefDetailsSnapshot, Vec3
 
 __all__ = [
     "Around",
+    "Happening",
+    "Me",
     "MenuItem",
     "Seen",
     "Talk",
     "Topic",
     "UiState",
     "Walk",
+    "Watch",
+    "about_me",
     "answer",
     "attack",
     "block",
@@ -50,6 +59,7 @@ __all__ = [
     "close_menus",
     "drop",
     "fight",
+    "find",
     "get_menu_items",
     "get_menu_value",
     "get_ui",
@@ -80,6 +90,7 @@ __all__ = [
     "talk_to",
     "use",
     "use_item",
+    "watch",
 ]
 
 KEYS = {
@@ -99,7 +110,6 @@ KEYS = {
 """Short names of controls. Any name the game itself uses works as well."""
 
 _MOUSE = {"Right Attack/Block": 256, "Left Attack/Block": 257}
-_DOOR = 29  # form type
 _STEP = 0.1
 _WALL = 1.2  # seconds without progress before stepping aside
 _SPRINT_FROM = 700.0
@@ -121,7 +131,8 @@ _BUSY_MENUS = frozenset(
     (_MESSAGE_BOX, _DIALOGUE, _LOADING, "ContainerMenu", "BarterMenu", "InventoryMenu")
 )
 
-Place = int | Sequence[float] | Vec3
+Place = int | str | Sequence[float] | Vec3
+"""A FormID, a name to `find`, or a point."""
 
 
 async def _wait(seconds: float) -> None:
@@ -309,7 +320,27 @@ def set_game_speed(multiplier: float = 1.0) -> bool:
     return bool(get_backend().player_game_speed(float(multiplier)))
 
 
+def find(name: str, radius: float = 8000.0) -> int:
+    """FormID of the nearest thing with this name or a part of it, or 0. People come first."""
+    wanted = name.casefold()
+    for people in (True, False):
+        kinds = None if people else list(_KINDS)
+        found = (
+            get_references_in_range(
+                PLAYER_FORM_ID, radius, 256, actors_only=people, base_form_types=kinds
+            )
+            or []
+        )
+        fits = [ref for ref in found if wanted in ref.name.casefold()]
+        fits = [ref for ref in fits if ref.form_id != PLAYER_FORM_ID]
+        if fits:
+            return min(fits, key=lambda ref: (ref.name.casefold() != wanted, ref.distance)).form_id
+    return 0
+
+
 def _spot(target: Place, *, face: bool = False) -> Vec3 | None:
+    if isinstance(target, str):
+        target = find(target)
     if isinstance(target, Vec3):
         return target
     if not isinstance(target, int):
@@ -329,6 +360,8 @@ def _flat(a: Vec3, b: Vec3) -> float:
 
 async def look_at(target: Place) -> bool:
     """Turn the view to a reference (its face, if it has one) or a point."""
+    if isinstance(target, str):
+        target = find(target)
     for _ in range(3):  # the camera moves as it turns
         goal, camera = _spot(target, face=True), get_camera()
         if goal is None or camera is None:
@@ -395,7 +428,7 @@ def look_around(radius: float = 1500.0, *, limit: int = 12) -> Around | None:
         return None
     people = get_references_in_range(PLAYER_FORM_ID, radius, 64, actors_only=True) or []
     things = (
-        get_references_in_range(PLAYER_FORM_ID, radius, 512, base_form_types=list(_KINDS)) or []
+        get_references_in_range(PLAYER_FORM_ID, radius, 256, base_form_types=list(_KINDS)) or []
     )
     seen: list[Seen] = []
     counts: dict[str, int] = {}
@@ -417,6 +450,198 @@ def look_around(radius: float = 1500.0, *, limit: int = 12) -> Around | None:
         seen.append(Seen(ref.form_id, ref.name, kind, ref.distance, side, visible, note))
     place = world.cell_name or world.location_name or world.worldspace_name
     return Around(place, world.game_hour, tuple(seen))
+
+
+@dataclass(frozen=True, slots=True)
+class Me:
+    """The player's own state, from `about_me`. `print` it to read it."""
+
+    place: str
+    hour: float
+    health: float
+    magicka: float
+    stamina: float  # these three from 0 to 1
+    gold: int
+    right_hand: str
+    left_hand: str
+    states: tuple[str, ...]
+
+    def __str__(self) -> str:
+        hands = f"right {self.right_hand or 'empty'}, left {self.left_hand or 'empty'}"
+        return (
+            f"{self.place}, {int(self.hour):02}:{int(self.hour % 1 * 60):02}; "
+            f"health {self.health:.0%}, magicka {self.magicka:.0%}, stamina {self.stamina:.0%}; "
+            f"{self.gold} gold; {hands}; {', '.join(self.states) or 'calm'}"
+        )
+
+
+def _form_name(form_id: int) -> str:
+    form = get_form_details(form_id) if form_id else None
+    return form.name if form else ""
+
+
+def about_me() -> Me | None:
+    """Where the player is, how it feels and what it holds."""
+    me, more, world = get_player(), get_actor_extended(PLAYER_FORM_ID), get_world()
+    if me is None or more is None or world is None:
+        return None
+    states = {
+        "dead": me.is_dead,
+        "fighting": me.is_in_combat,
+        "sneaking": me.is_sneaking,
+        "sitting": me.sit_sleep_state == SIT_SLEEP_SITTING,
+        "swimming": me.is_swimming,
+        "weapon drawn": me.is_weapon_drawn,
+        "riding": more.is_on_mount,
+        "overloaded": more.is_over_encumbered,
+        "trespassing": more.is_trespassing,
+    }
+    return Me(
+        place=world.cell_name or world.location_name or world.worldspace_name,
+        hour=world.game_hour,
+        health=me.health_pct,
+        magicka=me.magicka_pct,
+        stamina=me.stamina_pct,
+        gold=me.gold_count,
+        right_hand=_form_name(more.equipped_right_form_id),
+        left_hand=_form_name(more.equipped_left_form_id),
+        states=tuple(name for name, on in states.items() if on),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Happening:
+    """One thing that happened near the player. `form_id` is who or what it is about.
+
+    `kind`: "said", "came", "place", "hit", "fight", "death", "item", "quest" or "window".
+    """
+
+    seconds: float
+    kind: str
+    text: str
+    form_id: int = 0
+
+    def __str__(self) -> str:
+        return f"{self.seconds:.0f}s {self.text}"
+
+
+class Watch:
+    """Remembers what happens around the player, from `watch`."""
+
+    def __init__(self, near: float, limit: int) -> None:
+        self._near = near
+        self._news: deque[Happening] = deque(maxlen=max(1, limit))
+        self._began = time.monotonic()
+        self._names: dict[int, str] = {PLAYER_FORM_ID: "you"}
+        self._handlers = [
+            bus.subscribe("actor_hit", self._on_hit),
+            bus.subscribe("combat_state", self._on_combat),
+            bus.subscribe("actor_death", self._on_death),
+            bus.subscribe("container_changed", self._on_item),
+            bus.subscribe("quest_stage", self._on_quest),
+        ]
+        self._task = spawn_task(self._look(), name="player.watch")
+
+    def read(self) -> list[Happening]:
+        """What happened since the last `read`, oldest first."""
+        news = list(self._news)
+        self._news.clear()
+        return news
+
+    def stop(self) -> None:
+        for handler in self._handlers:
+            bus.unsubscribe(handler)
+        self._handlers.clear()
+        self._task.cancel()
+
+    def __enter__(self) -> Watch:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.stop()
+
+    def _add(self, kind: str, text: str, form_id: int = 0) -> None:
+        if not any(n.text == text for n in list(self._news)[-5:]):
+            self._news.append(Happening(time.monotonic() - self._began, kind, text, form_id))
+
+    def _name(self, actor: int) -> str:
+        if actor not in self._names:
+            ref = get_ref_details(actor) if actor else None
+            self._names[actor] = (ref.name if ref else "") or "somebody"
+        return self._names[actor]
+
+    def _on_hit(self, event: EventContext) -> None:
+        by, whom = int(event.payload["cause_id"]), int(event.payload["target_id"])
+        if PLAYER_FORM_ID in (by, whom):
+            other = whom if by == PLAYER_FORM_ID else by
+            self._add("hit", f"{self._name(by)} hit {self._name(whom)}", other)
+
+    def _on_combat(self, event: EventContext) -> None:
+        who, whom = int(event.payload["actor_id"]), int(event.payload["target_id"])
+        if event.payload["state"] == "combat":
+            self._add("fight", f"{self._name(who)} fights {self._name(whom)}", who)
+        elif event.payload["state"] == "none":
+            self._add("fight", f"{self._name(who)} stopped fighting", who)
+
+    def _on_death(self, event: EventContext) -> None:
+        if event.payload["dead"]:
+            who, by = int(event.payload["actor_id"]), int(event.payload["killer_id"])
+            self._add(
+                "death", f"{self._name(who)} died" + (f", by {self._name(by)}" if by else ""), who
+            )
+
+    def _on_item(self, event: EventContext) -> None:
+        at = event.payload
+        got = int(at["new_container_id"]) == PLAYER_FORM_ID
+        if got or int(at["old_container_id"]) == PLAYER_FORM_ID:
+            item = int(at["item_id"])
+            name = _form_name(item) or f"0x{item:X}"
+            self._add("item", f"{'got' if got else 'lost'} {abs(int(at['count']))} {name}", item)
+
+    def _on_quest(self, event: EventContext) -> None:
+        quest = get_quest(int(event.payload["quest_id"]))
+        if quest is not None and quest.name:  # the nameless ones are the game's own machinery
+            self._add("quest", f"quest {quest.name}: {event.payload['stage']}", quest.form_id)
+
+    async def _look(self) -> None:
+        place, windows, near, said = "", frozenset[str](), set[int](), set[tuple[int, str]]()
+        turn = 0
+        while True:
+            ui = get_ui()
+            if ui is not None:
+                lines = {(who, text) for who, text in ui.subtitles if text}
+                for who, text in ui.subtitles:
+                    if (who, text) in lines - said:
+                        self._add("said", f"{self._name(who)}: {text}", who)
+                said = lines
+                if ui.is_paused and frozenset(ui.menus) != windows:
+                    self._add("window", f"window {ui.menus[-1] if ui.menus else ''}")
+                windows = frozenset(ui.menus) if ui.is_paused else frozenset()
+            world = get_world() if turn % 3 == 0 else None
+            if world is not None:
+                here = world.cell_name or world.location_name or world.worldspace_name
+                if place and here and here != place:
+                    self._add("place", f"you are in {here}")
+                place = here or place
+                people = (
+                    get_references_in_range(PLAYER_FORM_ID, self._near, 32, actors_only=True) or []
+                )
+                now = {r.form_id for r in people if r.form_id != PLAYER_FORM_ID and not r.is_dead}
+                if turn:  # those who were here from the start did not come
+                    for ref in people:
+                        if ref.form_id in now - near:
+                            self._names[ref.form_id] = ref.name or "somebody"
+                            self._add("came", f"{self._names[ref.form_id]} is near", ref.form_id)
+                near = now
+            turn += 1
+            await _wait(0.4)
+
+
+def watch(near: float = 350.0, *, limit: int = 200) -> Watch:
+    """Start remembering what happens around the player: who spoke, came near, struck or died, what
+    was taken or given, where the player got to. `read()` it now and then, `stop()` it at the end.
+    """
+    return Watch(near, limit)
 
 
 # -- Walking ---------------------------------------------------------------------------------
@@ -463,6 +688,7 @@ async def _walk(target: Place, reach: float, sprint: bool, end: float) -> Walk:
     """Walk to a target in the same place, following it when it moves."""
     points: list[Vec3] = []
     planned: Vec3 | None = None
+    began = 0.0
     step = stuck = 0
     best, since = math.inf, time.monotonic()
     while True:
@@ -486,11 +712,14 @@ async def _walk(target: Place, reach: float, sprint: bool, end: float) -> Walk:
             if path is None or not path.points:
                 return Walk("no way", left)
             points, planned, step = [*path.points, *([goal] if path.reachable else [])], goal, 0
-            best, since = math.inf, time.monotonic()
+            best, since, began = math.inf, time.monotonic(), left
         while step < len(points) and _is_behind(me.pos, points, step):
             step, best = step + 1, math.inf
         if step >= len(points):
-            return Walk("no way", left)
+            if left > began - 300.0:
+                return Walk("no way", left)
+            planned = None  # more of the world is loaded now: look for the next part of the way
+            continue
         to = points[step]
         ahead, yaw = _flat(me.pos, to), math.atan2(to.x - me.pos.x, to.y - me.pos.y)
         now = time.monotonic()
@@ -533,16 +762,11 @@ class _Hands:
 _hands = _Hands()
 
 
-def _door_to(place: int) -> int:
-    """The nearest door that leads to a place, or 0."""
-    doors = get_references_in_range(PLAYER_FORM_ID, 20000.0, 256, base_form_types=[_DOOR]) or []
-    near = []
-    for door in doors:
-        here = get_ref_details(door.form_id)
-        there = get_ref_details(here.leads_to_form_id) if here and here.leads_to_form_id else None
-        if there is not None and _place_of(there) == place:
-            near.append((door.distance, door.form_id))
-    return min(near)[1] if near else 0
+def _route(target: int) -> list[int] | None:
+    """Doors between the player and a reference; empty in one place, None when there is no way."""
+    find_route = getattr(get_backend(), "find_door_route", None)
+    route = find_route(PLAYER_FORM_ID, target) if find_route else None
+    return None if route is None else [int(door) for door in route]
 
 
 async def go(
@@ -550,9 +774,11 @@ async def go(
 ) -> Walk:
     """Walk to a reference or a point over the navmesh, following a target that moves.
 
-    A reference in another place is reached through a door that leads straight there. The keys are
-    released however it ends. Not for a player on a horse.
+    A reference in another place is reached through as many doors as it takes, except locked ones.
+    The keys are released however it ends. Not for a player on a horse.
     """
+    if isinstance(target, str):
+        target = find(target)
     end = time.monotonic() + timeout
     me = get_actor(PLAYER_FORM_ID)
     if me is not None and me.sit_sleep_state >= SIT_SLEEP_SITTING:
@@ -562,14 +788,13 @@ async def go(
         if me is not None and me.sit_sleep_state >= SIT_SLEEP_SITTING:
             return Walk("seated")
     if isinstance(target, int):
-        ref, here = get_ref_details(target), get_ref_details(PLAYER_FORM_ID)
-        if ref is None or here is None:
+        if get_ref_details(target) is None:
             return Walk("gone")
-        if _place_of(ref) != _place_of(here):
-            door = _door_to(_place_of(ref))
-            if not door:
-                return Walk("no door")
-            passed = await go_through(door, sprint=sprint, timeout=timeout)
+        route = _route(target)
+        if route is None:
+            return Walk("no door")
+        for door in route:
+            passed = await go_through(door, sprint=sprint, timeout=end - time.monotonic())
             if not passed:
                 return passed
     try:
@@ -578,8 +803,10 @@ async def go(
         _hands.release()
 
 
-async def go_through(door: int, *, sprint: bool = True, timeout: float = 60.0) -> Walk:
+async def go_through(door: int | str, *, sprint: bool = True, timeout: float = 60.0) -> Walk:
     """Walk to a door, open it and wait until the player stands on the other side."""
+    if isinstance(door, str):
+        door = find(door)
     end = time.monotonic() + timeout
     came = await go(door, reach=130.0, sprint=sprint, timeout=timeout)
     here = get_ref_details(PLAYER_FORM_ID)
@@ -603,8 +830,10 @@ async def go_through(door: int, *, sprint: bool = True, timeout: float = 60.0) -
     return Walk("timeout")
 
 
-async def use(ref: int, *, timeout: float = 60.0) -> Walk:
+async def use(ref: int | str, *, timeout: float = 60.0) -> Walk:
     """Walk to a thing and activate it: a lever, a chair, a book, an item lying around."""
+    if isinstance(ref, str):
+        ref = find(ref)
     came = await go(ref, timeout=timeout)
     if came:
         await look_at(ref)
@@ -629,31 +858,74 @@ async def _draw() -> bool:
     return False
 
 
+_SWINGS = ("weapon_swing", "spell_cast", "spell_fire")
+
+
+class _Deeds:
+    """Counts what the player's character really does, as the game reports it."""
+
+    def __init__(self, *names: str) -> None:
+        self.count = 0
+        self._names = names
+        self._id = 0
+
+    def __enter__(self) -> _Deeds:
+        self._id = bus.subscribe("actor_action", self._note)
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        bus.unsubscribe(self._id)
+
+    def _note(self, event: EventContext) -> None:
+        at = event.payload
+        if at.get("actor_id") == PLAYER_FORM_ID and at.get("action_name") in self._names:
+            self.count += 1
+
+    async def reach(self, count: int, seconds: float) -> bool:
+        """Wait until there were this many."""
+        end = time.monotonic() + seconds
+        while self.count < count and time.monotonic() < end:
+            await _wait(0.05)
+        return self.count >= count
+
+
 async def attack(target: Place | None = None, *, times: int = 1, power: bool = False) -> bool:
-    """Swing the weapon in the right hand, at a target if given. Draws it first."""
+    """Swing the weapon in the right hand, at a target if given. Draws it first.
+
+    True when the character swung every time, whether it hit or not.
+    """
     if not await _draw():
         return False
-    for _ in range(max(1, times)):
-        if target is not None and not await look_at(target):
-            return False
-        await press("attack", 0.7 if power else 0.0)
-        await _wait(1.0 if power else 0.6)
+    if isinstance(target, str):
+        target = find(target)
+    with _Deeds(*_SWINGS) as deeds:
+        for _ in range(max(1, times)):
+            if target is not None and not await look_at(target):
+                return False
+            before = deeds.count
+            await press("attack", 0.7 if power else 0.0)
+            if not await deeds.reach(before + 1, 1.5):
+                return False
+            await _wait(0.8 if power else 0.4)
     return True
 
 
-async def fight(target: int, *, ranged: bool = False, timeout: float = 60.0) -> bool:
+async def fight(target: int | str, *, ranged: bool = False, timeout: float = 60.0) -> bool:
     """Fight an actor until it is dead (then True): keep close to it, or shoot when `ranged`."""
+    if isinstance(target, str):
+        target = find(target)
     end = time.monotonic() + timeout
-    blows = 0
+    blows = missed = 0
     while time.monotonic() < end:
         foe, me, ui = get_actor(target), get_player(), get_ui()
         if foe is not None and foe.is_dead:
             return True
         if foe is None or me is None or me.health <= 0.0 or (ui is not None and ui.is_paused):
             return False
+        if missed > 4:  # nothing to strike with, or held by an animation
+            return False
         if ranged:
-            if not await shoot(target):
-                return False
+            missed = 0 if await shoot(target) else missed + 1
             continue
         if _flat(me.pos, foe.pos) > 140.0:
             left = max(0.5, min(4.0, end - time.monotonic()))
@@ -661,30 +933,48 @@ async def fight(target: int, *, ranged: bool = False, timeout: float = 60.0) -> 
             if not walk and walk.reason not in ("timeout", "stuck", "no way"):
                 return False
         blows += 1
-        if not await attack(target, power=blows % 4 == 0):
-            return False
+        missed = 0 if await attack(target, power=blows % 4 == 0) else missed + 1
     return False
 
 
 async def shoot(target: Place | None = None, *, draw_time: float = 1.6) -> bool:
-    """Draw the bow in hand (or load a crossbow), aim and let go. Aims straight at the target."""
+    """Draw the bow in hand (or load a crossbow), aim and let go. Aims straight at the target.
+
+    True when the arrow left the bow.
+    """
     if not await _draw() or not (key := key_of("attack")):
         return False
-    with holding(key):
-        await _wait(max(0.3, draw_time - 0.4))
-        if target is not None:
-            await look_at(target)
+    with _Deeds("bow_release") as deeds:
+        with holding(key):
+            await _wait(max(0.3, draw_time - 0.4))
+            if target is not None:
+                await look_at(target)
+        shot = await deeds.reach(1, 1.0)
     await _wait(0.6)
-    return True
+    return shot
 
 
 async def block(seconds: float = 1.0) -> bool:
-    return await _draw() and await press("block", seconds)
+    """Hold the block. True when the character did raise it."""
+    if not await _draw() or not (key := key_of("block")):
+        return False
+    raised = False
+    end = time.monotonic() + seconds
+    with holding(key):
+        while time.monotonic() < end:
+            await _wait(0.1)
+            me = None if raised else get_actor_extended(PLAYER_FORM_ID)
+            raised = raised or (me is not None and me.is_blocking)
+    return raised
 
 
 async def shout(seconds: float = 1.2) -> bool:
-    """Use the equipped shout or power. Held longer, the shout has more words."""
-    return await press("shout", seconds)
+    """Use the equipped shout or power. Held longer, the shout has more words.
+
+    True when the voice was used: not while it recovers, nor with nothing equipped.
+    """
+    with _Deeds("voice_cast", "voice_fire") as deeds:
+        return await press("shout", seconds) and await deeds.reach(1, 1.5)
 
 
 async def jump() -> bool:
@@ -839,7 +1129,7 @@ def drop(item_id: int, count: int = 1) -> bool:
     return True
 
 
-async def loot(ref: int, *, timeout: float = 60.0) -> bool:
+async def loot(ref: int | str, *, timeout: float = 60.0) -> bool:
     """Walk to a container or a body and open it as the player does. Then `take`."""
     return bool(await use(ref, timeout=timeout)) and await _opened("ContainerMenu")
 
@@ -984,11 +1274,13 @@ class Talk:
         await self.leave()
 
 
-async def talk_to(npc: int, *, skip: bool = False, timeout: float = 60.0) -> Talk | None:
+async def talk_to(npc: int | str, *, skip: bool = False, timeout: float = 60.0) -> Talk | None:
     """Walk to an NPC and start a talk. None when it did not begin: an NPC may only greet.
 
     ``async with`` ends the talk when the block is left.
     """
+    if isinstance(npc, str):
+        npc = find(npc)
     if not await go(npc, reach=130.0, timeout=timeout):
         return None
     talk = Talk(npc)

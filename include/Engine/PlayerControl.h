@@ -74,6 +74,10 @@ namespace SPF::Engine::PlayerControl
 	bool SetFirstPerson(bool a_first);
 	bool SetGameSpeed(float a_multiplier);
 
+	/// Load doors to pass, in order, to get from one reference to another; empty when both are in
+	/// one place, nullopt when there is no way. Locked doors are not used.
+	std::optional<std::vector<RE::FormID>> FindDoorRoute(RE::FormID a_from, RE::FormID a_to);
+
 	/// Code of the key bound to a control, as Papyrus `Input` takes it, or 0.
 	std::uint32_t GetControlKey(std::string a_control);
 

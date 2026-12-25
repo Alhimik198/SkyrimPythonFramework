@@ -569,6 +569,26 @@ class InMemoryAiMixin:
         keys = {"Forward": 17, "Jump": 57, "Sprint": 56, "Sneak": 29, "Ready Weapon": 19}
         return keys.get(control, 256)
 
+    def find_door_route(self, start: int, goal: int) -> list[int] | None:
+        def place(ref: int) -> int:
+            at = self.ref_details.get(ref, {})
+            return int(at.get("worldspace_form_id", 0) or at.get("cell_form_id", 0))
+
+        routes: list[tuple[int, list[int]]] = [(place(start), [])]
+        seen = set()
+        while routes:
+            here, route = routes.pop(0)
+            if here == place(goal):
+                return route
+            if here in seen:
+                continue
+            seen.add(here)
+            for door, at in self.ref_details.items():
+                beyond = int(at.get("leads_to_form_id", 0))
+                if beyond and place(door) == here and not at.get("is_locked"):
+                    routes.append((place(beyond), [*route, door]))
+        return None
+
     def player_hold_button(self, button: int, down: bool) -> bool:
         self.mutations.append(("player_hold_button", (button, down)))
         return True

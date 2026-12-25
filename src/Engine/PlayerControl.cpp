@@ -3,6 +3,9 @@
 #include "Engine/GameThreadDispatcher.h"
 #include "Engine/ObjectHandle.h"
 
+#include <queue>
+#include <unordered_map>
+
 namespace SPF::Engine::PlayerControl
 {
 	namespace
@@ -342,5 +345,102 @@ namespace SPF::Engine::PlayerControl
 			button.wanted = false;
 			button.since = {};
 		}
+	}
+
+	namespace
+	{
+		/// The worldspace outdoors, else the cell. Works for references that are not loaded.
+		RE::FormID PlaceOf(const RE::TESObjectREFR* a_ref)
+		{
+			if (const auto* world = a_ref->GetWorldspace(); world) return world->GetFormID();
+			const auto* cell = a_ref->GetParentCell() ? a_ref->GetParentCell() : a_ref->GetSaveParentCell();
+			return cell ? cell->GetFormID() : 0;
+		}
+
+		struct Gate
+		{
+			RE::FormID   id{ 0 };
+			RE::NiPoint3 pos;       // of the door
+			RE::FormID   leadsTo{ 0 };
+			RE::NiPoint3 exit;      // of the door on the other side
+		};
+
+		std::unordered_map<RE::FormID, std::vector<Gate>> AllGates()
+		{
+			std::unordered_map<RE::FormID, std::vector<Gate>> out;
+			std::vector<const RE::TESObjectREFR*>             doors;
+			{
+				const auto& [map, lock] = RE::TESForm::GetAllForms();
+				if (!map) return out;
+				const RE::BSReadLockGuard guard{ lock };
+				for (const auto& [id, form] : *map) {
+					const auto* ref = form && form->Is(RE::FormType::Reference) ? form->As<RE::TESObjectREFR>() : nullptr;
+					const auto* base = ref ? ref->GetBaseObject() : nullptr;
+					if (base && base->Is(RE::FormType::Door)) doors.push_back(ref);
+				}
+			}
+			for (const auto* door : doors) {
+				const auto* teleport = door->extraList.GetByType<RE::ExtraTeleport>();
+				if (!teleport || !teleport->teleportData || door->IsDisabled() || door->IsDeleted() || door->IsLocked()) continue;
+				const auto exit = teleport->teleportData->linkedDoor.get();
+				if (!exit) continue;
+				const auto from = PlaceOf(door), to = PlaceOf(exit.get());
+				if (from && to && from != to) out[from].push_back({ door->GetFormID(), door->GetPosition(), to, exit->GetPosition() });
+			}
+			return out;
+		}
+	}
+
+	std::optional<std::vector<RE::FormID>> FindDoorRoute(RE::FormID a_from, RE::FormID a_to)
+	{
+		using Route = std::optional<std::vector<RE::FormID>>;
+		return Ask<Route>("FindDoorRoute", [a_from, a_to]() -> Route {
+			constexpr float kDoor = 1500.0f;  // a door costs as much as this walk
+
+			const auto* from = ObjectHandle::ResolveRefrByIdOnGameThread(a_from);
+			const auto* to = ObjectHandle::ResolveRefrByIdOnGameThread(a_to);
+			if (!from || !to) return std::nullopt;
+			const auto start = PlaceOf(from), goal = PlaceOf(to);
+			if (!start || !goal) return std::nullopt;
+			if (start == goal) return std::vector<RE::FormID>{};
+
+			struct Step
+			{
+				float        cost{ 0.0f };
+				RE::FormID   before{ 0 };
+				RE::FormID   place{ 0 };
+				RE::NiPoint3 pos;
+				bool         closed{ false };
+			};
+			using Item = std::pair<float, RE::FormID>;  // the door just passed; 0 = the start
+			const auto                                                       gates = AllGates();
+			std::unordered_map<RE::FormID, Step>                             steps;
+			std::priority_queue<Item, std::vector<Item>, std::greater<Item>> open;
+			steps[0] = { 0.0f, 0, start, from->GetPosition() };
+			open.push({ 0.0f, 0 });
+			while (!open.empty()) {
+				const auto id = open.top().second;
+				open.pop();
+				auto& step = steps[id];
+				if (std::exchange(step.closed, true)) continue;
+				if (step.place == goal) {
+					std::vector<RE::FormID> route;
+					for (auto at = id; at != 0; at = steps[at].before) route.push_back(at);
+					std::ranges::reverse(route);
+					return route;
+				}
+				const auto here = gates.find(step.place);
+				if (here == gates.end()) continue;
+				const Step now = step;  // the map may move while it grows
+				for (const auto& gate : here->second) {
+					const float cost = now.cost + now.pos.GetDistance(gate.pos) + kDoor;
+					const auto  known = steps.find(gate.id);
+					if (known != steps.end() && known->second.cost <= cost) continue;
+					steps[gate.id] = { cost, id, gate.leadsTo, gate.exit };
+					open.push({ cost, gate.id });
+				}
+			}
+			return std::nullopt;
+		}).value_or(std::nullopt);
 	}
 }
