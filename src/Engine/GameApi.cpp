@@ -1480,6 +1480,10 @@ namespace SPF::Engine
 					return NearbyRefSnapshot{};
 				}
 				auto spawned = anchor->PlaceObjectAtMe(boundObj, a_forcePersist);
+				if (spawned && spawned->IsDeleted()) {
+					// Now and then the game hands out a reference it has already given up.
+					spawned = anchor->PlaceObjectAtMe(boundObj, a_forcePersist);
+				}
 				if (!spawned || spawned->IsDeleted()) {
 					logger::warn("[GameApi] The game placed nothing for {:08X} at {:08X}{}", a_baseFormId, a_anchorId,
 						spawned ? " (already deleted)" : "");

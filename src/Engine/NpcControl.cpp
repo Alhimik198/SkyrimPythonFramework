@@ -386,6 +386,40 @@ namespace SPF::Engine
 			static inline REL::Relocation<decltype(thunk)> func;
 		};
 
+		// Every death ends here, whichever way the engine came to it. The checks before it read flags
+		// that the engine rewrites, so the last word is ours.
+		struct KillHook
+		{
+			static void thunk(RE::Actor* a_this, RE::Actor* a_attacker, float a_damage, bool a_sendEvent, bool a_ragdoll)
+			{
+				Hot hot;
+				if (!ReadHot(a_this, hot) || hot.guard == Guard::kNatural || hot.guard == Guard::kNeither ||
+					(hot.guard == Guard::kProtected && a_attacker && a_attacker->IsPlayerRef())) {
+					func(a_this, a_attacker, a_damage, a_sendEvent, a_ragdoll);
+					return;
+				}
+				const auto* base = a_this->GetActorBase();
+				if (!base || base->GetFormID() != hot.guardBase) {  // a reused temporary id
+					logger::warn("[NpcControl] {:08X} dies: its base {:08X} is not the protected {:08X}", a_this->GetFormID(),
+						base ? base->GetFormID() : 0, hot.guardBase);
+					func(a_this, a_attacker, a_damage, a_sendEvent, a_ragdoll);
+					return;
+				}
+				ApplyGuard(a_this, hot);
+				auto*       values = a_this->AsActorValueOwner();
+				const float health = values->GetActorValue(RE::ActorValue::kHealth);
+				const float floor = std::max(1.0f, values->GetPermanentActorValue(RE::ActorValue::kHealth) * 0.1f);
+				if (health < floor) {
+					values->RestoreActorValue(RE::ActorValue::kHealth, floor - health);
+				}
+				static std::atomic<std::uint64_t> next{ 0 };
+				if (const auto now = NowMs(); now >= next.exchange(now + 1000)) {
+					logger::info("[NpcControl] {:08X} is kept alive (health was {:.0f})", a_this->GetFormID(), health);
+				}
+			}
+			static inline REL::Relocation<decltype(thunk)> func;
+		};
+
 		// ------------------------------------------------------------------
 		// Combat block: Actor::StartCombat first asks IsDead(true) about the actor itself. Only that
 		// one call (matched by return address) is answered "dead", so the fight never starts.
@@ -1074,6 +1108,10 @@ namespace SPF::Engine
 			}
 			UpdateHook::func = slots[0xAD];
 			charVt.write_vfunc(0xAD, UpdateHook::thunk);
+			if (!REL::Module::IsVR()) {
+				KillHook::func = slots[0x10E];
+				charVt.write_vfunc(0x10E, KillHook::thunk);
+			}
 			mask |= kPackage | kSneak;
 
 			REL::Relocation<std::uintptr_t> packageVt{ RE::VTABLE_TESPackage[0] };

@@ -3,6 +3,7 @@
 
 ## Unreleased — The Elder Python Scrolls
 - **`spf.player`: scripts play for the player.** `go` (follows a moving target, steps around obstacles, passes doors), `look_at`, `attack`, `shoot`, `block`, `shout`, `sneak`, `talk_to` with lines to choose, `loot` / `take` / `put`, `buy` / `sell` (also in the window of EleriumUI, with its SPF bridge), `use_item`, `drop`; `get_ui` tells which windows are open, `answer` presses a button of a message box; `set_game_speed`.
+- `set_essential` and `set_protected` have the last word when an NPC is about to die: it stays alive with a tenth of its health.
 - Fixed a crash: deleting an NPC right after spawning it. `delete_reference` now lets its model load and hides it first.
 - A query that timed out no longer runs later, so `place_at_me` cannot leave an NPC that no script knows about.
 - **The library reloads itself**: edits in `lib/spf` apply in the running game, and a version that fails to start is rolled back.
