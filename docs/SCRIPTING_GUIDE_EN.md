@@ -1015,6 +1015,7 @@ def eat(npc_id: int, food_id: int) -> bool:
 - Tried on NPCs standing and on an ordinary chair. Who drinks on a seat must finish first: `stop_animation`. On a bar stool it does not start: let the NPC get up. The mod looks at the pose once, so check `get_active_clips` after 2 seconds (a file `EAS_…`); if it is not there, remove the effect (`dispel_spell`), try once more, then play a vanilla one.
 - A standing NPC eats on the move and walks off: call `hold_position` for the meal.
 - Do not send `EasStart` yourself: there is no food in hand, and a seated NPC stands up.
+- **Mods made for the player ask the player, whoever eats.** For 25 dishes (stews, steaks) this mod shows the window `Use a table?`, which pauses the game. Its settings are `aaGlvMenuChair` and `aaGlvMenuTable`: 1 asks, 2 always uses tableware. Set 2 while the meal starts (`set_global_value`), then put the old value back, before `game_saving` too. An example: `tavern_meals/food_in_hand.py`.
 
 ---
 
