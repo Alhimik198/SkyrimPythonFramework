@@ -90,6 +90,20 @@ namespace SPF::Engine
 		};
 	}
 
+	namespace
+	{
+		/// The plugin a form comes from, by its id. TESForm::GetFile(0) names the last plugin that
+		/// changes it for things placed in cells, and by that name the form is not found again.
+		const RE::TESFile* OwnFile(RE::FormID a_id)
+		{
+			auto* data = RE::TESDataHandler::GetSingleton();
+			const auto index = a_id >> 24;
+			if (!data || index == 0xFF) return nullptr;
+			if (index == 0xFE) return data->LookupLoadedLightModByIndex(static_cast<std::uint16_t>((a_id >> 12) & 0xFFF));
+			return data->LookupLoadedModByIndex(static_cast<std::uint8_t>(index));
+		}
+	}
+
 	FormIdentity ObjectHandle::DescribeFormOnGameThread(const RE::TESForm* a_form)
 	{
 		FormIdentity out;
@@ -103,9 +117,9 @@ namespace SPF::Engine
 		if (const char* nm = a_form->GetName(); nm) {
 			out.name = nm;
 		}
-		if (const auto* file = a_form->GetFile(0); file && file->GetFilename().data()) {
+		if (const auto* file = OwnFile(out.formId); file && file->GetFilename().data()) {
 			out.pluginName = std::string(file->GetFilename());
-			out.localFormId = a_form->GetLocalFormID();
+			out.localFormId = out.formId & (out.formId >> 24 == 0xFE ? 0xFFFu : 0xFFFFFFu);
 		} else {
 			out.pluginName = "Dynamic";
 			out.localFormId = out.formId;

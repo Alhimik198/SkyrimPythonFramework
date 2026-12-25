@@ -11,6 +11,7 @@
 - `stop_animation` ends animations of mods; `BorrowedNpc.perform` takes several names.
 - `get_form_details(...).consume_as`: food, drink, potion or poison, in any language of the game.
 - Under Mod Organizer 2 a file added to a module while the game runs is found without a restart.
+- Fix: `stable_key` of things placed in cells names the plugin they come from, not the last one that changes them; before, such a key could not be resolved.
 - `FormDetailsSnapshot.model`, `get_game_language()`, `Batch.lookup_form_by_mod_and_id`.
 - `reach_for` (experimental): an NPC stretches out an arm to a point, seated or standing, without any animation file.
 - `WorldSnapshot.cell_owner_form_id`, `FactionRank.is_vendor`, `FormDetailsSnapshot.furniture_use`: find staff and seats in any inn, without keywords of other mods.
