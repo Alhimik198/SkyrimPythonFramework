@@ -556,8 +556,8 @@ class InMemoryAiMixin:
     def player_open_barter(self, actor_id: int) -> bool:
         return self._record_ai("player_open_barter", actor_id)
 
-    def player_look(self, yaw: float, pitch: float) -> bool:
-        return self._record_ai("player_look", yaw, pitch)
+    def player_look(self, yaw: float, pitch: float, glide: float) -> bool:
+        return self._record_ai("player_look", yaw, pitch, glide)
 
     def player_view(self, first: bool) -> bool:
         return self._record_ai("player_view", first)

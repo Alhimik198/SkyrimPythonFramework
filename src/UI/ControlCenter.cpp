@@ -2418,6 +2418,7 @@ namespace SPF::UI
 		Engine::ProjectileWatcher::GetSingleton()->OnFrame();
 		Engine::NpcControl::GetSingleton()->OnFrame();
 		Engine::GameApi::OnFrame();
+		Engine::PlayerControl::GlideOnFrame();
 		auto* self = GetSingleton();
 		self->MarkDirectInputAlive();
 		ScopedQueueHookGuard guard(self->inQueueHookDepth_);

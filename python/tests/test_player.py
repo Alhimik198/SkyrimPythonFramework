@@ -45,7 +45,7 @@ class Game:
             "leads_to_form_id": leads_to,
         }
 
-    def look(self, yaw: float, pitch: float) -> bool:
+    def look(self, yaw: float, pitch: float, glide: float) -> bool:
         self.yaw = yaw
         return True
 
@@ -442,3 +442,26 @@ def test_about_me_reads_well(game, monkeypatch) -> None:
     text = str(player.about_me())
     assert text.startswith("Inn, 02:30; health 100%") and text.endswith("overloaded")
     assert "right Iron Sword, left empty" in text
+
+
+def test_does_not_shoot_through_people(game, monkeypatch) -> None:
+    game.mock.player["is_weapon_drawn"] = True
+    game.place(NPC, 500.0, 0.0)
+    guard = SimpleNamespace(form_id=0x77, is_dead=False, pos=Vec3(250.0, 20.0, 0.0))
+    monkeypatch.setattr(player, "get_references_in_range", lambda *_a, **_k: [guard])
+    assert player._in_the_way(NPC) == 0x77
+    game.taps.clear()
+    assert game.run(player.shoot(NPC), 8.0) is False
+    assert game.taps == [player.key_of("draw")] and not game.held
+    guard.pos = Vec3(250.0, 200.0, 0.0)
+    assert player._in_the_way(NPC) == 0
+
+
+def test_the_way_is_smooth() -> None:
+    zigzag = [Vec3(i * 100.0, 40.0 * (-1) ** i, 0.0) for i in range(6)]
+    smooth = player._smooth(zigzag)
+    assert smooth[0] == zigzag[0] and smooth[-1] == zigzag[-1]
+    assert all(abs(p.y) < 1.0 for p in smooth[1:-1])
+    line = [Vec3(0.0, 0.0, 0.0), Vec3(100.0, 0.0, 0.0), Vec3(100.0, 200.0, 0.0)]
+    assert player._further(line[0], line, 1, 150.0) == Vec3(100.0, 50.0, 0.0)
+    assert player._further(line[0], line, 1, 999.0) == line[-1]

@@ -417,7 +417,7 @@
 - `invoke_menu(menu: 'str', path: 'str', *args: 'float | str | bool') -> 'Any'` — Call a function of an open menu's own script and return its number, text or flag.
 - `jump() -> 'bool'`
 - `key_of(control: 'str | int') -> 'int'` — Code of the key bound to a control now (`KEYS` or the game's own name), or 0.
-- `look(yaw: 'float', pitch: 'float' = 0.0) -> 'bool'` — Turn the player and the view; radians, `pitch` > 0 looks down.
+- `look(yaw: 'float', pitch: 'float' = 0.0, *, glide: 'float' = 0.0) -> 'bool'` — Turn the player and the view; radians, `pitch` > 0 looks down.
 - `look_around(radius: 'float' = 1500.0, *, limit: 'int' = 12) -> 'Around | None'` — What a person would notice: people, doors, containers, seats, plants and things nearby.
 - `look_at(target: 'Place') -> 'bool'` — Turn the view to a reference (its face, if it has one) or a point.
 - `loot(ref: 'int | str', *, timeout: 'float' = 60.0) -> 'bool'` — Walk to a container or a body and open it as the player does. Then `take`.

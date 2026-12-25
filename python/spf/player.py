@@ -297,9 +297,12 @@ async def press(control: str | int, seconds: float = 0.0) -> bool:
     return True
 
 
-def look(yaw: float, pitch: float = 0.0) -> bool:
-    """Turn the player and the view; radians, `pitch` > 0 looks down."""
-    return bool(get_backend().player_look(float(yaw), float(pitch)))
+def look(yaw: float, pitch: float = 0.0, *, glide: float = 0.0) -> bool:
+    """Turn the player and the view; radians, `pitch` > 0 looks down.
+
+    At once, or smoothly with `glide`: the view is there after about three times that many seconds.
+    """
+    return bool(get_backend().player_look(float(yaw), float(pitch), float(glide)))
 
 
 def set_first_person(first: bool = True) -> bool:
@@ -353,14 +356,15 @@ async def look_at(target: Place) -> bool:
     """Turn the view to a reference (its face, if it has one) or a point."""
     if isinstance(target, str):
         target = find(target)
-    for _ in range(3):  # the camera moves as it turns
+    for glide in (0.1, 0.1, 0.1, 0.0):  # the camera moves as it turns
         goal, camera = _spot(target, face=True), get_camera()
         if goal is None or camera is None:
             return False
         dx, dy = goal.x - camera.pos.x, goal.y - camera.pos.y
-        if not look(math.atan2(dx, dy), -math.atan2(goal.z - camera.pos.z, math.hypot(dx, dy))):
+        pitch = -math.atan2(goal.z - camera.pos.z, math.hypot(dx, dy))
+        if not look(math.atan2(dx, dy), pitch, glide=glide):
             return False
-        await _wait(0.12)
+        await _wait(0.12 if glide else 0.03)
     return True
 
 
@@ -504,7 +508,8 @@ def about_me() -> Me | None:
 class Happening:
     """One thing that happened near the player. `form_id` is who or what it is about.
 
-    `kind`: "said", "came", "place", "hit", "fight", "death", "item", "quest" or "window".
+    `kind`: "said", "came", "place", "hit", "fight", "death", "item", "quest",
+    "talk" or "window".
     """
 
     seconds: float
@@ -558,7 +563,9 @@ class Watch:
     def _name(self, actor: int) -> str:
         if actor not in self._names:
             ref = get_ref_details(actor) if actor else None
-            self._names[actor] = (ref.name if ref else "") or "somebody"
+            self._names[actor] = (ref.name if ref else "") or (
+                "somebody" if ref is None or ref.is_actor else "something"
+            )
         return self._names[actor]
 
     def _on_hit(self, event: EventContext) -> None:
@@ -596,6 +603,7 @@ class Watch:
 
     async def _look(self) -> None:
         place, windows, near, said = "", frozenset[str](), set[int](), set[tuple[int, str]]()
+        calm, talking = frozenset[str](), 0  # menus that are always there
         turn = 0
         while True:
             ui = get_ui()
@@ -605,8 +613,16 @@ class Watch:
                     if (who, text) in lines - said:
                         self._add("said", f"{self._name(who)}: {text}", who)
                 said = lines
-                if ui.is_paused and frozenset(ui.menus) != windows:
-                    self._add("window", f"window {ui.menus[-1] if ui.menus else ''}")
+                if ui.talking_to and ui.talking_to != talking:
+                    name = self._name(ui.talking_to)
+                    self._add("talk", f"a talk with {name} began", ui.talking_to)
+                talking = ui.talking_to
+                if not ui.is_paused:
+                    calm = frozenset(ui.menus)
+                elif not ui.is_open(_LOADING):
+                    for menu in ui.menus:
+                        if menu not in calm | windows | _BACKDROP:
+                            self._add("window", f"window {menu}")
                 windows = frozenset(ui.menus) if ui.is_paused else frozenset()
             world = get_world() if turn % 3 == 0 else None
             if world is not None:
@@ -658,10 +674,10 @@ def _place_of(ref: RefDetailsSnapshot) -> int:
     return ref.worldspace_form_id or ref.cell_form_id
 
 
-async def _step_aside(yaw: float, side: float) -> None:
-    look(yaw + side)
+async def _step_aside(yaw: float, side: float, seconds: float) -> None:
+    look(yaw + side, glide=0.06)
     with holding("forward"):
-        await _wait(0.5)
+        await _wait(seconds)
         await press("jump")
         await _wait(0.3)
 
@@ -675,10 +691,39 @@ def _is_behind(at: Vec3, points: Sequence[Vec3], step: int) -> bool:
     return away < 170.0 and _flat(at, points[step + 1]) < _flat(point, points[step + 1])
 
 
+def _smooth(points: Sequence[Vec3]) -> list[Vec3]:
+    """The same way without the zigzag between the middles of the triangles it crosses."""
+    out = list(points)
+    for i in range(1, len(points) - 1):
+        a, b, c = points[i - 1 : i + 2]
+        out[i] = Vec3(
+            *((p + 2.0 * q + r) / 4.0 for p, q, r in zip(_xyz(a), _xyz(b), _xyz(c), strict=True))
+        )
+    return out
+
+
+def _xyz(point: Vec3) -> tuple[float, float, float]:
+    return point.x, point.y, point.z
+
+
+def _further(at: Vec3, points: Sequence[Vec3], step: int, reach: float) -> Vec3:
+    """The point `reach` ahead along the way: people look there, not at their feet."""
+    here = at
+    for point in points[step:]:
+        far = _flat(here, point)
+        if far >= reach:
+            part = reach / far
+            return Vec3(*(p + (q - p) * part for p, q in zip(_xyz(here), _xyz(point), strict=True)))
+        reach -= far
+        here = point
+    return points[-1]
+
+
 async def _walk(target: Place, reach: float, sprint: bool, end: float) -> Walk:
     """Walk to a target in the same place, following it when it moves."""
     points: list[Vec3] = []
     planned: Vec3 | None = None
+    caught: Vec3 | None = None
     began = 0.0
     step = stuck = 0
     best, since = math.inf, time.monotonic()
@@ -702,7 +747,8 @@ async def _walk(target: Place, reach: float, sprint: bool, end: float) -> Walk:
             path = find_path(PLAYER_FORM_ID, goal)
             if path is None or not path.points:
                 return Walk("no way", left)
-            points, planned, step = [*path.points, *([goal] if path.reachable else [])], goal, 0
+            way = list(path.points) if stuck else _smooth(path.points)  # close to a wall: exactly
+            points, planned, step = [*way, *([goal] if path.reachable else [])], goal, 0
             best, since, began = math.inf, time.monotonic(), left
         while step < len(points) and _is_behind(me.pos, points, step):
             step, best = step + 1, math.inf
@@ -717,14 +763,22 @@ async def _walk(target: Place, reach: float, sprint: bool, end: float) -> Walk:
         if ahead < best - 5.0:
             best, since = ahead, now
         elif now - since > _WALL:
+            if caught is None or _flat(me.pos, caught) > 400.0:
+                caught, stuck = me.pos, 0  # another obstacle, not the same one again
             stuck += 1
-            if stuck > 6:
+            if stuck > 8:
                 return Walk("stuck", left)
             _hands.release()
-            await _step_aside(yaw, 2.3 if stuck % 2 else -2.3)
+            side = (2.3, -2.3, 1.4, -1.4)[(stuck - 1) % 4]  # back and aside, then along the wall
+            await _step_aside(yaw, side, 0.4 + 0.15 * stuck)
             planned = None
             continue
-        look(yaw)
+        if stuck and caught is not None and _flat(me.pos, caught) > 400.0:
+            stuck = 0
+        if not stuck:
+            aim = _further(me.pos, points, step, 180.0)
+            yaw = math.atan2(aim.x - me.pos.x, aim.y - me.pos.y)
+        look(yaw, glide=0.18)
         _hands.hold("forward")
         if sprint and left > _SPRINT_FROM:
             _hands.hold("sprint")
@@ -891,11 +945,14 @@ async def attack(target: Place | None = None, *, times: int = 1, power: bool = F
         target = find(target)
     with _Deeds(*_SWINGS) as deeds:
         for _ in range(max(1, times)):
-            if target is not None and not await look_at(target):
-                return False
             before = deeds.count
-            await press("attack", 0.7 if power else 0.0)
-            if not await deeds.reach(before + 1, 1.5):
+            for _ in range(3):  # a press while the last swing still ends is lost
+                if target is not None and not await look_at(target):
+                    return False
+                await press("attack", 0.7 if power else 0.1)  # a tap of one frame does nothing
+                if await deeds.reach(before + 1, 0.9):
+                    break
+            else:
                 return False
             await _wait(0.8 if power else 0.4)
     return True
@@ -928,17 +985,46 @@ async def fight(target: int | str, *, ranged: bool = False, timeout: float = 60.
     return False
 
 
+def _in_the_way(target: Place) -> int:
+    """Somebody alive who stands on the line between the player and a target, or 0."""
+    me, goal = get_player(), _spot(target)
+    if me is None or goal is None:
+        return 0
+    dx, dy, far = goal.x - me.pos.x, goal.y - me.pos.y, _flat(me.pos, goal)
+    if far < 1.0:
+        return 0
+    for ref in get_references_in_range(PLAYER_FORM_ID, far, 64, actors_only=True) or []:
+        if ref.form_id in (PLAYER_FORM_ID, target) or ref.is_dead:
+            continue
+        x, y = ref.pos.x - me.pos.x, ref.pos.y - me.pos.y
+        along, aside = (x * dx + y * dy) / far, abs(x * dy - y * dx) / far
+        level = me.pos.z + (goal.z - me.pos.z) * along / far  # height of the line there
+        if 0.0 < along < far - 60.0 and aside < 60.0 and abs(ref.pos.z - level) < 150.0:
+            return ref.form_id
+    return 0
+
+
 async def shoot(target: Place | None = None, *, draw_time: float = 1.6) -> bool:
     """Draw the bow in hand (or load a crossbow), aim and let go. Aims straight at the target.
 
-    True when the arrow left the bow.
+    True when the arrow left the bow. With somebody else on the line to the target it waits up to
+    3 s for a clear shot, then puts the arrow away.
     """
+    if isinstance(target, str):
+        target = find(target)
     if not await _draw() or not (key := key_of("attack")):
         return False
     with _Deeds("bow_release") as deeds:
         with holding(key):
             await _wait(max(0.3, draw_time - 0.4))
             if target is not None:
+                patience = time.monotonic() + 3.0
+                while _in_the_way(target):
+                    if time.monotonic() > patience:
+                        await press("draw")
+                        await _wait(0.5)
+                        return False
+                    await _wait(0.2)
                 await look_at(target)
         shot = await deeds.reach(1, 1.0)
     await _wait(0.6)

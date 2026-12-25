@@ -797,13 +797,13 @@ async def evening() -> None:
 
 - `await go(target, reach=120, sprint=True, timeout=90)`: walk to a reference or a point. It follows a moving target and steps around obstacles. Another place is reached through as many doors as it takes; locked ones are not used. A long way outdoors is found part by part as the world loads. Returns a `Walk`, which is true when the player arrived; otherwise `reason` tells what got in the way: `timeout`, `stuck`, `no way`, `no door`, `gone`, `seated`, `menu`.
 - `await go_through(door)`: pass a door and wait for the loading. `await use(ref)`: walk up and activate.
-- `await look_at(target)`: turn the view to a face, a thing or a point. `look(yaw, pitch)`: the same in radians. `set_first_person(True)`: first person view.
+- `await look_at(target)`: turn the view to a face, a thing or a point. `look(yaw, pitch)`: the same in radians, at once; `glide=0.2` turns smoothly, in about three times that many seconds. `set_first_person(True)`: first person view.
 
 - `look_around(1500)`: what is nearby: people, doors, containers, seats, plants, items. Each entry has `name`, `form_id`, `kind`, `distance`, `side` (`ahead`, `left`, `behind right`...), `in_sight` and `note` (`locked`, `sitting`, `fighting`, `dead`). `print(...)` gives a readable list, `.of("door")` keeps one kind. `in_sight` is checked only for what lies ahead.
 
 - A name works in place of a FormID: `await go("Hulda")`, `await talk_to("Hulda")`, `await loot("Barrel")`. `find("Hulda")` returns the FormID of the nearest thing with that name or a part of it, `0` when there is none nearby.
 - `about_me()`: where the character is, the hour, health, gold, what is in the hands, and states (`fighting`, `sneaking`, `overloaded`, `trespassing`...). `print(about_me())` gives one line.
-- `watch()`: remembers what happens around while the script is busy: who said what, came near, struck, died, what was taken or given, where you got to. `read()` returns what is new since the last time; `stop()` or leaving the `with` block ends it.
+- `watch()`: remembers what happens around while the script is busy: who said what, came near, struck, died, began a talk, what was taken or given, where you got to. `read()` returns what is new since the last time; `stop()` or leaving the `with` block ends it.
 
 ```python
 with player.watch() as news:
@@ -817,12 +817,12 @@ with player.watch() as news:
 - `await press("jump")`, `await press("attack", 0.7)`, `with holding("forward"):`. The names are in `player.KEYS`; the game's own control names and key codes work too. The key is the one the player has bound.
 - `await fight(target, timeout=60)`: fight until the target is dead, keeping close to it; `ranged=True` uses the bow. Returns `True` when the target is dead.
 - `await attack(target, times=3)`, `power=True` for a power attack; `await shoot(target)` with a bow; `await block(2.0)`; `await shout(1.2)`; `await sneak(True)`; `await jump()`.
-- `attack`, `shoot`, `block` and `shout` return `True` only when the game confirmed the swing, the shot, the raised block or the shout. That is not a hit: see the event `actor_hit`.
+- `attack`, `shoot`, `block` and `shout` return `True` only when the game confirmed the swing, the shot, the raised block or the shout. `shoot` holds the arrow while somebody else stands on the line to the target: it waits up to 3 s, then returns `False`. A sword hits everybody in front. `True` does not mean a hit: see the event `actor_hit`.
 
 **Windows**
 
 - `get_ui()`: what is open (`menus`), whether the game is paused (`is_paused`), the text of the message box (`message`) and its buttons (`buttons`), who the talk is with, the lines to say (`topics`) and the subtitles.
-- `answer("Yes")` or `answer(0)`: press a button of the message box. `await close_menus()`: close whatever is in the way. A message box then gets its first button.
+- `answer("Yes")` or `answer(0)`: press a button of the message box. `await close_menus()`: close whatever is in the way. Do not close a guard's talk about your arrest this way: the game takes it for resisting. A message box then gets its first button.
 - `show_menu("InventoryMenu")`: open or close a menu. `call_menu`, `invoke_menu`, `get_menu_value`, `set_menu_value`: direct access to a menu. Paths inside a menu depend on the interface mod.
 
 **Things**
