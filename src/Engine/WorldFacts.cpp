@@ -129,21 +129,18 @@ namespace SPF::Engine::WorldFacts
 	bool SaveGame(std::string a_name)
 	{
 		if (a_name.empty()) return false;
-		return Ask<bool>("SaveGame", [=]() {
-			auto* saves = RE::BGSSaveLoadManager::GetSingleton();
-			if (saves) saves->Save(a_name.c_str());
-			return saves != nullptr;
-		}).value_or(false);
+		return GameThreadDispatcher::GetSingleton()->PostMutation("SaveGame", [=]() {
+			if (auto* saves = RE::BGSSaveLoadManager::GetSingleton(); saves) saves->Save(a_name.c_str());
+		});
 	}
 
 	bool LoadGame(std::string a_name)
 	{
 		if (a_name.empty()) return false;
-		return Ask<bool>("LoadGame", [=]() {
-			auto* saves = RE::BGSSaveLoadManager::GetSingleton();
-			if (saves) saves->Load(a_name.c_str(), true);
-			return saves != nullptr;
-		}).value_or(false);
+		// Nobody waits: loading takes seconds, and the script may not live to see its end
+		return GameThreadDispatcher::GetSingleton()->PostMutation("LoadGame", [=]() {
+			if (auto* saves = RE::BGSSaveLoadManager::GetSingleton(); saves) saves->Load(a_name.c_str(), true);
+		}, false);
 	}
 
 	bool RunConsole(std::string a_command, RE::FormID a_target)

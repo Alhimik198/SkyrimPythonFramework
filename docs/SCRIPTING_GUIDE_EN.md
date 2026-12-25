@@ -1759,7 +1759,7 @@ Fields common to many events: `*_id` — FormID (0 if none); `*_is_player` — b
 | `weather_changed` | `weather_id`, `old_weather_id`, `kind` (`snow`, `rain`, `cloudy`, `clear`) |
 | `open_close` | a door or a chest: `ref_id`, `actor_id`, `opened`, `actor_is_player` |
 | `object_grabbed` | the player grabbed a thing or let go: `ref_id`, `grabbed` |
-| `npc_line` | an NPC began or ended a line of the game: `actor_id`, `info_id`, `started` |
+| `npc_line` | an NPC near by began or ended a line of the game: `actor_id`, `info_id`, `started` |
 | `sleep_end`, `wait_end` | `interrupted` |
 | `bleedout` | fell on a knee: `actor_id`, `actor_is_player` |
 | `tracked_stat` | a statistic of the game changed, like "Items Stolen", "Locks Picked": `stat`, `value` |

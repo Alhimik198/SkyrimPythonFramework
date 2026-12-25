@@ -96,7 +96,8 @@ namespace SPF::Engine::MoreEvents
 
 		void Tell(const RE::TESTopicInfoEvent& a)
 		{
-			if (!Wanted(kLine)) return;
+			// Preachers and talkers far away "speak" their lines all in one frame, unheard
+			if (!Wanted(kLine) || !a.speakerRef || !a.speakerRef->Is3DLoaded()) return;
 			Emit(kLine, { { "actor_id", Id(a.speakerRef) }, { "info_id", a.topicInfoFormID },
 							{ "started", a.type == RE::TESTopicInfoEvent::TopicInfoEventType::kTopicBegin } });
 		}

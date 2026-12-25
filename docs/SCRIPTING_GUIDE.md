@@ -1759,7 +1759,7 @@ my_module._ouch(ev)
 | `weather_changed` | `weather_id`, `old_weather_id`, `kind` (`snow`, `rain`, `cloudy`, `clear`) |
 | `open_close` | дверь или сундук: `ref_id`, `actor_id`, `opened`, `actor_is_player` |
 | `object_grabbed` | игрок схватил предмет или отпустил: `ref_id`, `grabbed` |
-| `npc_line` | NPC начал или закончил реплику игры: `actor_id`, `info_id`, `started` |
+| `npc_line` | NPC рядом начал или закончил реплику игры: `actor_id`, `info_id`, `started` |
 | `sleep_end`, `wait_end` | `interrupted` |
 | `bleedout` | упал на колено: `actor_id`, `actor_is_player` |
 | `tracked_stat` | статистика игры изменилась, например «Items Stolen», «Locks Picked»: `stat`, `value` |
