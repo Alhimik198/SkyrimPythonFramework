@@ -590,7 +590,7 @@
   - `from_dict(data: 'dict[str, Any]') -> 'RefDetailsSnapshot'`
 - **class `Vec3`** — Vec3(x: 'float', y: 'float', z: 'float')
   - `from_dict(data: 'dict[str, Any] | None') -> 'Vec3'`
-- **class `WorldSnapshot`** — WorldSnapshot(valid: 'bool', game_hour: 'float', days_passed: 'float', time_scale: 'float', weather_form_id: 'int', weather_editor_id: 'str', cell_form_id: 'int', cell_name: 'str', worldspace_form_id: 'int', worldspace_name: 'str', is_interior: 'bool' = False, location_form_id: 'int' = 0, location_name: 'str' = '', cell_owner_form_id: 'int' = 0)
+- **class `WorldSnapshot`** — WorldSnapshot(valid: 'bool', game_hour: 'float', days_passed: 'float', time_scale: 'float', weather_form_id: 'int', weather_editor_id: 'str', cell_form_id: 'int', cell_name: 'str', worldspace_form_id: 'int', worldspace_name: 'str', is_interior: 'bool' = False, location_form_id: 'int' = 0, location_name: 'str' = '', cell_owner_form_id: 'int' = 0, weather_kind: 'str' = '')
   - `from_dict(data: 'dict[str, Any]') -> 'WorldSnapshot'`
 - `BODY_NODES = {'head': 'NPC Head [Head]', 'chest': 'NPC Spine2 [Spn2]', 'pelvis': 'NPC Pelvis [Pelv]', 'left_hand': 'NPC L Hand [LHnd]', 'right_hand': 'NPC R Hand [RHnd]', 'left_foot': 'NPC L Foot [Lft ]', 'right_foot': 'NPC R Foot [Rft ]'}`
 - `TRAVEL_WALK = 0`

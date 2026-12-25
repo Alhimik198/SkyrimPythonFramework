@@ -1064,6 +1064,7 @@ f = spf.lookup_form_by_mod_and_id("Skyrim.esm", 0x012EB7)  # по плагину
 | отличить стул от кровати | ключи `ChairType…`: их раздаёт мод Sonders Keyword Distribution | `spf.get_form_details(furniture).furniture_use`: `"sit"`, `"sleep"`, `"lean"`; у стоек, котлов и стен есть ключ `FurnitureSpecial` |
 | узнать стол, полку, бочку | название или EditorID | файл модели: `"table" in spf.get_form_details(base).model.lower()`, он один на всех языках |
 | говорить на языке игрока | одни фразы на всех | `spf.get_game_language()` (`"russian"`, `"english"`…), запасной английский и выбор в настройках |
+| узнать, идёт ли снег | EditorID погоды | `spf.get_world().weather_kind`: `"snow"`, `"rain"`, `"cloudy"`, `"clear"` |
 | отличить напиток от еды | «эль», «вино» в названии | `spf.get_form_details(item).consume_as == "drink"` (ещё `"food"`, `"potion"`, `"poison"`) |
 | понять, что это таверна | слово «таверна» в названии | `"LocTypeInn" in spf.get_form_details(world.location_form_id).keywords` |
 | понять, что это еда | слова в названии | ключевое слово `VendorItemFood` |

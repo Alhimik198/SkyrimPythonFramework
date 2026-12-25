@@ -221,6 +221,7 @@ namespace
 		d["is_interior"] = a_world.isInterior;
 		d["location_form_id"] = a_world.locationFormId;
 		d["cell_owner_form_id"] = a_world.cellOwnerFormId;
+		d["weather_kind"] = a_world.weatherKind;
 		d["location_name"] = a_world.locationName;
 		return d;
 	}

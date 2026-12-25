@@ -521,6 +521,7 @@ class WorldSnapshot:
     location_form_id: int = 0
     location_name: str = ""
     cell_owner_form_id: int = 0  # faction or NPC (its base) whose place this is
+    weather_kind: str = ""  # "snow", "rain", "cloudy", "clear" or "" when the game does not say
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> WorldSnapshot:
@@ -539,6 +540,7 @@ class WorldSnapshot:
             location_form_id=int(data.get("location_form_id", 0)),
             location_name=str(data.get("location_name", "")),
             cell_owner_form_id=int(data.get("cell_owner_form_id", 0)),
+            weather_kind=str(data.get("weather_kind", "")),
         )
 
 

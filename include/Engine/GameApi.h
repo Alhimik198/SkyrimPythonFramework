@@ -223,6 +223,7 @@ namespace SPF::Engine
 		float       timeScale{ 0.0f };
 		RE::FormID  weatherFormId{ 0 };
 		std::string weatherEditorId;
+		std::string weatherKind;  // snow, rain, cloudy, clear or ""
 		RE::FormID  cellFormId{ 0 };
 		std::string cellName;
 		RE::FormID  worldspaceFormId{ 0 };

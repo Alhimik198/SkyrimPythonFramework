@@ -1064,6 +1064,7 @@ Players use different translations, so names are good for display only. Whatever
 | tell a chair from a bed | keywords `ChairType…`: the mod Sonders Keyword Distribution adds them | `spf.get_form_details(furniture).furniture_use`: `"sit"`, `"sleep"`, `"lean"`; counters, cooking pots and walls have the keyword `FurnitureSpecial` |
 | tell a table, a shelf, a barrel | its name or EditorID | the model file: `"table" in spf.get_form_details(base).model.lower()`, the same in every language |
 | speak the language of the player | one set of lines for all | `spf.get_game_language()` (`"russian"`, `"english"`…), English as the fallback, and a choice in the settings |
+| know that it snows | the EditorID of the weather | `spf.get_world().weather_kind`: `"snow"`, `"rain"`, `"cloudy"`, `"clear"` |
 | tell a drink from food | "ale", "wine" in the name | `spf.get_form_details(item).consume_as == "drink"` (also `"food"`, `"potion"`, `"poison"`) |
 | know that this is an inn | the word "inn" in the name | `"LocTypeInn" in spf.get_form_details(world.location_form_id).keywords` |
 | know that this is food | words in the name | the keyword `VendorItemFood` |

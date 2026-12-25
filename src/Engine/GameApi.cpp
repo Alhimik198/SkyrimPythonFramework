@@ -249,6 +249,13 @@ namespace SPF::Engine
 				}
 				if (auto* sky = RE::Sky::GetSingleton(); sky && sky->currentWeather) {
 					out.weatherFormId = sky->currentWeather->GetFormID();
+					using Kind = RE::TESWeather::WeatherDataFlag;
+					const auto& flags = sky->currentWeather->data.flags;
+					out.weatherKind = flags.any(Kind::kSnow) ? "snow" :
+					                  flags.any(Kind::kRainy) ? "rain" :
+					                  flags.any(Kind::kCloudy) ? "cloudy" :
+					                  flags.any(Kind::kPleasant) ? "clear" :
+					                                               "";
 					if (const char* ed = sky->currentWeather->GetFormEditorID(); ed) {
 						out.weatherEditorId = ed;
 					}
