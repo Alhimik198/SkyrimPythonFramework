@@ -18,6 +18,7 @@ from spf.actor_ai import (
     TRAVEL_WALK,
     clear_expression_override,
     clear_headtrack_target,
+    get_ref_details,
     move_to_nearest_navmesh,
     say_topic,
     set_expression,
@@ -25,7 +26,7 @@ from spf.actor_ai import (
     set_headtrack_target,
 )
 from spf.animation import play_animation, stop_animation
-from spf.api import emit_event, get_actor, is_in_dialogue_with_player
+from spf.api import emit_event, get_actor, is_in_dialogue_with_player, set_angle
 from spf.events import bus
 from spf.npc_control import (
     get_npc_ai_state,
@@ -38,7 +39,7 @@ from spf.npc_control import (
 )
 from spf.observe import get_active_clips, get_node_positions, get_recent_sounds
 from spf.tasks import sleep, wait_for_event
-from spf.types import SIT_SLEEP_SITTING, EventContext, Vec3
+from spf.types import PLAYER_FORM_ID, SIT_SLEEP_SITTING, EventContext, Vec3
 
 __all__ = ["BorrowedNpc", "NpcInterrupted", "NpcUnavailable", "borrow_npcs", "is_speaking"]
 
@@ -97,6 +98,17 @@ def _why_not(npc: int) -> str:
     if is_in_dialogue_with_player(npc):
         return "dialogue"
     return ""
+
+
+def _face_player(target: int | Sequence[float]) -> None:
+    here = get_actor(PLAYER_FORM_ID)
+    there: Any = target
+    if isinstance(target, int):
+        ref = get_ref_details(target)
+        there = (ref.pos.x, ref.pos.y) if ref else None
+    if here and there:
+        x, y = float(there[0]) - here.pos.x, float(there[1]) - here.pos.y
+        set_angle(PLAYER_FORM_ID, 0.0, 0.0, math.atan2(x, y))
 
 
 def _voice(npc: int, since: float) -> float:
@@ -191,7 +203,9 @@ class BorrowedNpc:
     async def face(self, target: int | Sequence[float]) -> None:
         """Turn the whole body there. Seated NPCs stay as they are: use `look_at` for them."""
         self.check()
-        if not self.is_seated and turn_to(self.form_id, target):
+        if self.form_id == PLAYER_FORM_ID:
+            _face_player(target)
+        elif not self.is_seated and turn_to(self.form_id, target):
             await self._result("npc_turn_end", 6.0)
 
     def look_at(self, target: int | Vec3 | Sequence[float] | BorrowedNpc | None) -> None:
@@ -253,7 +267,7 @@ class BorrowedNpc:
         seconds: float = 0.0,
         timeout: float = 12.0,
     ) -> bool:
-        """Cast a spell once with the hands, at itself by default. True when the spell went off.
+        """Cast a spell or a shout once, at itself by default. True when the spell went off.
 
         `seconds` is for spells that are held. The NPC stays where it stands afterwards.
         """
@@ -262,10 +276,14 @@ class BorrowedNpc:
         gone: list[bool] = []
 
         def went_off(ev: EventContext) -> None:
-            if (ev.payload.get("caster_id"), ev.payload.get("spell_id")) == (self.form_id, spell):
+            data = ev.payload
+            if ev.name == "spell_cast":  # a shout raises it with the spell of a word
+                if (data.get("caster_id"), data.get("spell_id")) == (self.form_id, spell):
+                    gone.append(True)
+            elif (data.get("actor_id"), data.get("action_name")) == (self.form_id, "voice_fire"):
                 gone.append(True)
 
-        listening = bus.subscribe("spell_cast", went_off)
+        listening = [bus.subscribe(name, went_off) for name in ("spell_cast", "actor_action")]
         try:
             if not use_magic(self.form_id, spell, at, seconds):
                 return False
@@ -275,7 +293,8 @@ class BorrowedNpc:
             if gone:
                 await self.wait(max(seconds, 0.5))  # the hands finish the gesture
         finally:
-            bus.unsubscribe(listening)
+            for sub in listening:
+                bus.unsubscribe(sub)
         release_npc(self.form_id, "package")
         hold_position(self.form_id)
         return bool(gone)
@@ -348,7 +367,7 @@ class borrow_npcs:  # noqa: N801 - used like a function
             if reason := _why_not(npc):
                 raise NpcUnavailable(npc, reason)
             state = get_npc_ai_state(npc)
-            if held is None and state is not None and state.controls:
+            if held is None and state is not None and {"package", "movement"} & set(state.controls):
                 raise NpcUnavailable(npc, "under orders")
         loan = _Loan(owner, self._priority, self._ids)
         for npc in self._ids:

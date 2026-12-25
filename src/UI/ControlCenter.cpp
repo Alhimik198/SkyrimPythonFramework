@@ -606,6 +606,7 @@ namespace SPF::UI
 		if (a_btn->GetDevice() != RE::INPUT_DEVICE::kKeyboard) return false;
 
 		const std::uint32_t scanCode = a_btn->GetIDCode();
+		Engine::NpcControl::OnPlayerKey(scanCode);
 		const std::uint32_t vk = ScanCodeToVk(scanCode);
 		if (vk == 0) return false;
 

@@ -16,7 +16,9 @@ namespace SPF::Engine::PackageFactory
 			kSandbox,
 			kFollow,
 			kUse,
-			kMagic
+			kMagic,
+			kShout,
+			kWeapon
 		};
 
 		// Vanilla packages without conditions or a quest, and the input uids their templates declare.
@@ -25,6 +27,8 @@ namespace SPF::Engine::PackageFactory
 		constexpr RE::FormID  kFollowSource = 0x0004B037;   // DefaultFollowPlayer (Follow)
 		constexpr RE::FormID  kUseSource = 0x00107DAB;      // PleagiusStartSit (SitTarget: any furniture)
 		constexpr RE::FormID  kMagicSource = 0x0008572A;    // MG08AncanoParalyzePackage (UseMagic, near itself)
+		constexpr RE::FormID  kShoutSource = 0x0010C050;    // GreybeardTrainingUnrelentingForceShout (Shout)
+		constexpr RE::FormID  kWeaponSource = 0x0006A8E0;   // DushnikhYallGhorbashWeaponsTrain7x12Package (UseWeapon)
 		constexpr std::int8_t kUidPlace = 0;                // "Place to Travel" / "Location"
 		constexpr std::int8_t kUidTarget = 0;               // "Target to Follow"
 		constexpr std::int8_t kUidFurniture = 0x10;         // SitTarget's "Target"
@@ -33,6 +37,14 @@ namespace SPF::Engine::PackageFactory
 		constexpr std::int8_t kUidCastMin = 6;
 		constexpr std::int8_t kUidCastMax = 7;
 		constexpr std::int8_t kUidDualCast = 0xC;
+		constexpr std::int8_t kUidShout = 4;                // Shout's inputs
+		constexpr std::int8_t kUidShoutTarget = 5;
+		constexpr std::int8_t kUidWeaponType = 1;           // UseWeapon's inputs
+		constexpr std::int8_t kUidWeaponPlace = 3;
+		constexpr std::int8_t kUidWeaponTarget = 4;
+		constexpr std::int8_t kUidNoDamage = 6;
+		constexpr std::int8_t kUidMinPause = 0xC;
+		constexpr std::int8_t kUidMaxPause = 0xD;
 		constexpr std::int8_t kUidMin = 1;
 		constexpr std::int8_t kUidMax = 2;
 
@@ -53,7 +65,8 @@ namespace SPF::Engine::PackageFactory
 			RE::TESPackage*      source{ nullptr };
 			RE::PackageLocation* location{ nullptr };
 			RE::PackageTarget*   target{ nullptr };
-			RE::PackageTarget*   spell{ nullptr };
+			RE::PackageTarget*   spell{ nullptr };      // or the shout, or the kind of weapon
+			std::uint8_t*        noDamage{ nullptr };   // bit 1
 			float*               minRadius{ nullptr };  // of a follower; for magic, seconds of a cast
 			float*               maxRadius{ nullptr };
 			RE::FormID           actor{ 0 };
@@ -137,16 +150,19 @@ namespace SPF::Engine::PackageFactory
 			return reinterpret_cast<float*>(object + kFloat);
 		}
 
-		bool SetBoolInput(RE::BGSPackageDataList& a_list, std::int8_t a_uid, bool a_value)
+		std::uint8_t* OwnBoolInput(RE::BGSPackageDataList& a_list, std::int8_t a_uid)
 		{
 			const auto index = FindInput(a_list, a_uid);
-			if (index < 0 || VtableOf(a_list.data[index]) != REL::Relocation<std::uintptr_t>{ RE::VTABLE_BGSPackageDataBool[0] }.address()) return false;
+			if (index < 0 || VtableOf(a_list.data[index]) != REL::Relocation<std::uintptr_t>{ RE::VTABLE_BGSPackageDataBool[0] }.address()) return nullptr;
 			auto* object = CloneBytes<std::byte>(a_list.data[index], sizeof(RE::BGSPackageDataBool));
-			if (!object) return false;
-			auto& bits = *reinterpret_cast<std::uint8_t*>(object + 0x08);  // the value is bit 1
-			bits = static_cast<std::uint8_t>(a_value ? bits | 2 : bits & ~2);
+			if (!object) return nullptr;
 			a_list.data[index] = reinterpret_cast<RE::IPackageData*>(object);
-			return true;
+			return reinterpret_cast<std::uint8_t*>(object + 0x08);
+		}
+
+		void SetBool(std::uint8_t* a_input, bool a_value)  // the value is bit 1
+		{
+			*a_input = static_cast<std::uint8_t>(a_value ? *a_input | 2 : *a_input & ~2);
 		}
 
 		bool Build(Entry& a_entry, RE::FormID a_sourceId)
@@ -173,7 +189,26 @@ namespace SPF::Engine::PackageFactory
 				a_entry.minRadius = OwnFloatInput(list, kUidCastMin);
 				a_entry.maxRadius = OwnFloatInput(list, kUidCastMax);
 				if (!a_entry.spell || a_entry.spell->targType != 1 || !a_entry.target || a_entry.target->targType != 0 ||
-					!a_entry.minRadius || !a_entry.maxRadius || !SetBoolInput(list, kUidDualCast, false)) {
+					!a_entry.minRadius || !a_entry.maxRadius) {
+					return false;
+				}
+				auto* dual = OwnBoolInput(list, kUidDualCast);
+				if (!dual) return false;
+				SetBool(dual, false);
+			} else if (a_entry.kind == Kind::kShout) {
+				a_entry.spell = OwnPointerInput<RE::PackageTarget>(list, kUidShout, RE::VTABLE_BGSPackageDataTargetSelector[0], 0);
+				a_entry.target = OwnPointerInput<RE::PackageTarget>(list, kUidShoutTarget, RE::VTABLE_BGSPackageDataRef[1]);
+				a_entry.location = OwnPointerInput<RE::PackageLocation>(list, kUidPlace, RE::VTABLE_BGSPackageDataLocation[1]);
+				if (!a_entry.spell || a_entry.spell->targType != 1 || !a_entry.target || a_entry.target->targType != 0 || !a_entry.location) return false;
+			} else if (a_entry.kind == Kind::kWeapon) {
+				a_entry.spell = OwnPointerInput<RE::PackageTarget>(list, kUidWeaponType, RE::VTABLE_BGSPackageDataTargetSelector[0], 0);
+				a_entry.target = OwnPointerInput<RE::PackageTarget>(list, kUidWeaponTarget, RE::VTABLE_BGSPackageDataRef[1]);
+				a_entry.location = OwnPointerInput<RE::PackageLocation>(list, kUidWeaponPlace, RE::VTABLE_BGSPackageDataLocation[1]);
+				a_entry.minRadius = OwnFloatInput(list, kUidMinPause);
+				a_entry.maxRadius = OwnFloatInput(list, kUidMaxPause);
+				a_entry.noDamage = OwnBoolInput(list, kUidNoDamage);
+				if (!a_entry.spell || a_entry.spell->targType != 2 || !a_entry.target || a_entry.target->targType != 0 || !a_entry.location ||
+					!a_entry.minRadius || !a_entry.maxRadius || !a_entry.noDamage) {
 					return false;
 				}
 			} else {
@@ -320,6 +355,50 @@ namespace SPF::Engine::PackageFactory
 		*entry->minRadius = a_seconds;
 		*entry->maxRadius = a_seconds;
 		entry->package->packData.packFlags = RE::PACKAGE_DATA::GeneralFlag::kNone;  // the source runs once a day
+		return entry->package;
+	}
+
+	RE::TESPackage* MakeShout(RE::FormID a_actorId, RE::TESShout* a_shout, RE::ObjectRefHandle a_target)
+	{
+		std::scoped_lock lk(g_lock);
+		auto*            entry = Acquire(Kind::kShout, kShoutSource, a_actorId);
+		if (!entry) return nullptr;
+		entry->spell->target.object = a_shout;
+		entry->target->target.object = nullptr;
+		entry->target->targType = static_cast<std::int8_t>(a_target ? 0 : 6);
+		if (a_target) entry->target->target.handle = a_target;
+		entry->location->locType = RE::PackageLocation::Type::kNearSelf;
+		entry->location->data.object = nullptr;
+		entry->location->rad = 0;
+		return entry->package;
+	}
+
+	RE::TESPackage* MakeWeapon(RE::FormID a_actorId, RE::ObjectRefHandle a_target, bool a_ranged, bool a_damage, float a_pause)
+	{
+		constexpr std::uint32_t kMelee = 0x13;
+		constexpr std::uint32_t kRanged = 0x14;
+
+		std::scoped_lock lk(g_lock);
+		auto*            entry = Acquire(Kind::kWeapon, kWeaponSource, a_actorId);
+		if (!entry) return nullptr;
+		entry->spell->target.object = nullptr;
+		entry->spell->target.objType = static_cast<RE::PACKAGE_OBJECT_TYPE>(a_ranged ? kRanged : kMelee);
+		entry->target->target.object = nullptr;
+		entry->target->target.handle = a_target;
+		entry->location->data.object = nullptr;
+		if (a_ranged) {  // shoots from where it stands; for a blade it walks up
+			entry->location->locType = RE::PackageLocation::Type::kNearSelf;
+			entry->location->rad = 64;
+		} else {
+			entry->location->locType = RE::PackageLocation::Type::kNearReference;
+			entry->location->data.refHandle = a_target;
+			entry->location->rad = 96;
+		}
+		*entry->minRadius = a_pause;
+		*entry->maxRadius = a_pause;
+		SetBool(entry->noDamage, !a_damage);
+		// The source is for daytime only.
+		if (const auto* always = RE::TESForm::LookupByID<RE::TESPackage>(kMagicSource)) entry->package->packSched = always->packSched;
 		return entry->package;
 	}
 

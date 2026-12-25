@@ -1113,8 +1113,7 @@ namespace SPF::Engine
 			[a_formId, avEnum, a_amount]() {
 				if (auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_formId); actor) {
 					if (auto* owner = actor->AsActorValueOwner(); owner) {
-						NpcControl::HoldGuard(actor);
-						owner->DamageActorValue(avEnum, a_amount);
+						NpcControl::WithGuard(actor, [&]() { owner->DamageActorValue(avEnum, a_amount); });
 					}
 				}
 			});

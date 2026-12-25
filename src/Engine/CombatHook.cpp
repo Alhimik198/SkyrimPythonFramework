@@ -101,9 +101,8 @@ namespace SPF::Engine
 			effectiveDamage = -res.finalDamage;
 		}
 
-		if (a_this) NpcControl::HoldGuard(a_this);
 		if (HookT::orig.address() != 0) {
-			HookT::orig(a_this, a_attacker, effectiveDamage);
+			NpcControl::WithGuard(a_this, [&]() { HookT::orig(a_this, a_attacker, effectiveDamage); });
 		}
 	}
 

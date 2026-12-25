@@ -10,6 +10,7 @@ from spf.actor_ai import (
     TRAVEL_WALK,
     clear_expression_override,
     clear_headtrack_target,
+    get_ref_details,
     move_to_nearest_navmesh,
     say_topic,
     set_expression,
@@ -17,7 +18,7 @@ from spf.actor_ai import (
     set_headtrack_target,
 )
 from spf.animation import play_animation, stop_animation
-from spf.api import emit_event, get_actor, is_in_dialogue_with_player
+from spf.api import emit_event, get_actor, is_in_dialogue_with_player, set_angle
 from spf.events import bus
 from spf.npc_control import (
     get_npc_ai_state,
@@ -30,7 +31,7 @@ from spf.npc_control import (
 )
 from spf.observe import get_active_clips, get_node_positions, get_recent_sounds
 from spf.tasks import sleep, wait_for_event
-from spf.types import SIT_SLEEP_SITTING, EventContext, Vec3
+from spf.types import PLAYER_FORM_ID, SIT_SLEEP_SITTING, EventContext, Vec3
 
 __all__ = ["BorrowedNpc", "NpcInterrupted", "NpcUnavailable", "borrow_npcs", "is_speaking"]
 MOODS = ...
@@ -51,6 +52,7 @@ class _Loan:
 _loans: dict[int, _Loan] = ...
 
 def _why_not(npc: int) -> str: ...
+def _face_player(target: int | Sequence[float]) -> None: ...
 def _voice(npc: int, since: float) -> float: ...
 def is_speaking(actor_id: int) -> bool: ...
 @dataclass(eq=False, slots=True)

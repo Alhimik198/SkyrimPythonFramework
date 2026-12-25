@@ -450,6 +450,8 @@ for ref in potions:
 
 **Disabled objects.** By default the search skips disabled (invisible) references: picked-up items, quest NPCs whose quest has not started. Orders have no effect on such NPCs. If you do need them, pass `include_disabled=True` and check `ref.is_disabled`.
 
+**Where a door leads.** `spf.get_ref_details(door_id).leads_to_form_id` is the door on the other side of a load door, 0 for ordinary doors.
+
 **Where an object was originally placed.** `get_ref_details` also returns the position defined in the plugin (ESP/ESM):
 
 ```python
@@ -618,7 +620,7 @@ spf.release_npc(npc_id)                                      # put everything ba
 | Function | Name for `release_npc` | What it does |
 |---|---|---|
 | `override_package(npc, package)` | `"package"` | This NPC runs the given package ahead of its own list |
-| `travel_to`, `use_furniture`, `follow_actor`, `wander`, `use_magic` | `"package"` | Orders: go, use furniture, follow, wander, cast (see below) |
+| `travel_to`, `use_furniture`, `follow_actor`, `wander`, `use_magic`, `use_weapon` | `"package"` | Orders: go, use furniture, follow, wander, cast, strike (see below) |
 | `set_npc_packages`, `insert_npc_package`, `remove_npc_package` | `"packages"` | Edit the base record's package list; index 0 has the highest priority |
 | `hold_position`, `turn_to`, `follow_with_offset` | `"movement"` | Stand still, turn to a target, or stay at an offset from it |
 | `pin_combat_target(npc, target)` | `"target"` | Keep one combat target; starts the fight if there is none with it |
@@ -672,13 +674,17 @@ async def deliver(npc_id: int, chest_id: int) -> None:
 | `lost` | the destination was deleted or unloaded |
 | `dead` | the NPC died or was disabled |
 | `cancelled` | the control was released or the NPC got another order |
+| `player` | the player took control back with a movement key (player only) |
 | `refused` | order not accepted: unusable NPC or destination, or a point outside the loaded area |
 
 - After arriving, the NPC returns to its normal life. With `stay=True` it waits there until `release_npc`.
 - `use_furniture(npc, furniture)` leads the NPC to a chair, bed or workbench and keeps it there until `release_npc`. It also ends with `npc_travel_end`: `arrived` means the NPC sits, lies or works there; `refused` means the reference is not furniture. If the place is taken, the NPC does not sit: you get `stuck` or `timeout`.
 - `use_magic(npc, spell, target=0, seconds=0)`: the NPC turns to the target and casts with a gesture, again and again until `release_npc`. Without a target it casts at itself. `seconds` is how long a continuous spell is held. Each cast raises the event `spell_cast` (`caster_id`, `spell_id`). To cast once and wait for it, use `await a.cast(...)` in a `borrow_npcs` scene. `cast_spell` is different: instant and without a gesture.
-- An NPC has one order: `travel_to`, `use_furniture`, `follow_actor`, `wander`, `use_magic` and `override_package` replace each other. All but `override_package` also release an earlier `hold_position`, `turn_to` or `follow_with_offset`, even one of another module: "go" beats "stand still".
+  A shout (the FormID of a Shout record) works in place of the spell.
+- `use_weapon(npc, target, ranged=False, damage=False, pause=1.0)`: the NPC strikes or shoots at the target until `release_npc`, without starting a fight. It takes a fitting weapon from its inventory; a bow needs arrows. The target is any reference: a dummy, an archery target, another NPC. Without `damage=True` nobody is hurt. The strikes show in the event `actor_action` (`weapon_swing`, `bow_release`).
+- An NPC has one order: `travel_to`, `use_furniture`, `follow_actor`, `wander`, `use_magic`, `use_weapon` and `override_package` replace each other. All but `override_package` also release an earlier `hold_position`, `turn_to` or `follow_with_offset`, even one of another module: "go" beats "stand still".
 - A point `(x, y, z)` must be in the loaded area near the NPC. For a distant place use a reference or a cell FormID.
+- **Orders also work on the player** (`spf.PLAYER_FORM_ID`): while the order lasts, the AI drives the character, who walks, sits and casts like an NPC. Control comes back on `release_npc`, at the end of a journey, when the module unloads and when a save is loaded. A movement key takes it back at once; the journey then ends with `player`. `borrow_npcs` accepts the player too. The AI does not handle menus or dialogue, and a message box pauses the game.
 - `travel_to_ref` stays for older scripts. In new ones use `travel_to`: it reports arrival and is released together with the module.
 
 **Example: a bodyguard on a hotkey.**
@@ -753,6 +759,7 @@ async def toast(first: int, second: int) -> None:
 - Either all the NPCs are taken or none. `NpcUnavailable.reason` says why: `borrowed by <module>`, `under orders`, `combat`, `scene`, `dialogue`, `asleep`, `dead`, `gone`.
 - Every `await` of a `BorrowedNpc` method checks all the actors. When a fight, a talk with the player or a quest scene begins, `NpcInterrupted` is raised and the block closes. Wait with `a.wait(seconds)`, not `spf.sleep`: `sleep` does not notice interruptions.
 - On leaving the block, an error, a cancelled task or an unloaded module, the look, the face, the animation and the orders are put back. No clean-up code of your own is needed.
+- `under orders` means the NPC is already going or standing somewhere by order. Other controls (`block_combat`, `override_actor_values`...) do not prevent borrowing.
 - A `priority` above the current holder's takes the NPC over: the earlier scene ends with the reason `taken`. `spf.borrow_npcs.holder(npc)` tells who has it. Events: `npc_borrowed`, `npc_returned`.
 - `look_at` turns only the head, some 50-80 degrees away from the body. Turn a standing NPC with `face` first; `face` leaves seated ones alone.
 - `perform` returns `True` only when the animation really played: the files before and after are compared.

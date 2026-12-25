@@ -547,6 +547,7 @@ class RefDetailsSnapshot:
     location_name: str
     owner_form_id: int
     linked_ref_form_id: int
+    leads_to_form_id: int  # of a door that loads another place: the door on its other side
     is_actor: bool
     is_dead: bool
     is_disabled: bool
@@ -583,6 +584,7 @@ class RefDetailsSnapshot:
             location_name=str(data.get("location_name", "")),
             owner_form_id=int(data.get("owner_form_id", 0)),
             linked_ref_form_id=int(data.get("linked_ref_form_id", 0)),
+            leads_to_form_id=int(data.get("leads_to_form_id", 0)),
             is_actor=bool(data.get("is_actor", False)),
             is_dead=bool(data.get("is_dead", False)),
             is_disabled=bool(data.get("is_disabled", False)),

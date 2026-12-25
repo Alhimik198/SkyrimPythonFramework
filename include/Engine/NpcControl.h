@@ -117,10 +117,12 @@ namespace SPF::Engine
 		bool UseFurniture(RE::FormID a_actorId, RE::FormID a_furnitureId, TravelOptions a_options, std::string a_owner);
 		bool Follow(RE::FormID a_actorId, RE::FormID a_targetId, float a_min, float a_max, std::string a_owner);
 		// Game thread. Keeps the essential/protected flag of this one actor against the engine, which
-		// rewrites it from the base NPC on every update; not saved. HoldGuard is for just before damage.
+		// rewrites it from the base NPC on every update; not saved. WithGuard is for doing damage.
 		static void SetGuard(RE::Actor* a_actor, bool a_essential, bool a_value);
-		static void HoldGuard(RE::Actor* a_actor);
+		static void WithGuard(RE::Actor* a_actor, const std::function<void()>& a_fn);
+		static void OnPlayerKey(std::uint32_t a_scanCode);  // a movement key takes the player back from the AI
 		bool UseMagic(RE::FormID a_actorId, RE::FormID a_spellId, RE::FormID a_targetId, float a_seconds, std::string a_owner);
+		bool UseWeapon(RE::FormID a_actorId, RE::FormID a_targetId, bool a_ranged, bool a_damage, float a_pause, std::string a_owner);
 		bool Wander(RE::FormID a_actorId, Where a_where, float a_radius, std::string a_owner);
 
 		// Only what a_owner holds; with a_force, whoever holds it.

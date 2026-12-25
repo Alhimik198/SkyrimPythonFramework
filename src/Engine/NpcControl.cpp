@@ -155,6 +155,9 @@ namespace SPF::Engine
 		std::unordered_map<RE::FormID, BaseVoice>    g_baseVoices;
 		std::vector<Undo>                            g_pending;
 		std::atomic<bool>                            g_pendingLive{ false };  // retry from OnFrame
+		constexpr RE::FormID                         kPlayerId = 0x14;
+		bool                                         g_playerOrders = false;   // the player can be given orders
+		std::atomic<bool>                            g_playerDriven{ false };  // and has one now
 		std::atomic<bool>                            g_travelling{ false };   // OnFrame watches the orders
 		std::atomic<bool>                            g_turning{ false };
 		constexpr float                              kTurnedEnough = 0.12f;  // 7 degrees
@@ -204,6 +207,7 @@ namespace SPF::Engine
 		// Package override: the engine asks each actor for its current alias package before it
 		// looks at the base NPC's list. Answering with ours needs no quest record.
 		// ------------------------------------------------------------------
+		template <int N>  // 0 = NPCs, 1 = the player while the AI drives them
 		struct AliasPackageHook
 		{
 			static RE::TESPackage* thunk(RE::Actor* a_this)
@@ -318,21 +322,66 @@ namespace SPF::Engine
 			flags.set(a_hot.guard == Guard::kProtected, RE::Actor::BOOL_FLAGS::kProtected);
 		}
 
+		// Death looks at the base NPC, not at the copy in the actor. The base is shared with other NPCs,
+		// so the flags are changed there only while the engine works on this one actor.
+		class GuardScope
+		{
+		public:
+			explicit GuardScope(RE::Actor* a_actor)
+			{
+				Hot hot;
+				if (!ReadHot(a_actor, hot) || hot.guard == Guard::kNatural) return;
+				auto* base = a_actor->GetActorBase();
+				if (!base || base->GetFormID() != hot.guardBase) return;
+				actor_ = a_actor;
+				hot_ = hot;
+				ApplyGuard(actor_, hot_);
+				using Flag = RE::ACTOR_BASE_DATA::Flag;
+				for (auto* npc = base; npc && count_ < saved_.size(); npc = npc->baseTemplateForm ? npc->baseTemplateForm->As<RE::TESNPC>() : nullptr) {
+					auto& flags = npc->actorData.actorBaseFlags;
+					saved_[count_++] = { npc, flags.all(Flag::kEssential), flags.all(Flag::kProtected) };
+					flags.set(hot_.guard == Guard::kEssential, Flag::kEssential);
+					flags.set(hot_.guard == Guard::kProtected, Flag::kProtected);
+				}
+			}
+			~GuardScope()
+			{
+				while (count_ > 0) {
+					const auto& was = saved_[--count_];
+					was.npc->actorData.actorBaseFlags.set(was.essential, RE::ACTOR_BASE_DATA::Flag::kEssential);
+					was.npc->actorData.actorBaseFlags.set(was.protect, RE::ACTOR_BASE_DATA::Flag::kProtected);
+				}
+				if (actor_) ApplyGuard(actor_, hot_);
+			}
+			GuardScope(const GuardScope&) = delete;
+			GuardScope& operator=(const GuardScope&) = delete;
+
+		private:
+			struct Saved
+			{
+				RE::TESNPC* npc;
+				bool        essential;
+				bool        protect;
+			};
+			RE::Actor*           actor_{ nullptr };
+			Hot                  hot_;
+			std::array<Saved, 8> saved_{};
+			std::size_t          count_{ 0 };
+		};
+
 		struct UpdateHook
 		{
 			static void thunk(RE::Actor* a_this, float a_delta)
 			{
-				Hot        hot;
-				const bool known = ReadHot(a_this, hot);
-				if (known) ApplyGuard(a_this, hot);
-				if (known && hot.sneak) {
+				const GuardScope guard(a_this);
+				Hot              hot;
+				if (ReadHot(a_this, hot) && hot.sneak) {
 					ActorState2Bits(a_this).fetch_or(kForceSneakBit);
 					if (auto* cc = a_this->GetActorRuntimeData().combatController) {
 						cc->stance = RE::CombatController::COMBAT_STANCE::Sneak;
 					}
 				}
 				func(a_this, a_delta);
-				if (known) ApplyGuard(a_this, hot);
 			}
 			static inline REL::Relocation<decltype(thunk)> func;
 		};
@@ -573,6 +622,18 @@ namespace SPF::Engine
 			return actor && !actor->IsDeleted() && !actor->IsPlayerRef() ? actor : nullptr;
 		}
 
+		// Orders (the "package" facet) also work on the player, whom the AI drives meanwhile.
+		RE::Actor* Orderable(RE::FormID a_id)
+		{
+			return a_id == kPlayerId && g_playerOrders ? RE::PlayerCharacter::GetSingleton() : ControllableNpc(a_id);
+		}
+
+		void DrivePlayer(bool a_drive)
+		{
+			auto* player = RE::PlayerCharacter::GetSingleton();
+			if (player && g_playerDriven.exchange(a_drive) != a_drive) player->SetAIDriven(a_drive);
+		}
+
 		void Reevaluate(RE::Actor* a_actor, bool a_immediate = true)
 		{
 			if (a_actor && !a_actor->IsDead() && !a_actor->IsDisabled() && a_actor->GetActorRuntimeData().currentProcess) {
@@ -748,6 +809,7 @@ namespace SPF::Engine
 			EditHot(a_id, [a_package](Hot& h) { h.package = a_package; });
 			EndOrder(a_id, cold, previous, "cancelled");
 			cold.owners[NpcControl::kPackage] = a_owner;
+			if (a_id == kPlayerId) DrivePlayer(true);
 			if (a_order && a_order->travel) g_travelling.store(true, std::memory_order_release);
 			cold.order = std::move(a_order);
 		}
@@ -802,7 +864,7 @@ namespace SPF::Engine
 			const auto it = g_cold.find(a_id);
 			if (it == g_cold.end()) return;
 			auto& cold = it->second;
-			auto* actor = ControllableNpc(a_id);
+			auto* actor = Orderable(a_id);
 			bool  reevaluate = false;
 
 			const auto take = [&](std::uint32_t a_facet) {
@@ -817,6 +879,7 @@ namespace SPF::Engine
 			if (take(NpcControl::kPackage)) {
 				EditHot(a_id, [](Hot& h) { h.package = nullptr; });
 				EndOrder(a_id, cold, packageOwner, "cancelled");
+				if (a_id == kPlayerId) DrivePlayer(false);
 				reevaluate = true;
 			}
 			if (take(NpcControl::kTarget)) EditHot(a_id, [](Hot& h) { h.pin = {}; });
@@ -1001,8 +1064,14 @@ namespace SPF::Engine
 		if (VtableNames(charVt.address(), "AVCharacter@@")) {
 			// Read the original into place before the slot is live: job threads may already run.
 			const auto* slots = reinterpret_cast<const std::uintptr_t*>(charVt.address());
-			AliasPackageHook::func = slots[0x49];
-			charVt.write_vfunc(0x49, AliasPackageHook::thunk);
+			AliasPackageHook<0>::func = slots[0x49];
+			charVt.write_vfunc(0x49, AliasPackageHook<0>::thunk);
+			REL::Relocation<std::uintptr_t> playerVt{ RE::PlayerCharacter::VTABLE[0] };
+			if (VtableNames(playerVt.address(), "AVPlayerCharacter@@")) {
+				AliasPackageHook<1>::func = reinterpret_cast<const std::uintptr_t*>(playerVt.address())[0x49];
+				playerVt.write_vfunc(0x49, AliasPackageHook<1>::thunk);
+				g_playerOrders = true;
+			}
 			UpdateHook::func = slots[0xAD];
 			charVt.write_vfunc(0xAD, UpdateHook::thunk);
 			mask |= kPackage | kSneak;
@@ -1127,7 +1196,7 @@ namespace SPF::Engine
 	{
 		if (!a_actorId || !a_packageId || !(SupportedFacets() & kPackage)) return false;
 		return Post("NpcOverridePackage", [=]() {
-			auto* actor = ControllableNpc(a_actorId);
+			auto* actor = Orderable(a_actorId);
 			auto* pkg = RE::TESForm::LookupByID<RE::TESPackage>(a_packageId);
 			if (!actor || !pkg) return Refused("override_package", a_actorId);
 			SetPackage(a_actorId, pkg, std::nullopt, a_owner);
@@ -1142,7 +1211,7 @@ namespace SPF::Engine
 			return false;
 		}
 		return Post("NpcTravel", [=]() {
-			auto*                 actor = ControllableNpc(a_actorId);
+			auto*                 actor = Orderable(a_actorId);
 			Order                 order;
 			PackageFactory::Place place;
 			if (!actor || actor->IsDead() || actor->IsDisabled() || !ResolvePlace(actor, a_where, a_options.radius, order, place)) {
@@ -1165,7 +1234,7 @@ namespace SPF::Engine
 	{
 		if (!a_actorId || !a_furnitureId || !std::isfinite(a_options.timeout) || !(SupportedFacets() & kPackage)) return false;
 		return Post("NpcUseFurniture", [=]() {
-			auto* actor = ControllableNpc(a_actorId);
+			auto* actor = Orderable(a_actorId);
 			auto* ref = ObjectHandle::ResolveRefrByIdOnGameThread(a_furnitureId);
 			auto* base = ref ? ref->GetBaseObject() : nullptr;
 			Order order;
@@ -1193,7 +1262,7 @@ namespace SPF::Engine
 			return false;
 		}
 		return Post("NpcFollow", [=]() {
-			auto* actor = ControllableNpc(a_actorId);
+			auto* actor = Orderable(a_actorId);
 			auto* target = ObjectHandle::ResolveActorByIdOnGameThread(a_targetId);
 			if (!actor || !target || actor->IsDead() || actor->IsDisabled() || target->IsDeleted()) {
 				return Refused("follow_actor", a_actorId);
@@ -1210,15 +1279,34 @@ namespace SPF::Engine
 	{
 		if (!a_actorId || !a_spellId || !std::isfinite(a_seconds) || !(SupportedFacets() & kPackage)) return false;
 		return Post("NpcUseMagic", [=]() {
-			auto* actor = ControllableNpc(a_actorId);
+			auto* actor = Orderable(a_actorId);
 			auto* spell = RE::TESForm::LookupByID<RE::SpellItem>(a_spellId);
+			auto* shout = RE::TESForm::LookupByID<RE::TESShout>(a_spellId);
 			auto* target = a_targetId ? ObjectHandle::ResolveRefrByIdOnGameThread(a_targetId) : actor;
-			if (!actor || actor->IsDead() || actor->IsDisabled() || !spell || spell->IsPermanent() || !target ||
+			if (!actor || actor->IsDead() || actor->IsDisabled() || (!spell && !shout) || (spell && spell->IsPermanent()) || !target ||
 				target->IsDeleted() || target->IsDisabled()) {
 				return Refused("use_magic", a_actorId);
 			}
 			Order order;
-			order.package = PackageFactory::MakeMagic(a_actorId, spell, target == actor ? RE::ObjectRefHandle{} : target->GetHandle(), std::clamp(a_seconds, 0.0f, 600.0f));
+			const auto handle = target == actor ? RE::ObjectRefHandle{} : target->GetHandle();
+			order.package = spell ? PackageFactory::MakeMagic(a_actorId, spell, handle, std::clamp(a_seconds, 0.0f, 600.0f)) :
+									PackageFactory::MakeShout(a_actorId, shout, handle);
+			if (!order.package) return;
+			SetOrder(actor, std::move(order), a_owner);
+		});
+	}
+
+	bool NpcControl::UseWeapon(RE::FormID a_actorId, RE::FormID a_targetId, bool a_ranged, bool a_damage, float a_pause, std::string a_owner)
+	{
+		if (!a_actorId || !a_targetId || a_actorId == a_targetId || !std::isfinite(a_pause) || !(SupportedFacets() & kPackage)) return false;
+		return Post("NpcUseWeapon", [=]() {
+			auto* actor = Orderable(a_actorId);
+			auto* target = ObjectHandle::ResolveRefrByIdOnGameThread(a_targetId);
+			if (!actor || actor->IsDead() || actor->IsDisabled() || !target || target->IsDeleted() || target->IsDisabled()) {
+				return Refused("use_weapon", a_actorId);
+			}
+			Order order;
+			order.package = PackageFactory::MakeWeapon(a_actorId, target->GetHandle(), a_ranged, a_damage, std::clamp(a_pause, 0.0f, 600.0f));
 			if (!order.package) return;
 			SetOrder(actor, std::move(order), a_owner);
 		});
@@ -1228,7 +1316,7 @@ namespace SPF::Engine
 	{
 		if (!a_actorId || a_where.form == a_actorId || !std::isfinite(a_radius) || !(SupportedFacets() & kPackage)) return false;
 		return Post("NpcWander", [=]() {
-			auto*                 actor = ControllableNpc(a_actorId);
+			auto*                 actor = Orderable(a_actorId);
 			Order                 order;
 			PackageFactory::Place place;
 			if (!actor || actor->IsDead() || actor->IsDisabled() || !ResolvePlace(actor, a_where, a_radius, order, place)) {
@@ -1553,9 +1641,28 @@ namespace SPF::Engine
 		});
 	}
 
-	void NpcControl::HoldGuard(RE::Actor* a_actor)
+	void NpcControl::WithGuard(RE::Actor* a_actor, const std::function<void()>& a_fn)
 	{
-		if (Hot hot; ReadHot(a_actor, hot)) ApplyGuard(a_actor, hot);
+		const GuardScope guard(a_actor);
+		a_fn();
+	}
+
+	void NpcControl::OnPlayerKey(std::uint32_t a_scanCode)
+	{
+		if (!g_playerDriven.load(std::memory_order_acquire)) return;
+		const auto* map = RE::ControlMap::GetSingleton();
+		const auto* names = RE::UserEvents::GetSingleton();
+		if (!map || !names) return;
+		for (const auto& name : { names->forward, names->back, names->strafeLeft, names->strafeRight }) {
+			if (map->GetMappedKey(name, RE::INPUT_DEVICE::kKeyboard) != a_scanCode) continue;
+			Post("NpcPlayerTakesOver", []() {
+				const auto it = g_cold.find(kPlayerId);
+				if (it == g_cold.end() || !it->second.owners.contains(kPackage)) return;
+				EndOrder(kPlayerId, it->second, it->second.owners[kPackage], "player");
+				ReleaseActor(kPlayerId, kPackage, nullptr);
+			});
+			return;
+		}
 	}
 
 	void NpcControl::OnPreLoad()
@@ -1573,6 +1680,7 @@ namespace SPF::Engine
 
 	void NpcControl::OnRevert()
 	{
+		DrivePlayer(false);
 		std::scoped_lock lk(g_coldLock);
 		AbandonOrders();
 		g_cold.clear();

@@ -193,13 +193,34 @@ def follow_actor(
 def use_magic(actor_id: int, spell_id: int, target_id: int = 0, seconds: float = 0.0) -> bool:
     """Let an NPC cast a spell with its hands, again and again until released (`"package"`).
 
-    `target_id` is a reference, by default the NPC itself. A spell that is held, such as flames,
-    is held for `seconds`. Each cast raises the event `spell_cast`. `cast_spell` applies a spell at
-    once and without a gesture.
+    `spell_id` may be a shout as well. `target_id` is a reference, by default the NPC itself.
+    A spell that is held, such as flames, is held for `seconds`. Each cast raises the event
+    `spell_cast`. `cast_spell` applies a spell at once and without a gesture.
     """
     return bool(
         get_backend().npc_use_magic(
             int(actor_id), int(spell_id), int(target_id), float(seconds), _owner()
+        )
+    )
+
+
+def use_weapon(
+    actor_id: int,
+    target_id: int,
+    *,
+    ranged: bool = False,
+    damage: bool = False,
+    pause: float = 1.0,
+) -> bool:
+    """Let an NPC strike or shoot at a target until released (`"package"`), without a fight.
+
+    It uses a weapon of that kind from its inventory: a bow needs arrows. `target_id` is any
+    reference, an actor or a practice dummy. Nobody is hurt unless `damage`. `pause` is the time
+    between barrages in seconds.
+    """
+    return bool(
+        get_backend().npc_use_weapon(
+            int(actor_id), int(target_id), bool(ranged), bool(damage), float(pause), _owner()
         )
     )
 

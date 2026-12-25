@@ -28,6 +28,11 @@ namespace SPF::Engine::PackageFactory
 	// No target = itself.
 	RE::TESPackage* MakeMagic(RE::FormID a_actorId, RE::MagicItem* a_spell, RE::ObjectRefHandle a_target, float a_seconds);
 
+	RE::TESPackage* MakeShout(RE::FormID a_actorId, RE::TESShout* a_shout, RE::ObjectRefHandle a_target);
+
+	// Attacks the target with a weapon the actor has, without starting a fight; a_pause seconds between barrages.
+	RE::TESPackage* MakeWeapon(RE::FormID a_actorId, RE::ObjectRefHandle a_target, bool a_ranged, bool a_damage, float a_pause);
+
 	// The package is no longer offered to its actor; reused once the engine let go of it.
 	void Retire(RE::TESPackage* a_package);
 

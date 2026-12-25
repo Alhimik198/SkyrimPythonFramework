@@ -261,6 +261,7 @@ from spf.npc_control import (
     turn_to,
     use_furniture,
     use_magic,
+    use_weapon,
     wander,
 )
 from spf.observe import (
@@ -612,6 +613,7 @@ __all__ = [
     "get_recent_sounds",
     "take_screenshot",
     "use_magic",
+    "use_weapon",
     "wander",
     "get_npc_ai_state",
     "get_npc_packages",

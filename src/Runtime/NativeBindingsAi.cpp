@@ -68,6 +68,7 @@ namespace
 		d["location_name"] = a_r.locationName;
 		d["owner_form_id"] = a_r.ownerFormId;
 		d["linked_ref_form_id"] = a_r.linkedRefFormId;
+		d["leads_to_form_id"] = a_r.leadsToFormId;
 		d["is_actor"] = a_r.isActor;
 		d["is_dead"] = a_r.isDead;
 		d["is_disabled"] = a_r.isDisabled;
@@ -302,6 +303,9 @@ namespace SPF::Runtime
 			});
 			a_m.def("npc_use_magic", [](RE::FormID a_actor, RE::FormID a_spell, RE::FormID a_target, float a_seconds, std::string a_owner) {
 				return Npc::GetSingleton()->UseMagic(a_actor, a_spell, a_target, a_seconds, std::move(a_owner));
+			});
+			a_m.def("npc_use_weapon", [](RE::FormID a_actor, RE::FormID a_target, bool a_ranged, bool a_damage, float a_pause, std::string a_owner) {
+				return Npc::GetSingleton()->UseWeapon(a_actor, a_target, a_ranged, a_damage, a_pause, std::move(a_owner));
 			});
 			a_m.def("npc_wander", [](RE::FormID a_actor, RE::FormID a_form, Point a_point, float a_radius, std::string a_owner) {
 				return Npc::GetSingleton()->Wander(a_actor, where(a_form, a_point), a_radius, std::move(a_owner));

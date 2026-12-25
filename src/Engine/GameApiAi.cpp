@@ -210,6 +210,9 @@ namespace SPF::Engine
 				if (const auto* linked = refr->GetLinkedRef(nullptr); linked) {
 					out.linkedRefFormId = linked->GetFormID();
 				}
+				if (const auto* teleport = refr->extraList.GetByType<RE::ExtraTeleport>(); teleport && teleport->teleportData) {
+					if (const auto door = teleport->teleportData->linkedDoor.get()) out.leadsToFormId = door->GetFormID();
+				}
 
 				const auto* actor = refr->As<RE::Actor>();
 				out.isActor = actor != nullptr;

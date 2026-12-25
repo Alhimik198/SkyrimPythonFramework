@@ -304,6 +304,7 @@ class RefDetailsSnapshot:
     location_name: str
     owner_form_id: int
     linked_ref_form_id: int
+    leads_to_form_id: int
     is_actor: bool
     is_dead: bool
     is_disabled: bool
