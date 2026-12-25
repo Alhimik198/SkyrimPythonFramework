@@ -460,7 +460,7 @@ class FormDetailsSnapshot:
     spell_charge_time: float | None = None
     spell_cast_duration: float | None = None
     spell_range: float | None = None
-    # Things to swallow: "food", "drink", "potion" or "poison". None for the rest and for an old core.
+    # Things to swallow: "food", "drink", "potion" or "poison". None for the rest, or an old core.
     consume_as: str | None = None
     is_essential: bool | None = None
     is_protected: bool | None = None
