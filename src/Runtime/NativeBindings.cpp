@@ -313,6 +313,7 @@ namespace
 		d["spell_charge_time"] = OptionalToPy(a_d.spellChargeTime);
 		d["spell_cast_duration"] = OptionalToPy(a_d.spellCastDuration);
 		d["spell_range"] = OptionalToPy(a_d.spellRange);
+		d["consume_as"] = OptionalToPy(a_d.consumeAs);
 		d["is_essential"] = OptionalToPy(a_d.isEssential);
 		d["is_protected"] = OptionalToPy(a_d.isProtected);
 		return d;

@@ -207,6 +207,7 @@ namespace SPF::Engine
 		std::optional<float>         spellChargeTime;
 		std::optional<float>         spellCastDuration;
 		std::optional<float>         spellRange;
+		std::optional<std::string>   consumeAs;  // ALCH: food, drink, potion, poison
 		std::optional<bool>          isEssential;
 		std::optional<bool>          isProtected;
 	};

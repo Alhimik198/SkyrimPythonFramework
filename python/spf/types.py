@@ -460,6 +460,8 @@ class FormDetailsSnapshot:
     spell_charge_time: float | None = None
     spell_cast_duration: float | None = None
     spell_range: float | None = None
+    # Things to swallow: "food", "drink", "potion" or "poison". None for the rest and for an old core.
+    consume_as: str | None = None
     is_essential: bool | None = None
     is_protected: bool | None = None
 
@@ -488,6 +490,7 @@ class FormDetailsSnapshot:
             spell_charge_time=_opt_float(data.get("spell_charge_time")),
             spell_cast_duration=_opt_float(data.get("spell_cast_duration")),
             spell_range=_opt_float(data.get("spell_range")),
+            consume_as=None if data.get("consume_as") is None else str(data["consume_as"]),
             is_essential=_opt_bool(data.get("is_essential")),
             is_protected=_opt_bool(data.get("is_protected")),
         )

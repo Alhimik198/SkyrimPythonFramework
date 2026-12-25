@@ -2049,6 +2049,15 @@ namespace SPF::Engine
 					out.spellCastDuration = spell->data.castDuration;
 					out.spellRange = spell->data.range;
 				}
+				if (const auto* alch = inspectForm->As<RE::AlchemyItem>(); alch) {
+					// The game has no flag for drinks: food that is swallowed with the potion sound is one.
+					constexpr RE::FormID kPotionUseSound = 0x000B6435;
+					const auto*          sound = alch->data.consumptionSound;
+					out.consumeAs = alch->IsPoison() ? "poison" :
+					                !alch->IsFood()  ? "potion" :
+					                sound && sound->GetFormID() == kPotionUseSound ? "drink" :
+					                                                                 "food";
+				}
 				if (const auto* actor = form->As<RE::Actor>(); actor) {
 					if (const auto* race = actor->GetRace(); race) {
 						AppendKeywordForm(race, out.keywords, 64);

@@ -1036,6 +1036,7 @@ Players use different translations, so names are good for display only. Whatever
 | To | Do not use | Works in any language |
 |---|---|---|
 | recognise an item or an NPC | `item.name == "Ale"` | FormID or `stable_key` |
+| tell a drink from food | "ale", "wine" in the name | `spf.get_form_details(item).consume_as == "drink"` (also `"food"`, `"potion"`, `"poison"`) |
 | know that this is an inn | the word "inn" in the name | `"LocTypeInn" in spf.get_form_details(world.location_form_id).keywords` |
 | know that this is food | words in the name | the keyword `VendorItemFood` |
 | find somebody nearby | `player.find("Hulda")` | `player.go(0x1A66E)` |

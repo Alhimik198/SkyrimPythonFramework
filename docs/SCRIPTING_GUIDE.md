@@ -1036,6 +1036,7 @@ f = spf.lookup_form_by_mod_and_id("Skyrim.esm", 0x012EB7)  # по плагину
 | Нужно | Не годится | Работает на любом языке |
 |---|---|---|
 | узнать предмет или NPC | `item.name == "Эль"` | FormID или `stable_key` |
+| отличить напиток от еды | «эль», «вино» в названии | `spf.get_form_details(item).consume_as == "drink"` (ещё `"food"`, `"potion"`, `"poison"`) |
 | понять, что это таверна | слово «таверна» в названии | `"LocTypeInn" in spf.get_form_details(world.location_form_id).keywords` |
 | понять, что это еда | слова в названии | ключевое слово `VendorItemFood` |
 | найти кого-то рядом | `player.find("Хульда")` | `player.go(0x1A66E)` |

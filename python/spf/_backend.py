@@ -619,6 +619,7 @@ class InMemoryBackend(InMemoryAiMixin):
             "spell_charge_time": None,
             "spell_cast_duration": None,
             "spell_range": None,
+            "consume_as": None,
             "is_essential": None,
             "is_protected": None,
         }
