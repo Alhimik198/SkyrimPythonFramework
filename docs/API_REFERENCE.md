@@ -543,9 +543,9 @@
   - `from_dict(data: 'dict[str, Any]') -> 'DiagnosticEntry'`
 - **class `EventContext`** — EventContext(name: 'str', source: 'str', timestamp_ms: 'int', session_gen: 'int', payload: 'dict[str, Any]')
   - `from_dict(data: 'dict[str, Any]') -> 'EventContext'`
-- **class `FactionRank`** — FactionRank(form_id: 'int', editor_id: 'str', name: 'str', rank: 'int')
+- **class `FactionRank`** — FactionRank(form_id: 'int', editor_id: 'str', name: 'str', rank: 'int', is_vendor: 'bool' = False)
   - `from_dict(data: 'dict[str, Any]') -> 'FactionRank'`
-- **class `FormDetailsSnapshot`** — FormDetailsSnapshot(valid: 'bool', form_id: 'int', local_form_id: 'int', plugin_name: 'str', stable_key: 'str', form_type: 'int', editor_id: 'str', name: 'str', base_form_type: 'int' = 0, value: 'int' = 0, weight: 'float' = 0.0, keywords: 'tuple[str, ...]' = (), attack_damage: 'int | None' = None, weapon_speed: 'float | None' = None, weapon_reach: 'float | None' = None, weapon_stagger: 'float | None' = None, crit_damage: 'int | None' = None, armor_rating: 'float | None' = None, spell_cost: 'int | None' = None, spell_charge_time: 'float | None' = None, spell_cast_duration: 'float | None' = None, spell_range: 'float | None' = None, consume_as: 'str | None' = None, is_essential: 'bool | None' = None, is_protected: 'bool | None' = None)
+- **class `FormDetailsSnapshot`** — FormDetailsSnapshot(valid: 'bool', form_id: 'int', local_form_id: 'int', plugin_name: 'str', stable_key: 'str', form_type: 'int', editor_id: 'str', name: 'str', base_form_type: 'int' = 0, value: 'int' = 0, weight: 'float' = 0.0, keywords: 'tuple[str, ...]' = (), attack_damage: 'int | None' = None, weapon_speed: 'float | None' = None, weapon_reach: 'float | None' = None, weapon_stagger: 'float | None' = None, crit_damage: 'int | None' = None, armor_rating: 'float | None' = None, spell_cost: 'int | None' = None, spell_charge_time: 'float | None' = None, spell_cast_duration: 'float | None' = None, spell_range: 'float | None' = None, consume_as: 'str | None' = None, furniture_use: 'str | None' = None, is_essential: 'bool | None' = None, is_protected: 'bool | None' = None)
   - `from_dict(data: 'dict[str, Any]') -> 'FormDetailsSnapshot'`
 - **class `FormSnapshot`** — FormSnapshot(valid: 'bool', form_id: 'int', local_form_id: 'int', plugin_name: 'str', stable_key: 'str', form_type: 'int', editor_id: 'str', name: 'str')
   - `from_dict(data: 'dict[str, Any]') -> 'FormSnapshot'`
@@ -585,7 +585,7 @@
   - `from_dict(data: 'dict[str, Any]') -> 'RefDetailsSnapshot'`
 - **class `Vec3`** — Vec3(x: 'float', y: 'float', z: 'float')
   - `from_dict(data: 'dict[str, Any] | None') -> 'Vec3'`
-- **class `WorldSnapshot`** — WorldSnapshot(valid: 'bool', game_hour: 'float', days_passed: 'float', time_scale: 'float', weather_form_id: 'int', weather_editor_id: 'str', cell_form_id: 'int', cell_name: 'str', worldspace_form_id: 'int', worldspace_name: 'str', is_interior: 'bool' = False, location_form_id: 'int' = 0, location_name: 'str' = '')
+- **class `WorldSnapshot`** — WorldSnapshot(valid: 'bool', game_hour: 'float', days_passed: 'float', time_scale: 'float', weather_form_id: 'int', weather_editor_id: 'str', cell_form_id: 'int', cell_name: 'str', worldspace_form_id: 'int', worldspace_name: 'str', is_interior: 'bool' = False, location_form_id: 'int' = 0, location_name: 'str' = '', cell_owner_form_id: 'int' = 0)
   - `from_dict(data: 'dict[str, Any]') -> 'WorldSnapshot'`
 - `BODY_NODES = {'head': 'NPC Head [Head]', 'chest': 'NPC Spine2 [Spn2]', 'pelvis': 'NPC Pelvis [Pelv]', 'left_hand': 'NPC L Hand [LHnd]', 'right_hand': 'NPC R Hand [RHnd]', 'left_foot': 'NPC L Foot [Lft ]', 'right_foot': 'NPC R Foot [Rft ]'}`
 - `TRAVEL_WALK = 0`

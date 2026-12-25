@@ -71,6 +71,11 @@ set(CORE_SOURCES
     src/Engine/FormJournal.cpp
     src/Engine/GameApi.cpp
     src/Engine/GameApiAi.cpp
+    src/Engine/GameApiActors.cpp
+    src/Engine/GameApiForms.cpp
+    src/Engine/GameApiItems.cpp
+    src/Engine/GameApiQuests.cpp
+    src/Engine/GameApiShared.cpp
     src/Engine/GameThreadDispatcher.cpp
     src/Engine/AnimationEvents.cpp
     src/Engine/NpcControl.cpp

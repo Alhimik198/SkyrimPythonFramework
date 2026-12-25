@@ -59,6 +59,7 @@ namespace SPF::Engine
 		std::string editorId;
 		std::string name;
 		std::int8_t rank{ 0 };
+		bool        isVendor{ false };
 	};
 
 	struct ActiveEffectSnapshot
@@ -207,6 +208,7 @@ namespace SPF::Engine
 		std::optional<float>         spellChargeTime;
 		std::optional<float>         spellCastDuration;
 		std::optional<float>         spellRange;
+		std::optional<std::string>   furnitureUse;  // FURN: sit, sleep or lean
 		std::optional<std::string>   consumeAs;  // ALCH: food, drink, potion, poison
 		std::optional<bool>          isEssential;
 		std::optional<bool>          isProtected;
@@ -227,6 +229,7 @@ namespace SPF::Engine
 		bool        isInterior{ false };
 		RE::FormID  locationFormId{ 0 };
 		std::string locationName;
+		RE::FormID  cellOwnerFormId{ 0 };  // faction or NPC
 	};
 
 	struct RefDetailsSnapshot

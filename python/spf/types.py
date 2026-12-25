@@ -162,6 +162,7 @@ class FactionRank:
     editor_id: str
     name: str
     rank: int
+    is_vendor: bool = False  # its members trade
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> FactionRank:
@@ -170,6 +171,7 @@ class FactionRank:
             editor_id=str(data.get("editor_id", "")),
             name=str(data.get("name", "")),
             rank=int(data.get("rank", 0)),
+            is_vendor=bool(data.get("is_vendor", False)),
         )
 
 
@@ -462,6 +464,8 @@ class FormDetailsSnapshot:
     spell_range: float | None = None
     # Things to swallow: "food", "drink", "potion" or "poison". None for the rest, or an old core.
     consume_as: str | None = None
+    # Furniture: "sit" (chairs, benches, stools, counters), "sleep" or "lean".
+    furniture_use: str | None = None
     is_essential: bool | None = None
     is_protected: bool | None = None
 
@@ -491,6 +495,9 @@ class FormDetailsSnapshot:
             spell_cast_duration=_opt_float(data.get("spell_cast_duration")),
             spell_range=_opt_float(data.get("spell_range")),
             consume_as=None if data.get("consume_as") is None else str(data["consume_as"]),
+            furniture_use=(
+                None if data.get("furniture_use") is None else str(data["furniture_use"])
+            ),
             is_essential=_opt_bool(data.get("is_essential")),
             is_protected=_opt_bool(data.get("is_protected")),
         )
@@ -511,6 +518,7 @@ class WorldSnapshot:
     is_interior: bool = False
     location_form_id: int = 0
     location_name: str = ""
+    cell_owner_form_id: int = 0  # faction or NPC (its base) whose place this is
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> WorldSnapshot:
@@ -528,6 +536,7 @@ class WorldSnapshot:
             is_interior=bool(data.get("is_interior", False)),
             location_form_id=int(data.get("location_form_id", 0)),
             location_name=str(data.get("location_name", "")),
+            cell_owner_form_id=int(data.get("cell_owner_form_id", 0)),
         )
 
 

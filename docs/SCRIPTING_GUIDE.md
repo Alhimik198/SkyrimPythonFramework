@@ -1041,6 +1041,8 @@ f = spf.lookup_form_by_mod_and_id("Skyrim.esm", 0x012EB7)  # по плагину
 | узнать предмет или NPC | `item.name == "Эль"` | FormID или `stable_key` |
 | найти заклинание, предмет, NPC | `lookup_form_by_editor_id` (без мода powerofthree's Tweaks игра помнит EditorID лишь у части форм, например у ключевых слов) | `lookup_form_by_mod_and_id("Мод.esp", 0x800)` |
 | открыть свой файл | путь к папке мода: у MO2, Vortex и ручной установки они разные | `Path(__file__).parent` |
+| найти персонал таверны или лавки | имена, а также `JobInnkeeperFaction`: в чистой игре она не у всех трактирщиков | заведение принадлежит фракции или NPC: `world.cell_owner_form_id`; персонал состоит в ней, торговцы есть там, где `faction.is_vendor` |
+| отличить стул от кровати | ключи `ChairType…`: их раздаёт мод Sonders Keyword Distribution | `spf.get_form_details(furniture).furniture_use`: `"sit"`, `"sleep"`, `"lean"`; у стоек, котлов и стен есть ключ `FurnitureSpecial` |
 | отличить напиток от еды | «эль», «вино» в названии | `spf.get_form_details(item).consume_as == "drink"` (ещё `"food"`, `"potion"`, `"poison"`) |
 | понять, что это таверна | слово «таверна» в названии | `"LocTypeInn" in spf.get_form_details(world.location_form_id).keywords` |
 | понять, что это еда | слова в названии | ключевое слово `VendorItemFood` |

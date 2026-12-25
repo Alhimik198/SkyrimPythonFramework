@@ -1041,6 +1041,8 @@ Players use different translations, so names are good for display only. Whatever
 | recognise an item or an NPC | `item.name == "Ale"` | FormID or `stable_key` |
 | find a spell, an item, an NPC | `lookup_form_by_editor_id` (without powerofthree's Tweaks the game remembers EditorIDs of some forms only, keywords for one) | `lookup_form_by_mod_and_id("Mod.esp", 0x800)` |
 | open a file of your own | the path of the mod folder: it differs with MO2, Vortex and manual installs | `Path(__file__).parent` |
+| find the staff of an inn or a shop | names, and also `JobInnkeeperFaction`: in the plain game not every innkeeper has it | the place belongs to a faction or an NPC: `world.cell_owner_form_id`; the staff are its members, those who trade have a faction with `is_vendor` |
+| tell a chair from a bed | keywords `ChairType…`: the mod Sonders Keyword Distribution adds them | `spf.get_form_details(furniture).furniture_use`: `"sit"`, `"sleep"`, `"lean"`; counters, cooking pots and walls have the keyword `FurnitureSpecial` |
 | tell a drink from food | "ale", "wine" in the name | `spf.get_form_details(item).consume_as == "drink"` (also `"food"`, `"potion"`, `"poison"`) |
 | know that this is an inn | the word "inn" in the name | `"LocTypeInn" in spf.get_form_details(world.location_form_id).keywords` |
 | know that this is food | words in the name | the keyword `VendorItemFood` |

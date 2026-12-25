@@ -100,6 +100,7 @@ namespace
 			fd["editor_id"] = f.editorId;
 			fd["name"] = f.name;
 			fd["rank"] = f.rank;
+			fd["is_vendor"] = f.isVendor;
 			factions.append(std::move(fd));
 		}
 		d["factions"] = std::move(factions);
@@ -219,6 +220,7 @@ namespace
 		d["worldspace_name"] = a_world.worldspaceName;
 		d["is_interior"] = a_world.isInterior;
 		d["location_form_id"] = a_world.locationFormId;
+		d["cell_owner_form_id"] = a_world.cellOwnerFormId;
 		d["location_name"] = a_world.locationName;
 		return d;
 	}
@@ -314,6 +316,7 @@ namespace
 		d["spell_cast_duration"] = OptionalToPy(a_d.spellCastDuration);
 		d["spell_range"] = OptionalToPy(a_d.spellRange);
 		d["consume_as"] = OptionalToPy(a_d.consumeAs);
+		d["furniture_use"] = OptionalToPy(a_d.furnitureUse);
 		d["is_essential"] = OptionalToPy(a_d.isEssential);
 		d["is_protected"] = OptionalToPy(a_d.isProtected);
 		return d;
