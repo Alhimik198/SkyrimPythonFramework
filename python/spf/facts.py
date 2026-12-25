@@ -99,7 +99,7 @@ def save_game(name: str) -> bool:
 
 
 def load_game(name: str) -> bool:
-    """Load a save by its name, without ".ess". What is not saved is lost. Not from the main menu."""
+    """Load a save by name, without ".ess". Works in the game, not in the main menu."""
     return bool(get_backend().load_game(str(name)))
 
 

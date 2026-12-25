@@ -333,7 +333,7 @@
 - `get_ini_setting(name: 'str') -> 'bool | float | str | None'` — A setting of Skyrim.ini or SkyrimPrefs.ini with its section: "sLanguage:General".
 - `get_relations(actor_id: 'int') -> 'list[Relation] | None'` — Family, friends and foes of an NPC as the plugins have them. `None`: no answer.
 - `get_vendor(actor_id: 'int') -> 'Vendor | None'` — The shop of an NPC, or `None` when they do not trade.
-- `load_game(name: 'str') -> 'bool'` — Load a save by its name, without ".ess". What is not saved is lost. Not from the main menu.
+- `load_game(name: 'str') -> 'bool'` — Load a save by name, without ".ess". Works in the game, not in the main menu.
 - `run_console(command: 'str', target_id: 'int' = 0) -> 'bool'` — Run a command of the console, for `target_id` if given. True means it was given to the game, which does not tell whether it understood.
 - `save_game(name: 'str') -> 'bool'` — Write a save with this name.
 - `set_game_setting(name: 'str', value: 'bool | float') -> 'bool'` — Change a number or a switch of the game. It lasts until the game is closed, for everybody: keep the old value and put it back.
