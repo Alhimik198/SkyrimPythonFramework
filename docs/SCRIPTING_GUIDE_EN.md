@@ -997,7 +997,21 @@ Mind the copyright: do not pack animation files of others into your mod without 
 **Keep in mind**
 
 - The list may include animations of adult mods: use specific names, not random ones.
-- Some mods play an animation themselves, on an effect. Eating Animations and Sounds does when the player eats. The event name alone (`EasStart`) is not enough: the effect chooses the food in hand.
+- Some mods play an animation themselves, on an effect: cast the spell of the mod then, do not send the event.
+
+**Example: an NPC eats with the food in hand.** Eating Animations And Sounds SE marks a food with the keyword `EASkey_Bread` and shows it with the spell `aaz_Bread_Animation_SP`. Both are EditorIDs, so the language of the game does not matter:
+
+```python
+def eat(npc_id: int, food_id: int) -> bool:
+    info = spf.get_form_details(food_id)
+    name = next((k[7:] for k in (info.keywords if info else ()) if k.startswith("EASkey_")), "")
+    spell = spf.lookup_form_by_editor_id(f"aaz_{name}_Animation_SP") if name else None
+    return spell is not None and spf.cast_spell(npc_id, spell.form_id, npc_id)
+```
+
+- Tried on NPCs standing and on an ordinary chair. On a bar stool, or during vanilla drinking on a seat, it does not start. Check `get_active_clips` after 2–3 seconds (a file `EAS_…`); if it is not there, remove the effect (`dispel_spell`) and play a vanilla one.
+- A standing NPC eats on the move and walks off: call `hold_position` for the meal.
+- Do not send `EasStart` yourself: there is no food in hand, and a seated NPC stands up.
 
 ---
 

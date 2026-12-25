@@ -997,7 +997,21 @@ spf.AnimStep(("AO_KneelEnter", "IdlePrayCrouchedEnter"), seconds=4)  # шаг pl
 **Что ещё учесть**
 
 - В списке бывают и анимации модов для взрослых: берите конкретные имена, а не случайные.
-- Некоторые моды запускают анимацию сами, по эффекту. Например, Eating Animations and Sounds срабатывает, когда игрок ест. Одного имени события (`EasStart`) ему мало: еду в руку выбирает эффект.
+- Некоторые моды запускают анимацию сами, по эффекту: тогда накладывайте заклинание мода, а не зовите событие.
+
+**Пример: NPC ест с едой в руке.** Eating Animations And Sounds SE помечает еду ключевым словом `EASkey_Bread`, а показывает её заклинанием `aaz_Bread_Animation_SP`. Обе части — EditorID, поэтому язык игры не важен:
+
+```python
+def eat(npc_id: int, food_id: int) -> bool:
+    info = spf.get_form_details(food_id)
+    name = next((k[7:] for k in (info.keywords if info else ()) if k.startswith("EASkey_")), "")
+    spell = spf.lookup_form_by_editor_id(f"aaz_{name}_Animation_SP") if name else None
+    return spell is not None and spf.cast_spell(npc_id, spell.form_id, npc_id)
+```
+
+- Проверено на NPC: стоя и на обычном стуле. На барном табурете и во время ванильного питья сидя анимация не начинается. Через 2–3 секунды проверьте `get_active_clips` (файл `EAS_…`); если его нет, снимите эффект (`dispel_spell`) и запустите ванильную.
+- Стоящий NPC ест на ходу и уходит по своим делам: на время еды вызовите `hold_position`.
+- Событие `EasStart` напрямую не запускайте: еды в руке не будет, а сидящий встанет.
 
 ---
 
