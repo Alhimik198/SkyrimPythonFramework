@@ -139,7 +139,22 @@ def test_message_box(game) -> None:
     assert not player.answer()
     game.mock.ui_state |= {"message": "Sure?", "buttons": ["Yes", "No, never"]}
     assert player.answer("never") and not player.answer("maybe") and not player.answer(2)
-    assert ("player_press_button", (1,)) in game.mock.mutations
+    assert (
+        "player_menu_call",
+        ("MessageBoxMenu", "buttonPress", [0.0, 1.0]),
+    ) in game.mock.mutations
+
+
+def test_other_mods_windows(game) -> None:
+    ui = game.mock.ui_state
+    ui.update(paused=True, menus=["HUD Menu", "SomeModMenu", "Cursor Menu"])
+    assert game.run(player.go((900.0, 0.0, 0.0)), 5.0).reason == "menu"
+
+    def close() -> None:
+        if ("player_show_menu", ("SomeModMenu", False)) in game.mock.mutations:
+            ui.update(paused=False, menus=["HUD Menu"])
+
+    assert game.run(player.close_menus(), 5.0, close)
 
 
 def test_keys_and_aim(game) -> None:
@@ -165,10 +180,14 @@ def test_talk(game) -> None:
         done = game.mock.mutations
         if ("activate_ref", (NPC, 0x14, False)) in done and "talked" not in ui:
             ui.update(talked=1, menus=["Dialogue Menu"], topics=topics, talking_to=NPC)
-        ui["subtitles"] = [(NPC, "Ten gold.")] if ("player_choose_topic", (0,)) in done else []
+        ui["subtitles"] = (
+            [(NPC, "Ten gold.")]
+            if ("player_menu_call", ("Dialogue Menu", "TopicClicked", [0.0, 0.0])) in done
+            else []
+        )
         if CLOCK[0] > 8.0:
             ui["subtitles"] = []
-        if ("player_menu_call", ("Dialogue Menu", "CloseMenu", [])) in done:
+        if any(op == "player_menu_invoke" for op, _ in done):
             ui["menus"] = []
 
     async def scene() -> tuple:
@@ -199,8 +218,47 @@ def test_take_and_sell(game) -> None:
     assert game.run(player.take("gold", 9), 3.0) and not game.run(player.take("sword"), 3.0)
     done = game.mock.mutations
     assert ("player_menu_select", ("ContainerMenu", 1)) in done
-    assert ("player_menu_call", ("ContainerMenu", "ItemTransfer", [3.0, True])) in done
+    assert ("player_menu_call", ("ContainerMenu", "ItemTransfer", [0.0, 3.0, True])) in done
     assert not game.run(player.sell(0xF), 3.0)  # no price in the window
     game.mock.menu_values["_root.Menu_mc.itemCard.itemInfo.value"] = 4.0
     assert game.run(player.sell(0xF, 2), 3.0)
-    assert ("player_menu_call", ("BarterMenu", "ItemTransfer", [2.0, 4.0, False])) in done
+    assert ("player_menu_call", ("BarterMenu", "ItemSelect", [0.0, 2.0, 4.0, False])) in done
+
+
+def test_items_in_the_window_of_elerium(game) -> None:
+    game.mock.ui_state.update(paused=True, menus=["HUD Menu", "EleriumInventoryMenu"])
+    assert player.get_menu_items("ContainerMenu") is None  # a version without the bridge
+    asked: list[tuple[str, dict]] = []
+    state = {"mode": "container", "container_id": CHEST}
+
+    def items(args: dict) -> dict:
+        ale = {"form_id": 7, "sig": 5, "name": "Ale", "count": 3, "worn": False}
+        first = args["offset"] == 0
+        page = [ale] if args["side"] == "other" and not first else []
+        return {"items": page, "next_offset": 1 if args["side"] == "other" and first else None}
+
+    answers = {
+        "state": lambda _: state,
+        "items": items,
+        "take": lambda args: {"moved": args["count"]},
+        "buy": lambda _: {"moved": 0},
+    }
+
+    def command(name: str):
+        def run(raw: str) -> tuple[bool, str]:
+            args = json.loads(raw)
+            asked.append((name, args))
+            return True, json.dumps(answers[name](args))
+
+        return run
+
+    for name in answers:
+        game.mock.native_command_handlers["EleriumUI", name] = command(name)
+    assert [(i.name, i.owner_id) for i in player.get_menu_items("ContainerMenu")] == [
+        ("Ale", CHEST)
+    ]
+    assert player.get_menu_items("BarterMenu") is None
+    assert game.run(player.take("ale", 9), 3.0) and not game.run(player.take("mead"), 3.0)
+    assert ("take", {"form_id": 7, "sig": 5, "count": 3}) in asked
+    state["mode"] = "barter"
+    assert not game.run(player.buy("ale"), 3.0)  # refused: nothing has moved

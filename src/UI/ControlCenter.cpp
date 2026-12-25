@@ -1,4 +1,5 @@
 #include "Engine/Observe.h"
+#include "Engine/GameApi.h"
 #include "Engine/NpcControl.h"
 #include "Engine/ProjectileWatcher.h"
 #include "UI/ControlCenter.h"
@@ -2347,6 +2348,7 @@ namespace SPF::UI
 		Engine::EventBridge::GetSingleton()->RefreshGamePausedState();
 		Engine::ProjectileWatcher::GetSingleton()->OnFrame();
 		Engine::NpcControl::GetSingleton()->OnFrame();
+		Engine::GameApi::OnFrame();
 		auto*      self = GetSingleton();
 		auto*      ui = RE::UI::GetSingleton();
 		const bool inLoadingMenu = ui && ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME);
@@ -2414,6 +2416,7 @@ namespace SPF::UI
 	{
 		Engine::ProjectileWatcher::GetSingleton()->OnFrame();
 		Engine::NpcControl::GetSingleton()->OnFrame();
+		Engine::GameApi::OnFrame();
 		auto* self = GetSingleton();
 		self->MarkDirectInputAlive();
 		ScopedQueueHookGuard guard(self->inQueueHookDepth_);

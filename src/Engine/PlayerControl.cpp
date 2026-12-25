@@ -47,9 +47,10 @@ namespace SPF::Engine::PlayerControl
 			return std::monostate{};
 		}
 
+		// The game takes the first argument as the number of the answer and reads it always.
 		bool Call(RE::IMenu* a_menu, const char* a_method, const std::vector<Arg>& a_args)
 		{
-			if (!a_menu || !a_menu->fxDelegate || !a_menu->uiMovie) return false;
+			if (!a_menu || !a_menu->fxDelegate || !a_menu->uiMovie || a_args.empty()) return false;
 			const auto args = ToGfx(a_args);
 			a_menu->fxDelegate->Callback(a_menu->uiMovie.get(), a_method, args.data(), static_cast<std::uint32_t>(args.size()));
 			return true;
@@ -116,33 +117,6 @@ namespace SPF::Engine::PlayerControl
 				}
 			}
 			return out;
-		});
-	}
-
-	bool PressButton(std::int32_t a_index)
-	{
-		return Try("PlayerPressButton", [a_index]() {
-			const auto* data = RE::MessageBoxMenu::GetCurrentMessageBoxData();
-			if (!data || a_index < 0 || a_index >= static_cast<std::int32_t>(data->buttonText.size())) return false;
-			const auto before = RE::MessageBoxMenu::GetQueueSize();
-			// As a click does it; this also shows the next box when several wait.
-			const auto menu = OpenMenu(std::string(RE::MessageBoxMenu::MENU_NAME));
-			Call(menu.get(), "buttonPress", { static_cast<double>(a_index) });
-			if (RE::MessageBoxMenu::GetCurrentMessageBoxData() == data && RE::MessageBoxMenu::GetQueueSize() == before) {
-				RE::MessageBoxMenu::SelectOption(a_index);
-			}
-			return true;
-		});
-	}
-
-	bool ChooseTopic(std::int32_t a_index)
-	{
-		return Try("PlayerChooseTopic", [a_index]() {
-			State state;
-			ReadTalk(state);
-			if (a_index < 0 || a_index >= static_cast<std::int32_t>(state.topics.size())) return false;
-			const auto menu = OpenMenu(std::string(RE::DialogueMenu::MENU_NAME));
-			return Call(menu.get(), "TopicClicked", { static_cast<double>(a_index) });
 		});
 	}
 
@@ -292,7 +266,7 @@ namespace SPF::Engine::PlayerControl
 			const auto* map = RE::ControlMap::GetSingleton();
 			if (!map) return 0;
 			const auto key = map->GetMappedKey(name, RE::INPUT_DEVICE::kKeyboard);
-			if (key != 0 && key < 256) return key;
+			if (key != 0 && key < 255) return key;  // 255 = none
 			const auto button = map->GetMappedKey(name, RE::INPUT_DEVICE::kMouse);
 			return button < 16 ? 256 + button : 0;
 		}).value_or(0);

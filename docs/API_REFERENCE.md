@@ -412,6 +412,7 @@
 - `open_barter(merchant: 'int') -> 'bool'` — Show the trade window of an NPC that is a merchant.
 - `open_container(ref: 'int') -> 'bool'` — Show what a container, a body or an NPC carries, from any distance. Nothing is stolen.
 - `press(control: 'str | int', seconds: 'float' = 0.0) -> 'bool'` — Press a key, by control or by key code. False when no key is bound to the control.
+- `put(item: 'int | str', count: 'int' = 1) -> 'bool'` — Put an item of the player into the open container.
 - `select_menu_item(menu: 'str', index: 'int') -> 'bool'` — Put the cursor of an item menu on a line, by its `index`.
 - `sell(item: 'int | str', count: 'int' = 1) -> 'bool'` — Sell an item in the open trade window, by FormID or by a part of its name.
 - `set_first_person(first: 'bool' = True) -> 'bool'`

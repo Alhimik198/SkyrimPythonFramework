@@ -52,8 +52,6 @@ namespace SPF::Engine::PlayerControl
 	using Value = std::variant<std::monostate, double, std::string, bool>;
 
 	std::optional<State> GetState();
-	bool                 PressButton(std::int32_t a_index);  // of the message box
-	bool                 ChooseTopic(std::int32_t a_index);
 
 	/// Shows or hides a menu by name.
 	bool ShowMenu(std::string a_menu, bool a_show);
@@ -64,7 +62,8 @@ namespace SPF::Engine::PlayerControl
 	std::optional<std::vector<MenuItem>> GetMenuItems(std::string a_menu);
 	bool                                 SelectMenuItem(std::string a_menu, std::int32_t a_index);
 
-	/// What a button of the menu calls in the game, e.g. "ItemSelect".
+	/// What a button of the menu calls in the game, e.g. "ItemSelect". The first argument is the
+	/// number of the answer (0 = nobody waits for one); the real ones follow.
 	bool  CallMenu(std::string a_menu, std::string a_method, std::vector<Arg> a_args);
 	Value InvokeMenu(std::string a_menu, std::string a_path, std::vector<Arg> a_args);
 	Value GetMenuValue(std::string a_menu, std::string a_path);

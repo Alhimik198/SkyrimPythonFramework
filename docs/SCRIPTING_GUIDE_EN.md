@@ -577,6 +577,7 @@ To reiterate the main point: mutations are queued and executed on an upcoming fr
 
 - `mod_actor_value` modifies the permanent modifier, just like `Actor.ModActorValue`. Use `damage_actor_value` / `restore_actor_value` for temporary damage and healing.
 - `add_item` / `remove_item` with `silent=False` display the "Added..." HUD message. FormLists are expanded and leveled lists are resolved for the player's level. No more items are removed than the inventory holds.
+- `delete_reference` takes a moment for an NPC: its model finishes loading, the NPC disappears, and half a second later it is gone. You need not do anything else.
 - `place_at_me` given a leveled actor or item list spawns the resolved entry.
 - `kill_actor` performs a real kill: the body ragdolls and the death event fires. `resurrect_actor` leaves living actors and NPCs marked to start dead untouched.
 - `add_perk` / `remove_perk` also work on NPCs, but they modify the **base** record: all copies of that NPC receive the perk.
@@ -813,7 +814,8 @@ async def evening() -> None:
 
 - `use_item(id)`: eat, drink, put on. `drop(id, count)`: drop to the ground.
 - `await loot(chest)`, then `await take("gold", 50)`: walk up, open, take. `open_container(ref)` opens from afar.
-- `open_barter(merchant)`, then `await buy("arrow", 20)` and `await sell(id)`.
+- `await put(id, 2)`: put a thing of yours into the open chest. Taking from a chest of somebody else is theft, as for any player.
+- `open_barter(merchant)`, then `await buy("arrow", 20)` and `await sell(id)`. With EleriumUI (a version with the SPF bridge) all of this works in its window too.
 - `get_menu_items("BarterMenu")`: lines of the open list with their count and owner.
 
 `set_game_speed(3)` speeds up the whole game. Set `1.0` when you are done: the framework does not restore it.

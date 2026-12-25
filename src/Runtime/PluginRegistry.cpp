@@ -142,6 +142,9 @@ namespace SPF::Runtime
 		const char*       args = a_argsJson.empty() ? "{}" : a_argsJson.c_str();
 		const bool        ok = cb(args, outBuf.data(), static_cast<std::uint32_t>(outBuf.size()), userData);
 		outBuf.back() = '\0';
+		if (std::strlen(outBuf.data()) + 1 >= outBuf.size()) {
+			return { false, R"({"error":"The answer does not fit in 64 KB"})" };
+		}
 		return { ok, std::string(outBuf.data()) };
 	}
 

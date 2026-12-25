@@ -29,6 +29,7 @@ from spf.api import (
 )
 from spf.npc_control import get_npc_ai_state
 from spf.observe import find_path, get_node_positions
+from spf.plugins import invoke_plugin_command
 from spf.tasks import sleep
 from spf.types import PLAYER_FORM_ID, SIT_SLEEP_SITTING, RefDetailsSnapshot, Vec3
 
@@ -61,6 +62,7 @@ __all__ = [
     "open_barter",
     "open_container",
     "press",
+    "put",
     "select_menu_item",
     "sell",
     "set_first_person",
@@ -92,11 +94,25 @@ KEYS = {
 }
 """Short names of controls. Any name the game itself uses works as well."""
 
+_MOUSE = {"Right Attack/Block": 256, "Left Attack/Block": 257}
 _DOOR = 29  # form type
 _STEP = 0.1
 _WALL = 1.2  # seconds without progress before stepping aside
 _SPRINT_FROM = 700.0
 _MESSAGE_BOX, _DIALOGUE, _LOADING = "MessageBoxMenu", "Dialogue Menu", "Loading Menu"
+_HIDE_TALK = "_root.DialogueMenu_mc.StartHideMenu"
+_PRICES = (  # of the item under the cursor: SkyUI and its kin, then the game's own menu
+    "_root.Menu_mc.itemCard.itemInfo.value",
+    "_root.Menu_mc.ItemCard_mc.itemInfo.value",
+)
+_ELERIUM = "EleriumInventoryMenu"  # EleriumUI shows its own window instead of the game's
+_ELERIUM_MODES = {
+    "InventoryMenu": ("bag",),
+    "ContainerMenu": ("container", "pickpocket", "follower"),
+    "BarterMenu": ("barter",),
+    "GiftMenu": ("gift_give", "gift_take"),
+}
+_BACKDROP = frozenset(("Cursor Menu", "HUD Menu", "Fader Menu"))  # never a window to close
 _BUSY_MENUS = frozenset(
     (_MESSAGE_BOX, _DIALOGUE, _LOADING, "ContainerMenu", "BarterMenu", "InventoryMenu")
 )
@@ -173,7 +189,7 @@ def answer(button: int | str = 0) -> bool:
     if ui is None or ui.message is None:
         return False
     index = _pick(ui.buttons, button)
-    return index >= 0 and bool(get_backend().player_press_button(index))
+    return index >= 0 and call_menu(_MESSAGE_BOX, "buttonPress", float(index))
 
 
 def show_menu(name: str, show: bool = True) -> bool:
@@ -189,11 +205,15 @@ async def close_menus(timeout: float = 5.0) -> bool:
         if ui is not None:
             if ui.message is not None:
                 answer(0)
+            elif ui.is_open(_LOADING):
+                pass
+            elif ui.is_paused:  # the topmost first: a talk goes on under a trade window
+                shown = [name for name in ui.menus if name not in _BACKDROP]
+                if shown:
+                    show_menu(shown[-1], False)
             elif ui.is_open(_DIALOGUE):
-                call_menu(_DIALOGUE, "CloseMenu")
-            elif ui.is_paused and not ui.is_open(_LOADING):
-                show_menu(ui.menus[-1], False)
-            elif not ui.is_open(_LOADING):
+                invoke_menu(_DIALOGUE, _HIDE_TALK)
+            else:
                 return True
         await _wait(0.3)
     return False
@@ -201,7 +221,8 @@ async def close_menus(timeout: float = 5.0) -> bool:
 
 def call_menu(menu: str, method: str, *args: float | str | bool) -> bool:
     """Call what a button of an open menu calls in the game, such as "CloseMenu"."""
-    return bool(get_backend().player_menu_call(str(menu), str(method), list(args)))
+    # 0.0: the number under which the menu's script would wait for an answer; nobody waits.
+    return bool(get_backend().player_menu_call(str(menu), str(method), [0.0, *args]))
 
 
 def invoke_menu(menu: str, path: str, *args: float | str | bool) -> Any:
@@ -226,7 +247,8 @@ def key_of(control: str | int) -> int:
     if isinstance(control, int):
         return control
     name = KEYS.get(control.casefold(), control)
-    return int(get_backend().player_control_key(name))
+    code = int(get_backend().player_control_key(name))
+    return code if code != 255 else _MOUSE.get(name, 0)  # 255: not on the keyboard
 
 
 def _input(function: str, key: int) -> None:
@@ -356,7 +378,7 @@ async def _walk(target: Place, reach: float, sprint: bool, end: float) -> Walk:
             return Walk("arrived", left)
         if time.monotonic() > end:
             return Walk("timeout", left)
-        if _BUSY_MENUS.intersection(ui.menus):
+        if ui.is_paused or _BUSY_MENUS.intersection(ui.menus):
             return Walk("menu", left)
         if planned is None or _flat(planned, goal) > max(100.0, left * 0.2):
             path = find_path(PLAYER_FORM_ID, goal)
@@ -570,7 +592,13 @@ class MenuItem:
 
 
 def get_menu_items(menu: str = "InventoryMenu") -> list[MenuItem] | None:
-    """Items of the open "InventoryMenu", "ContainerMenu", "BarterMenu" or "GiftMenu"."""
+    """Items of the open "InventoryMenu", "ContainerMenu", "BarterMenu" or "GiftMenu".
+
+    The names stay the same when EleriumUI shows its own window instead.
+    """
+    if _is_elerium():
+        lines = _elerium_items(menu)
+        return None if lines is None else [line for line, _ in lines]
     raw = get_backend().player_menu_items(str(menu))
     return None if raw is None else [MenuItem(**item) for item in raw]
 
@@ -580,12 +608,72 @@ def select_menu_item(menu: str, index: int) -> bool:
     return bool(get_backend().player_menu_select(str(menu), int(index)))
 
 
+def _is_elerium() -> bool:
+    ui = get_ui()
+    return ui is not None and ui.is_open(_ELERIUM)
+
+
+def _elerium(command: str, **args: Any) -> dict[str, Any] | None:
+    """A command of EleriumUI, or None when it refused. The reason goes to the log."""
+    try:
+        return invoke_plugin_command("EleriumUI", command, args)
+    except RuntimeError as error:
+        get_backend().log_info(f"[player] {error}")
+        return None
+
+
+def _elerium_items(menu: str) -> list[tuple[MenuItem, int]] | None:
+    """Items of EleriumUI's window, each with the number that tells copies apart."""
+    state = _elerium("state")
+    if state is None or state.get("mode") not in _ELERIUM_MODES.get(menu, ()):
+        return None
+    other = int(state.get("container_id") or state.get("merchant_id") or 0)
+    sides = [("bag", PLAYER_FORM_ID)]
+    if menu != "InventoryMenu":
+        sides.insert(0, ("other", other))
+    found: list[tuple[MenuItem, int]] = []
+    seen: set[tuple[int, int, int]] = set()  # the list may shift between two pages
+    for side, owner in sides:
+        offset: int | None = 0
+        while offset is not None:
+            page = _elerium("items", side=side, offset=offset, limit=100)
+            if page is None:
+                return None
+            for raw in page["items"]:
+                key = (owner, int(raw["form_id"]), int(raw["sig"]))
+                if key in seen:
+                    continue
+                seen.add(key)
+                line = MenuItem(
+                    index=len(found),
+                    form_id=int(raw["form_id"]),
+                    name=raw["name"],
+                    count=int(raw["count"]),
+                    is_equipped=bool(raw["worn"]),
+                    owner_id=owner,
+                )
+                found.append((line, int(raw["sig"])))
+            offset = page.get("next_offset")
+    return found
+
+
+def _elerium_move(menu: str, command: str, item: int | str, count: int, mine: bool) -> bool:
+    lines = _elerium_items(menu) or []
+    line = _find_in([line for line, _ in lines], item, mine)
+    if line is None:
+        return False
+    amount = min(count, line.count)
+    done = _elerium(command, form_id=line.form_id, sig=lines[line.index][1], count=amount)
+    return done is not None and done.get("moved") != 0
+
+
 async def _opened(menu: str, timeout: float = 5.0) -> bool:
     end = time.monotonic() + timeout
     while time.monotonic() < end:
-        if get_menu_items(menu):
-            await _wait(0.4)  # the list is laid out
-            return True
+        if get_menu_items(menu) is not None:
+            await _wait(0.4)  # the list is laid out, and another mod's window has taken over
+            if get_menu_items(menu) is not None:
+                return True
         await _wait(0.15)
     return False
 
@@ -600,12 +688,8 @@ def open_barter(merchant: int) -> bool:
     return bool(get_backend().player_open_barter(int(merchant)))
 
 
-def _find_line(menu: str, item: int | str, mine: bool) -> MenuItem | None:
-    lines = [
-        line
-        for line in get_menu_items(menu) or ()
-        if (line.owner_id == PLAYER_FORM_ID) == mine and line.count > 0
-    ]
+def _find_in(items: Sequence[MenuItem], item: int | str, mine: bool) -> MenuItem | None:
+    lines = [i for i in items if (i.owner_id == PLAYER_FORM_ID) == mine and i.count > 0]
     if isinstance(item, int):
         return next((line for line in lines if line.form_id == item), None)
     index = _pick([line.name for line in lines], item)
@@ -633,29 +717,58 @@ async def loot(ref: int, *, timeout: float = 60.0) -> bool:
     return bool(await use(ref, timeout=timeout)) and await _opened("ContainerMenu")
 
 
-async def take(item: int | str, count: int = 1) -> bool:
-    """Take an item out of the open container, by FormID or by a part of its name."""
-    line = _find_line("ContainerMenu", item, mine=False)
-    if line is None or not select_menu_item("ContainerMenu", line.index):
+async def _choose(menu: str, item: int | str, mine: bool) -> MenuItem | None:
+    """Put the cursor on an item of one side, switching to the tab of that side."""
+    lists = "_root.Menu_mc.inventoryLists."
+    tab = 1.0 if mine else 0.0
+    if get_menu_value(menu, lists + "categoryList.activeSegment") not in (None, tab):
+        set_menu_value(menu, lists + "tabBar.activeTab", tab)
+        set_menu_value(menu, lists + "categoryList.activeSegment", tab)
+        invoke_menu(menu, lists + "showItemsList")
+        await _wait(0.4)
+    line = _find_in(get_menu_items(menu) or (), item, mine)
+    if line is None or not select_menu_item(menu, line.index):
+        return None
+    return line
+
+
+async def _transfer(item: int | str, count: int, taking: bool) -> bool:
+    if _is_elerium():
+        return _elerium_move(
+            "ContainerMenu", "take" if taking else "store", item, count, not taking
+        )
+    line = await _choose("ContainerMenu", item, mine=not taking)
+    if line is None:
         return False
     await _wait(0.15)
-    done = call_menu("ContainerMenu", "ItemTransfer", float(min(count, line.count)), True)
+    done = call_menu("ContainerMenu", "ItemTransfer", float(min(count, line.count)), taking)
     await _wait(0.3)
     return done
 
 
+async def take(item: int | str, count: int = 1) -> bool:
+    """Take an item out of the open container, by FormID or by a part of its name."""
+    return await _transfer(item, count, True)
+
+
+async def put(item: int | str, count: int = 1) -> bool:
+    """Put an item of the player into the open container."""
+    return await _transfer(item, count, False)
+
+
 async def _trade(item: int | str, count: int, buying: bool) -> bool:
-    line = _find_line("BarterMenu", item, mine=not buying)
-    if line is None or not select_menu_item("BarterMenu", line.index):
+    if _is_elerium():
+        return _elerium_move("BarterMenu", "buy" if buying else "sell", item, count, not buying)
+    line = await _choose("BarterMenu", item, mine=not buying)
+    if line is None:
         return False
-    await _wait(0.2)
-    call_menu("BarterMenu", "RequestItemCardInfo")
-    await _wait(0.2)
-    price = get_menu_value("BarterMenu", "_root.Menu_mc.itemCard.itemInfo.value")
-    if not isinstance(price, int | float):
+    await _wait(0.4)  # the menu asks for the price itself
+    values = (get_menu_value("BarterMenu", path) for path in _PRICES)
+    price = next((v for v in values if isinstance(v, int | float)), None)
+    if price is None:
         return False
     amount = float(min(count, line.count))
-    done = call_menu("BarterMenu", "ItemTransfer", amount, float(price), buying)
+    done = call_menu("BarterMenu", "ItemSelect", amount, float(price), buying)
     await _wait(0.4)
     return done
 
@@ -677,7 +790,7 @@ def choose_topic(topic: int | str) -> bool:
     """Say a line of the open talk, by number from 0 or by a part of its text."""
     ui = get_ui()
     index = _pick([t.text for t in ui.topics], topic) if ui else -1
-    return index >= 0 and bool(get_backend().player_choose_topic(index))
+    return index >= 0 and call_menu(_DIALOGUE, "TopicClicked", float(index))
 
 
 class Talk:
@@ -728,10 +841,13 @@ class Talk:
         return await self.listen(skip=skip)
 
     async def leave(self) -> None:
-        for _ in range(20):
+        for i in range(20):
             if not self.is_open:
                 return
-            call_menu(_DIALOGUE, "CloseMenu")
+            if i == 0:
+                invoke_menu(_DIALOGUE, _HIDE_TALK)  # fades out, then tells the game
+            elif i % 8 == 0:
+                call_menu(_DIALOGUE, "CloseMenu")
             await _wait(0.3)
 
     async def __aenter__(self) -> Talk:

@@ -533,8 +533,6 @@ namespace SPF::Runtime
 		a_m.def("player_show_menu", &Pc::ShowMenu, Released());
 		a_m.def("player_open_container", &Pc::OpenContainer, Released());
 		a_m.def("player_open_barter", &Pc::OpenBarter, Released());
-		a_m.def("player_press_button", &Pc::PressButton, Released());
-		a_m.def("player_choose_topic", &Pc::ChooseTopic, Released());
 		a_m.def("player_look", &Pc::Look, Released());
 		a_m.def("player_view", &Pc::SetFirstPerson, Released());
 		a_m.def("player_game_speed", &Pc::SetGameSpeed, Released());

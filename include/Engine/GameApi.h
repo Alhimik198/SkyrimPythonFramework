@@ -448,6 +448,7 @@ namespace SPF::Engine
 		static bool SetScale(RE::FormID a_refId, float a_scale);
 		static bool SetDisabled(RE::FormID a_refId, bool a_disabled);
 		static bool DeleteReference(RE::FormID a_refId);
+		static void OnFrame();  // any thread: finishes deferred deletions
 		static bool EvaluatePackage(RE::FormID a_actorId, bool a_immediate = false, bool a_resetAI = false);
 		static bool StartCombat(RE::FormID a_actorId, RE::FormID a_targetId);
 		static bool StopCombat(RE::FormID a_actorId);

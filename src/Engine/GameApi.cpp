@@ -1481,6 +1481,8 @@ namespace SPF::Engine
 				}
 				auto spawned = anchor->PlaceObjectAtMe(boundObj, a_forcePersist);
 				if (!spawned || spawned->IsDeleted()) {
+					logger::warn("[GameApi] The game placed nothing for {:08X} at {:08X}{}", a_baseFormId, a_anchorId,
+						spawned ? " (already deleted)" : "");
 					return NearbyRefSnapshot{};
 				}
 				if (a_initiallyDisabled) {
@@ -1761,6 +1763,43 @@ namespace SPF::Engine
 			});
 	}
 
+	namespace
+	{
+		using Clock = std::chrono::steady_clock;
+
+		struct Doomed
+		{
+			RE::ObjectRefHandle ref;
+			Clock::time_point   asked;
+			Clock::time_point   hidden;
+			bool                isHidden;
+		};
+		std::vector<Doomed> g_doomed;  // game thread only
+		std::atomic<bool>   g_anyDoomed{ false };
+
+		void DeleteDoomed()
+		{
+			const auto now = Clock::now();
+			std::erase_if(g_doomed, [now](Doomed& a_it) {
+				const auto ref = a_it.ref.get();
+				if (!ref || ref->IsDeleted()) return true;
+				if (!a_it.isHidden) {
+					const auto* cell = ref->GetParentCell();
+					const bool  loading = cell && cell->IsAttached() && !ref->IsDisabled() && !ref->Is3DLoaded();
+					if (loading && now - a_it.asked < std::chrono::seconds(3)) return false;
+					ref->Disable();
+					a_it.isHidden = true;
+					a_it.hidden = now;
+					return false;
+				}
+				if (now - a_it.hidden < std::chrono::milliseconds(500)) return false;
+				ref->SetDelete(true);
+				return true;
+			});
+			g_anyDoomed = !g_doomed.empty();
+		}
+	}
+
 	bool GameApi::DeleteReference(RE::FormID a_refId)
 	{
 		if (a_refId == 0 || a_refId == 0x14) {
@@ -1769,12 +1808,29 @@ namespace SPF::Engine
 		return GameThreadDispatcher::GetSingleton()->PostMutation(
 			"DeleteReference",
 			[a_refId]() {
-				if (auto* refr = ObjectHandle::ResolveRefrByIdOnGameThread(a_refId);
-					refr && !refr->IsDeleted()) {
+				auto* refr = ObjectHandle::ResolveRefrByIdOnGameThread(a_refId);
+				if (!refr || refr->IsDeleted()) return;
+				if (!refr->As<RE::Actor>()) {
 					refr->Disable();
 					refr->SetDelete(true);
+					return;
 				}
+				// An actor deleted while its body still loads takes the game down in the movement
+				// update: let it load, hide it, delete it a moment later.
+				g_doomed.push_back({ refr->CreateRefHandle(), Clock::now(), {}, false });
+				g_anyDoomed = true;
+				DeleteDoomed();
 			});
+	}
+
+	void GameApi::OnFrame()
+	{
+		if (!g_anyDoomed) return;
+		static std::atomic<std::int64_t> next{ 0 };
+		const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
+		auto due = next.load();
+		if (now < due || !next.compare_exchange_strong(due, now + 100)) return;
+		GameThreadDispatcher::GetSingleton()->PostMutation("DeleteDoomed", DeleteDoomed);
 	}
 
 	bool GameApi::EvaluatePackage(RE::FormID a_actorId, bool a_immediate, bool a_resetAI)

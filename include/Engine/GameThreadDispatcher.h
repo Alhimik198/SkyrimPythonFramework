@@ -47,12 +47,21 @@ namespace SPF::Engine
 			auto promise = std::make_shared<std::promise<std::optional<T>>>();
 			auto future = promise->get_future();
 
+			// Nobody waits for the answer any more: the task must not run later, or a spawn
+			// leaves a reference no script knows about.
+			struct Abandon
+			{
+				std::shared_ptr<std::atomic<bool>> flag{ std::make_shared<std::atomic<bool>>(false) };
+				~Abandon() { *flag = true; }
+			} abandon;
+
 			const std::string tagCopy = a_tag;
 			const bool        queued = EnqueueTask(
 				Core::SessionManager::GetSingleton()->Generation(),
 				true,
 				std::move(a_tag),
-				[promise, fn = std::move(a_fn)]() mutable {
+				[promise, gone = abandon.flag, fn = std::move(a_fn)]() mutable {
+					if (*gone) return;
 					try {
 						promise->set_value(fn());
 					} catch (...) {
