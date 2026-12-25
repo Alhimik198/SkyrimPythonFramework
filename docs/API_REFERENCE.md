@@ -284,6 +284,10 @@
 - `behavior_manager` — экземпляр `BehaviorManager` (глобальный синглтон)
 - `bind_behavior(*, behavior_id: 'str | None' = None, form_ids: 'Sequence[int] | None' = None, stable_keys: 'Sequence[str] | None' = None, editor_ids: 'Sequence[str] | None' = None, keywords: 'Sequence[str] | None' = None, form_types: 'Sequence[int] | None' = None, predicate: 'Callable[[int, EventContext], bool] | None' = None, tick_interval: 'float | None' = None, pause_in_menus: 'bool' = True, owner: 'str | None' = None) -> 'Callable[[type[B]], type[B]]'` — Decorator virtually attaching a `FormBehavior` subclass to matching Skyrim forms.
 
+## `spf.body`
+
+- `reach_for(actor_id: 'int', point: 'Sequence[float] | Vec3', at_moment: 'Callable[[], Any] | None' = None, *, hand: 'str' = '') -> 'bool'` — Stretch out an arm to a point in the world, seated or standing, over any animation.
+
 ## `spf.events`
 
 - **class `EventBus`** — In-process pub/sub event bus with filters, throttling, profiling, and owner cleanup.

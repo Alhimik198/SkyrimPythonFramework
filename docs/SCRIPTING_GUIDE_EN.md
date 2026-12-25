@@ -921,6 +921,21 @@ async def greet(npc_id: int) -> None:
 - People and creatures have different event names. Names that only mods add do not work without those mods.
 - Animations of mods and files of your own: [step by step](#animations-of-other-mods-step-by-step).
 
+### Reach for a Thing
+
+The game has no animation of a seated person reaching for a table, and gestures for standing people (`IdleTake`, `AO_IdleTake`) throw it off the chair. So the framework stretches the arm out itself, over any pose and right to the thing:
+
+```python
+def taken() -> None:                       # the hand is at the thing now
+    spf.set_disabled(dish_id, True)
+
+await spf.reach_for(npc_id, dish_pos, taken)            # with the nearer hand
+await spf.reach_for(npc_id, dish_pos, taken, hand="right")
+```
+
+- It takes about 1.6 seconds. When the arm is too short, the NPC leans forward; a thing too far away is only reached towards.
+- `False` means the NPC is not loaded, dead or not a person. `taken` runs all the same, so that the scene does not get stuck.
+
 ### Animations of Other Mods, Step by Step
 
 **1. See how the mod adds animations.** Look into its folder, `meshes/actors/character/animations/`:

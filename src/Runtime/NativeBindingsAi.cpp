@@ -1,5 +1,6 @@
 #include "Runtime/NativeBindings.h"
 
+#include "Engine/ArmReach.h"
 #include "Engine/GameApi.h"
 #include "Engine/NpcControl.h"
 #include "Engine/Observe.h"
@@ -392,6 +393,18 @@ namespace SPF::Runtime
 				d["finished"] = c.finished;
 				out.append(d);
 			}
+			return out;
+		}, py::arg("actor_id"));
+		a_m.def("arm_reach", &SPF::Engine::ArmReach::Start, py::arg("actor_id"), py::arg("x"), py::arg("y"), py::arg("z"),
+			py::arg("hand"), py::arg("where"), py::call_guard<SPF::Runtime::WorkerRelease>());
+		a_m.def("arm_reach_stop", &SPF::Engine::ArmReach::Stop, py::arg("actor_id"), py::call_guard<SPF::Runtime::WorkerRelease>());
+		a_m.def("arm_reach_state", [](RE::FormID a_actorId) -> py::object {
+			const auto state = SPF::Engine::ArmReach::Get(a_actorId);
+			if (!state) return py::none();
+			py::dict out;
+			out["weight"] = state->weight;
+			out["distance"] = state->distance;
+			out["frames"] = state->frames;
 			return out;
 		}, py::arg("actor_id"));
 		a_m.def("get_node_positions", [](RE::FormID a_refId, std::vector<std::string> a_names) -> py::object {

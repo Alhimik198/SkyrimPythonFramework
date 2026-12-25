@@ -78,6 +78,7 @@ set(CORE_SOURCES
     src/Engine/GameApiShared.cpp
     src/Engine/GameThreadDispatcher.cpp
     src/Engine/AnimationEvents.cpp
+    src/Engine/ArmReach.cpp
     src/Engine/NpcControl.cpp
     src/Engine/PackageFactory.cpp
     src/Engine/ObjectHandle.cpp

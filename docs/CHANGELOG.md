@@ -11,6 +11,7 @@
 - `stop_animation` ends animations of mods; `BorrowedNpc.perform` takes several names.
 - `get_form_details(...).consume_as`: food, drink, potion or poison, in any language of the game.
 - Under Mod Organizer 2 a file added to a module while the game runs is found without a restart.
+- `reach_for`: an NPC stretches out an arm to a point, seated or standing, without any animation file.
 - `WorldSnapshot.cell_owner_form_id`, `FactionRank.is_vendor`, `FormDetailsSnapshot.furniture_use`: find staff and seats in any inn, without keywords of other mods.
 - Manifest field `uses_mods`: the mods a script uses, for the requirements when it is published.
 - Guides: scripts for any game language.

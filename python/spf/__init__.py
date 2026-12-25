@@ -236,6 +236,7 @@ from spf.behaviors import (
     behavior_manager,
     bind_behavior,
 )
+from spf.body import reach_for
 from spf.events import EventBus, bus, off, on, on_hotkey, on_mod_event, resolve_key_vk
 from spf.exports import papyrus_callable
 from spf.mechanics import (
@@ -374,6 +375,7 @@ __all__ = [
     "papyrus",
     "papyrus_callable",
     "read_many",
+    "reach_for",
     "__version__",
     "ATTACK_STATE_NONE",
     "ATTACK_STATE_BOW_DRAW",

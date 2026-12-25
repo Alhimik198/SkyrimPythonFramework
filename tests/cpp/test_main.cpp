@@ -1,6 +1,7 @@
 #include "Core/PatchGuard.h"
 #include "Core/StringUtils.h"
 #include "Engine/CombatRuleEngine.h"
+#include "Engine/ArmIk.h"
 #include "Engine/PathLine.h"
 #include "Runtime/PluginRegistry.h"
 #include "UI/CustomUiManager.h"
@@ -316,6 +317,37 @@ namespace
 		}
 	}
 
+	void TestArmIk()
+	{
+		using namespace SPF::Engine::ArmIk;
+		// Seated: the shoulder 40 above the spine, the arm hangs with a bent elbow, 20 + 18 long
+		const Pose rest{ { 0, 0, 50 }, { 8, 2, 90 }, { 10, 0, 70.2f }, { 10, 17, 64 } };
+		const auto off = [&](const Vec& a_to, float a_weight) { return Length(Reach(rest, a_to, a_weight).pose.hand - a_to); };
+		const auto same = [](float a, float b) { return std::abs(a - b) < 0.05f; };
+
+		for (const Vec to : { Vec{ 10, 30, 75 }, Vec{ -15, 25, 80 }, Vec{ 5, 48, 72 }, Vec{ 25, 20, 95 } }) SPF_CHECK(off(to, 1.0f) < 1.0f);
+		// Near things need no leaning, far ones do, and what is out of reach is only pointed at
+		SPF_CHECK(same(Reach(rest, { 10, 25, 80 }, 1.0f).lean.m[2][2], 1.0f));
+		SPF_CHECK(Reach(rest, { 5, 48, 72 }, 1.0f).lean.m[2][2] < 0.999f);
+		const auto distant = Reach(rest, { 0, 200, 70 }, 1.0f);
+		SPF_CHECK(distant.pose.hand.y > 50.0f && same(Length(distant.pose.elbow - distant.pose.shoulder), Length(rest.elbow - rest.shoulder)));
+		// Bones keep their length, the movement begins at the pose of the animation and is even
+		for (float w = 0.0f; w <= 1.0f; w += 0.25f) {
+			const auto at = Reach(rest, { 5, 48, 72 }, w).pose;
+			SPF_CHECK(same(Length(at.hand - at.elbow), Length(rest.hand - rest.elbow)));
+		}
+		SPF_CHECK(off({ 5, 48, 72 }, 0.0f) > off({ 5, 48, 72 }, 0.5f) && off({ 5, 48, 72 }, 0.5f) > off({ 5, 48, 72 }, 1.0f));
+		SPF_CHECK(same(Length(Reach(rest, { 5, 48, 72 }, 0.0f).pose.hand - rest.hand), 0.0f));
+		// The turns put together give the same hand as the bones will
+		const auto bend = Reach(rest, { 5, 48, 72 }, 0.7f);
+		const auto body = [&](const Vec& a) { return rest.spine + bend.lean * (a - rest.spine); };
+		const Vec  elbow = body(rest.shoulder) + bend.upper * (body(rest.elbow) - body(rest.shoulder));
+		const Vec  hand = elbow + bend.upper * (bend.fore * (bend.lean * (rest.hand - rest.elbow)));
+		SPF_CHECK(Length(hand - bend.pose.hand) < 0.05f);
+		// A straight arm has no plane of its own
+		SPF_CHECK(Length(Reach({ { 0, 0, 50 }, { 8, 0, 90 }, { 8, 0, 70 }, { 8, 0, 52 } }, { 8, 25, 80 }, 1.0f).pose.hand - Vec{ 8, 25, 80 }) < 1.0f);
+	}
+
 	void TestPathLine()
 	{
 		using namespace SPF::Engine::PathLine;
@@ -396,6 +428,7 @@ int main()
 	TestPluginRegistryAndCApi();
 	TestCustomUiManager();
 	TestHotkeyInput();
+	TestArmIk();
 	TestPathLine();
 	std::cout << "[SPF] All C++ offline unit tests passed (7 suites).\n";
 	return 0;
