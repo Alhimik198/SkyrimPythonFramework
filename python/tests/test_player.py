@@ -525,6 +525,27 @@ def test_looks_further_along_the_way() -> None:
     assert _player_walk._further(line[0], line, 1, 999.0) == line[-1]
 
 
+def test_shakes_off_those_who_chase(game) -> None:
+    game.leads = True
+    game.place(NPC, 3000.0, 0.0)
+    mock = game.mock
+    mock.nearby = [
+        {"form_id": n, "is_actor": True, "is_dead": n == 0x73, "name": "W"}
+        for n in (0x71, 0x72, 0x73)
+    ]
+    for n in (0x71, 0x72, 0x73):
+        mock.actors[n] = {"form_id": n, "name": "W", "is_in_combat": n != 0x72}
+    mock.get_references_in_range = lambda *_a, **_k: mock.nearby
+    walk = game.run(player.go(NPC, shake_off=True), 30.0)
+    assert walk
+    calmed = {args[0] for name, args in mock.mutations if name == "npc_block_combat"}
+    assert calmed == {0x71}
+    mock.mutations.clear()
+    game.place(NPC, 0.0, 0.0)
+    assert game.run(player.go(NPC), 30.0)
+    assert not any(name == "npc_block_combat" for name, _ in mock.mutations)
+
+
 def test_gathers_what_the_guides_name() -> None:
     assert all(hasattr(player, name) for name in player.__all__)
     assert player.KEYS["jump"] == "Jump"

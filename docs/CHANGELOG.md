@@ -13,6 +13,7 @@
 - Under Mod Organizer 2 a file added to a module while the game runs is found without a restart.
 - Fix: `stable_key` of things placed in cells names the plugin they come from, not the last one that changes them; before, such a key could not be resolved.
 - `FormDetailsSnapshot.model`, `get_game_language()`, `Batch.lookup_form_by_mod_and_id`.
+- `player.go(shake_off=True)` leaves enemies behind; long ways go on after a hitch.
 - `reach_for` (experimental): an NPC stretches out an arm to a point, seated or standing, without any animation file.
 - `WorldSnapshot.cell_owner_form_id`, `FactionRank.is_vendor`, `FormDetailsSnapshot.furniture_use`: find staff and seats in any inn, without keywords of other mods.
 - Manifest field `uses_mods`: the mods a script uses, for the requirements when it is published.

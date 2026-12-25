@@ -817,6 +817,7 @@ async def evening() -> None:
 
 - `look_around(1500)`: what is nearby: people, doors, containers, seats, plants, items. Each entry has `name`, `form_id`, `kind`, `distance`, `side` (`ahead`, `left`, `behind right`...), `in_sight` and `note` (`locked`, `sitting`, `fighting`, `dead`). `print(...)` gives a readable list, `.of("door")` keeps one kind. `in_sight` is checked only for what lies ahead.
 
+- `go(…, shake_off=True)`: enemies on the way give up the chase. In a fight the AI leads the player at a crawl, six times slower. A long way is one order: `await go(door_in_another_town, timeout=600, shake_off=True)`.
 - A name works in place of a FormID: `await go("Hulda")`, `await talk_to("Hulda")`, `await loot("Barrel")`. `find("Hulda")` returns the FormID of the nearest thing with that name or a part of it, `0` when there is none nearby.
 - `about_me()`: where the character is, the hour, health, gold, what is in the hands, and states (`fighting`, `sneaking`, `overloaded`, `trespassing`...). `print(about_me())` gives one line.
 - `watch()`: remembers what happens around while the script is busy: who said what, came near, struck, died, began a talk, what was taken or given, where you got to. `read()` returns what is new since the last time; `stop()` or leaving the `with` block ends it.

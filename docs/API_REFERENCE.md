@@ -419,8 +419,8 @@
 - `get_menu_items(menu: 'str' = 'InventoryMenu') -> 'list[MenuItem] | None'` — Items of the open "InventoryMenu", "ContainerMenu", "BarterMenu" or "GiftMenu".
 - `get_menu_value(menu: 'str', path: 'str') -> 'float | str | bool | None'` — A variable of an open menu's own script, e.g. "_root.Menu_mc._visible".
 - `get_ui() -> 'UiState | None'` — Open menus, the message box, the talk and the subtitles, or None when the game is loading.
-- `go(target: 'Place', *, reach: 'float' = 120.0, sprint: 'bool' = True, timeout: 'float' = 90.0, keys: 'bool' = False) -> 'Walk'` — Walk to a reference or a point over the navmesh, following a target that moves.
-- `go_through(door: 'int | str', *, sprint: 'bool' = True, timeout: 'float' = 60.0, keys: 'bool' = False) -> 'Walk'` — Walk to a door, open it and wait until the player stands on the other side.
+- `go(target: 'Place', *, reach: 'float' = 120.0, sprint: 'bool' = True, timeout: 'float' = 90.0, keys: 'bool' = False, shake_off: 'bool' = False) -> 'Walk'` — Walk to a reference or a point over the navmesh, following a target that moves.
+- `go_through(door: 'int | str', *, sprint: 'bool' = True, timeout: 'float' = 60.0, keys: 'bool' = False, shake_off: 'bool' = False) -> 'Walk'` — Walk to a door, open it and wait until the player stands on the other side.
 - `holding(control: 'str | int') -> 'Iterator[None]'` — Hold a key inside the block. It is released however the block ends.
 - `invoke_menu(menu: 'str', path: 'str', *args: 'float | str | bool') -> 'Any'` — Call a function of an open menu's own script and return its number, text or flag.
 - `jump() -> 'bool'`

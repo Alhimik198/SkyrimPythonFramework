@@ -5,6 +5,7 @@ import math
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
+from spf._player_escape import Escape
 from spf._player_keys import _hold, holding, key_of, press
 from spf._player_sight import Place, _flat, _spot, find, look, look_at
 from spf._player_ui import _BUSY_MENUS, _LOADING, _wait, get_ui
@@ -33,8 +34,10 @@ def _on_way(at: Vec3, points: Sequence[Vec3], step: int) -> tuple[int, Vec3, flo
 def _length(at: Vec3, points: Sequence[Vec3], step: int) -> float: ...
 def _xyz(point: Vec3) -> tuple[float, float, float]: ...
 def _further(at: Vec3, points: Sequence[Vec3], step: int, reach: float) -> Vec3: ...
-async def _led(target: Place, reach: float, sprint: bool, end: float) -> Walk | None: ...
-async def _walk(target: Place, reach: float, sprint: bool, end: float) -> Walk: ...
+async def _led(
+    target: Place, reach: float, sprint: bool, end: float, escape: Escape
+) -> Walk | None: ...
+async def _walk(target: Place, reach: float, sprint: bool, end: float, escape: Escape) -> Walk: ...
 
 class _Hands:
     def __init__(self) -> None: ...
@@ -49,8 +52,14 @@ async def go(
     sprint: bool = True,
     timeout: float = 90.0,
     keys: bool = False,
+    shake_off: bool = False,
 ) -> Walk: ...
 async def go_through(
-    door: int | str, *, sprint: bool = True, timeout: float = 60.0, keys: bool = False
+    door: int | str,
+    *,
+    sprint: bool = True,
+    timeout: float = 60.0,
+    keys: bool = False,
+    shake_off: bool = False,
 ) -> Walk: ...
 async def use(ref: int | str, *, timeout: float = 60.0) -> Walk: ...

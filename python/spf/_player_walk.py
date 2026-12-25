@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from spf._backend import get_backend
+from spf._player_escape import Escape
 from spf._player_keys import _hold, holding, key_of, press
 from spf._player_sight import Place, _flat, _spot, find, look, look_at
 from spf._player_ui import _BUSY_MENUS, _LOADING, _wait, get_ui
@@ -22,6 +23,7 @@ _STEP = 0.1
 _IDLE = 2.5  # seconds the AI may stand before the keys take over
 _WALL = 1.2  # seconds without progress before stepping aside
 _SPRINT_FROM = 700.0
+_LONG_WAY, _TRIES = 4000.0, 12
 
 
 # -- Walking ---------------------------------------------------------------------------------
@@ -104,7 +106,9 @@ def _further(at: Vec3, points: Sequence[Vec3], step: int, reach: float) -> Vec3:
     return points[-1]
 
 
-async def _led(target: Place, reach: float, sprint: bool, end: float) -> Walk | None:
+async def _led(
+    target: Place, reach: float, sprint: bool, end: float, escape: Escape
+) -> Walk | None:
     """Let the game's own AI walk the player, as it walks an NPC; None when it does not get on.
 
     It keeps to the roads, turns like a person and opens doors on its way.
@@ -138,6 +142,7 @@ async def _led(target: Place, reach: float, sprint: bool, end: float) -> Walk | 
                 return Walk("menu", left)
             if "player" in ended:
                 return Walk("player", left)
+            escape.look()
             now = time.monotonic()
             if rested is None or _flat(rested, me.pos) > 60.0:
                 rested, since = me.pos, now
@@ -169,7 +174,7 @@ async def _led(target: Place, reach: float, sprint: bool, end: float) -> Walk | 
         release_npc(PLAYER_FORM_ID, "package")
 
 
-async def _walk(target: Place, reach: float, sprint: bool, end: float) -> Walk:
+async def _walk(target: Place, reach: float, sprint: bool, end: float, escape: Escape) -> Walk:
     """Walk to a target in the same place, following it when it moves."""
     points: list[Vec3] = []
     planned: Vec3 | None = None
@@ -194,6 +199,7 @@ async def _walk(target: Place, reach: float, sprint: bool, end: float) -> Walk:
             return Walk("timeout", left)
         if ui.is_paused or _BUSY_MENUS.intersection(ui.menus):
             return Walk("menu", left)
+        escape.look()
         if planned is None or _flat(planned, goal) > max(100.0, left * 0.2):
             path = find_path(PLAYER_FORM_ID, goal)
             if path is None or not path.points:
@@ -275,15 +281,19 @@ async def go(
     sprint: bool = True,
     timeout: float = 90.0,
     keys: bool = False,
+    shake_off: bool = False,
 ) -> Walk:
     """Walk to a reference or a point over the navmesh, following a target that moves.
 
     The game's AI leads the player as it leads NPCs. Where it does not get on, and always with
     `keys=True`, the walk holds the movement keys itself; only then does `sprint` really sprint.
 
+    With `shake_off` enemies on the way give up the chase: in a fight the AI only crawls.
+
     A reference in another place is reached through as many doors as it takes, except locked ones.
     The keys are released however it ends. Not for a player on a horse.
     """
+    escape = Escape(shake_off)
     if isinstance(target, str):
         target = find(target)
     end = time.monotonic() + timeout
@@ -302,25 +312,43 @@ async def go(
             return Walk("no door")
         for door in route:
             left = end - time.monotonic()
-            passed = await go_through(door, sprint=sprint, timeout=left, keys=keys)
+            passed = await go_through(
+                door, sprint=sprint, timeout=left, keys=keys, shake_off=shake_off
+            )
             if not passed:
                 return passed
-    if not keys and (led := await _led(target, reach, sprint, end)) is not None:
-        return led
-    try:
-        return await _walk(target, reach, sprint, end)
-    finally:
-        _hands.release()
+    for attempt in range(_TRIES):
+        if not keys and (led := await _led(target, reach, sprint, end, escape)) is not None:
+            return led
+        try:
+            walk = await _walk(target, reach, sprint, end, escape)
+        finally:
+            _hands.release()
+        # The keys see only the loaded land. On a long way they help the AI over a hitch, and it
+        # leads on; only what is near is given up.
+        if keys or walk or walk.reason not in ("no way", "stuck") or walk.distance < _LONG_WAY:
+            return walk
+        here = get_actor(PLAYER_FORM_ID)
+        if here is not None:
+            await _step_aside(here.angle.z, 1.3 if attempt % 2 else -1.3, 0.6)
+    return walk
 
 
 async def go_through(
-    door: int | str, *, sprint: bool = True, timeout: float = 60.0, keys: bool = False
+    door: int | str,
+    *,
+    sprint: bool = True,
+    timeout: float = 60.0,
+    keys: bool = False,
+    shake_off: bool = False,
 ) -> Walk:
     """Walk to a door, open it and wait until the player stands on the other side."""
     if isinstance(door, str):
         door = find(door)
     end = time.monotonic() + timeout
-    came = await go(door, reach=130.0, sprint=sprint, timeout=timeout, keys=keys)
+    came = await go(
+        door, reach=130.0, sprint=sprint, timeout=timeout, keys=keys, shake_off=shake_off
+    )
     here = get_ref_details(PLAYER_FORM_ID)
     ref = get_ref_details(door)
     if not came or here is None or ref is None:
