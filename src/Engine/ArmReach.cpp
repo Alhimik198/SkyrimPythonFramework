@@ -18,7 +18,7 @@ namespace SPF::Engine::ArmReach
 
 		struct Bone
 		{
-			const char*   name;
+			const char*   name{ nullptr };
 			RE::NiMatrix3 own{};     // as the animation left it
 			RE::NiMatrix3 turned{};  // as we did
 			bool          touched{ false };
@@ -37,6 +37,25 @@ namespace SPF::Engine::ArmReach
 		std::mutex                           g_lock;
 		std::unordered_map<RE::FormID, Item> g_items;
 		std::atomic<std::uint32_t>           g_count{ 0 };
+		thread_local bool                    t_turning = false;  // placing the bones comes back into the hooks
+
+		struct Turning
+		{
+			Turning() noexcept { t_turning = true; }
+			~Turning() noexcept { t_turning = false; }
+		};
+
+		bool Idle() noexcept { return g_count.load(std::memory_order_relaxed) == 0 || t_turning; }
+
+		bool IsSound(const Turn& a)
+		{
+			for (const auto& row : a.m) {
+				for (const float v : row) {
+					if (!std::isfinite(v) || std::abs(v) > 1.01f) return false;
+				}
+			}
+			return true;
+		}
 
 		Vec  From(const RE::NiPoint3& a) { return { a.x, a.y, a.z }; }
 		Turn From(const RE::NiMatrix3& a)
@@ -126,6 +145,7 @@ namespace SPF::Engine::ArmReach
 			const Turn locals[3]{ over(0).Back() * bend.lean * spine.turn,
 				(bend.lean * over(1)).Back() * bend.upper * bend.lean * upper.turn,
 				(bend.lean * over(2)).Back() * bend.fore * bend.lean * fore.turn };
+			if (!IsSound(locals[0]) || !IsSound(locals[1]) || !IsSound(locals[2])) return;
 			for (int i = 0; i < 3; ++i) {
 				a_item.bones[i].turned = To(locals[i]);
 				a_item.bones[i].touched = true;
@@ -143,6 +163,7 @@ namespace SPF::Engine::ArmReach
 
 		void Visit(RE::FormID a_id, RE::NiAVObject* a_root, std::uint32_t a_where)
 		{
+			const Turning    turning;
 			std::scoped_lock lk(g_lock);
 			const auto       it = g_items.find(a_id);
 			if (it == g_items.end() || !(it->second.where & a_where) || !a_root) return;
@@ -155,7 +176,7 @@ namespace SPF::Engine::ArmReach
 			static void thunk(RE::Character* a_this, float a_delta)
 			{
 				func(a_this, a_delta);
-				if (g_count.load(std::memory_order_relaxed)) Visit(a_this->GetFormID(), a_this->Get3D(false), 1);
+				if (!Idle()) Visit(a_this->GetFormID(), a_this->Get3D(false), 1);
 			}
 			static inline REL::Relocation<decltype(thunk)> func;
 		};
@@ -165,7 +186,7 @@ namespace SPF::Engine::ArmReach
 			static void thunk(RE::Character* a_this, float a_delta)
 			{
 				func(a_this, a_delta);
-				if (g_count.load(std::memory_order_relaxed)) Visit(a_this->GetFormID(), a_this->Get3D(false), 2);
+				if (!Idle()) Visit(a_this->GetFormID(), a_this->Get3D(false), 2);
 			}
 			static inline REL::Relocation<decltype(thunk)> func;
 		};
@@ -174,7 +195,8 @@ namespace SPF::Engine::ArmReach
 		{
 			static void thunk(RE::NiAVObject* a_this, RE::NiUpdateData& a_data, std::uint32_t a_arg)
 			{
-				if (g_count.load(std::memory_order_relaxed)) {
+				if (!Idle()) {
+					const Turning    turning;
 					std::scoped_lock lk(g_lock);
 					for (auto& [id, item] : g_items) {
 						if ((item.where & 4) && item.root == reinterpret_cast<std::uintptr_t>(a_this)) Apply(item, a_this, false);

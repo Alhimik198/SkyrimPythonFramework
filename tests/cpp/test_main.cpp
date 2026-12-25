@@ -344,6 +344,11 @@ namespace
 		const Vec  elbow = body(rest.shoulder) + bend.upper * (body(rest.elbow) - body(rest.shoulder));
 		const Vec  hand = elbow + bend.upper * (bend.fore * (bend.lean * (rest.hand - rest.elbow)));
 		SPF_CHECK(Length(hand - bend.pose.hand) < 0.05f);
+		// Poses that make no sense leave the bones alone or at least finite
+		const auto sane = [](const Bend& a_b) { return std::isfinite(a_b.pose.hand.x + a_b.lean.m[0][0] + a_b.fore.m[0][0] + a_b.upper.m[0][0]); };
+		SPF_CHECK(sane(Reach({ { 0, 0, 50 }, { 8, 2, 90 }, { 8, 2, 90 }, { 8, 2, 90 } }, { 5, 48, 72 }, 1.0f)));
+		SPF_CHECK(sane(Reach(rest, rest.shoulder, 1.0f)) && sane(Reach(rest, rest.spine, 1.0f)) && sane(Reach(rest, { 0, 0, 300 }, 1.0f)));
+		SPF_CHECK(sane(Reach({ { 0, 0, 50 }, { 8, 2, 90 }, { 8, 2, 40 }, { 8, 2, 45 } }, { 5, 48, 72 }, 1.0f)));
 		// A straight arm has no plane of its own
 		SPF_CHECK(Length(Reach({ { 0, 0, 50 }, { 8, 0, 90 }, { 8, 0, 70 }, { 8, 0, 52 } }, { 8, 25, 80 }, 1.0f).pose.hand - Vec{ 8, 25, 80 }) < 1.0f);
 	}

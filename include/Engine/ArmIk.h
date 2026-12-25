@@ -93,6 +93,8 @@ namespace SPF::Engine::ArmIk
 	{
 		Bend        out;
 		const float a = Length(a_from.elbow - a_from.shoulder), b = Length(a_from.hand - a_from.elbow);
+		out.pose = a_from;
+		if (!(a > 1.0f && b > 1.0f)) return out;  // no arm to speak of
 		const float arm = (a + b) * 0.985f;
 
 		Vec  ahead = a_to - a_from.spine;
@@ -109,7 +111,7 @@ namespace SPF::Engine::ArmIk
 		const auto moved = [&](const Vec& a_joint) { return a_from.spine + out.lean * (a_joint - a_from.spine); };
 		Pose       at{ a_from.spine, moved(a_from.shoulder), moved(a_from.elbow), moved(a_from.hand) };
 
-		const float gap = std::clamp(Length(a_to - at.shoulder), std::abs(a - b) + 1.0f, arm);
+		const float gap = std::clamp(Length(a_to - at.shoulder), std::min(std::abs(a - b) + 1.0f, arm), arm);
 		const Vec   up = at.shoulder - at.elbow, down = at.hand - at.elbow;
 		const float now = Angle(up, down);
 		const float want = std::acos(std::clamp((a * a + b * b - gap * gap) / (2.0f * a * b), -1.0f, 1.0f));
