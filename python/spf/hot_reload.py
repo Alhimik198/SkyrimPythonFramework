@@ -239,10 +239,12 @@ class ModuleManager:
             py_module_name=py_name,
         )
 
-        mod_dir_str = str(mod_dir)
-        added_sys_path = mod_dir_str not in sys.path
-        if added_sys_path:
-            sys.path.insert(0, mod_dir_str)
+        # Mod Organizer 2 lists a file added while the game runs in its virtual folder but does not
+        # open it there: such files are found at the real path.
+        real_dir = self._real_parent(mod_id, mod_dir) / mod_dir.name
+        folders = list(dict.fromkeys((str(mod_dir), str(real_dir))))
+        added_sys_path = [f for f in folders if f not in sys.path]
+        sys.path[:0] = added_sys_path
 
         try:
             self._ensure_namespace_package()
@@ -251,7 +253,7 @@ class ModuleManager:
             # dropped from sys.modules on reload. Plain `import helpers` still works (sys.path)
             # but shares the global module namespace with other modules.
             spec = importlib.util.spec_from_file_location(
-                py_name, entry_path, submodule_search_locations=[mod_dir_str]
+                py_name, entry_path, submodule_search_locations=folders
             )
             if spec is None:
                 raise ImportError(f"Cannot build import spec for '{entry_path}'")
@@ -261,7 +263,8 @@ class ModuleManager:
             sys.modules[py_name] = module_obj
 
             module_obj.__dict__[sandbox.MODULE_ID_ATTR] = mod_id
-            sandbox.register_module(mod_id, manifest.trust_level, mod_dir)
+            for folder in folders:
+                sandbox.register_module(mod_id, manifest.trust_level, folder)
             guard.reset_stats(mod_id)
 
             def _execute() -> None:
@@ -309,8 +312,9 @@ class ModuleManager:
                     module_log.record(mod_id, "system", "rolled back to the previous version")
             return False
         finally:
-            if added_sys_path and mod_dir_str in sys.path:
-                sys.path.remove(mod_dir_str)
+            for folder in added_sys_path:
+                if folder in sys.path:
+                    sys.path.remove(folder)
 
     def unload_module(self, mod_id: str) -> None:
         state = self.modules.get(mod_id)

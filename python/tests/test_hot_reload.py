@@ -229,6 +229,25 @@ def test_new_folder_that_mo2_does_not_show(tmp_path, isolated_spf_runtime) -> No
     assert manager.scan_real_folders() == ["new_mod"] and "new_mod" not in manager.modules
 
 
+def test_new_file_that_mo2_does_not_open(tmp_path, isolated_spf_runtime) -> None:
+    virtual, real = tmp_path / "Data", tmp_path / "mods"
+    for home in (virtual, real):
+        (home / "split").mkdir(parents=True)
+        (home / "split" / "spf_module.json").write_text('{"id": "split", "entry": "main.py"}')
+        (home / "split" / "main.py").write_text("from . import late\nimport later\n")
+    for name in ("late", "later"):  # made while the game runs
+        (real / "split" / f"{name}.py").write_text("import spf\n")
+    isolated_spf_runtime.resolve_real_path = lambda p: str(p).replace(str(virtual), str(real))
+    before = list(sys.path)
+    manager = ModuleManager(virtual)
+    try:
+        assert manager.reload_all() == 1 and manager.modules["split"].last_error is None
+        assert sys.path == before
+    finally:
+        manager.unload_module("split")
+        sys.modules.pop("later", None)
+
+
 def test_folder_name_may_differ_from_the_id(tmp_path, isolated_spf_runtime) -> None:
     manager = ModuleManager(tmp_path)
     folder = tmp_path / "My Folder"

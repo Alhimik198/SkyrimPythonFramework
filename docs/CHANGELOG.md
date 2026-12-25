@@ -10,6 +10,7 @@
 - `travel_to` takes a `Vec3`.
 - `stop_animation` ends animations of mods; `BorrowedNpc.perform` takes several names.
 - `get_form_details(...).consume_as`: food, drink, potion or poison, in any language of the game.
+- Under Mod Organizer 2 a file added to a module while the game runs is found without a restart.
 - Manifest field `uses_mods`: the mods a script uses, for the requirements when it is published.
 - Guides: scripts for any game language.
 - Animations of mods: `list_mod_animations`, `play_any_animation` with a fallback, several names in one `AnimStep`.

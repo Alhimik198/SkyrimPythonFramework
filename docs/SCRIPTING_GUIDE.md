@@ -999,17 +999,20 @@ spf.AnimStep(("AO_KneelEnter", "IdlePrayCrouchedEnter"), seconds=4)  # шаг pl
 - В списке бывают и анимации модов для взрослых: берите конкретные имена, а не случайные.
 - Некоторые моды запускают анимацию сами, по эффекту: тогда накладывайте заклинание мода, а не зовите событие.
 
-**Пример: NPC ест с едой в руке.** Eating Animations And Sounds SE помечает еду ключевым словом `EASkey_Bread`, а показывает её заклинанием `aaz_Bread_Animation_SP`. Обе части — EditorID, поэтому язык игры не важен:
+**Пример: NPC ест с едой в руке.** Eating Animations And Sounds SE помечает еду ключевым словом `EASkey_Bread`, а показывает её заклинанием `aaz_Bread_Animation_SP`. Ключевые слова игра помнит всегда, а заклинание ищем по имени плагина и номеру: язык игры и папка, куда установлен мод, не важны.
 
 ```python
+SPELLS = {"EASkey_Bread": 0x2AD43B, "EASkey_Ale": 0x2AD41E}  # aaz_…_Animation_SP
+
+
 def eat(npc_id: int, food_id: int) -> bool:
     info = spf.get_form_details(food_id)
-    name = next((k[7:] for k in (info.keywords if info else ()) if k.startswith("EASkey_")), "")
-    spell = spf.lookup_form_by_editor_id(f"aaz_{name}_Animation_SP") if name else None
+    local = next((SPELLS[k] for k in (info.keywords if info else ()) if k in SPELLS), 0)
+    spell = spf.lookup_form_by_mod_and_id("TaberuAnimation.esp", local) if local else None
     return spell is not None and spf.cast_spell(npc_id, spell.form_id, npc_id)
 ```
 
-- Проверено на NPC: стоя и на обычном стуле. На барном табурете и во время ванильного питья сидя анимация не начинается. Через 2–3 секунды проверьте `get_active_clips` (файл `EAS_…`); если его нет, снимите эффект (`dispel_spell`) и запустите ванильную.
+- Проверено на NPC: стоя и на обычном стуле. Кто пьёт своё сидя, сначала пусть закончит: `stop_animation`. На барном табурете анимация не начинается: пусть встанет. Мод смотрит на позу один раз, поэтому через 2 секунды проверьте `get_active_clips` (файл `EAS_…`); если его нет, снимите эффект (`dispel_spell`), попробуйте ещё раз, потом запустите ванильную.
 - Стоящий NPC ест на ходу и уходит по своим делам: на время еды вызовите `hold_position`.
 - Событие `EasStart` напрямую не запускайте: еды в руке не будет, а сидящий встанет.
 
@@ -1036,6 +1039,8 @@ f = spf.lookup_form_by_mod_and_id("Skyrim.esm", 0x012EB7)  # по плагину
 | Нужно | Не годится | Работает на любом языке |
 |---|---|---|
 | узнать предмет или NPC | `item.name == "Эль"` | FormID или `stable_key` |
+| найти заклинание, предмет, NPC | `lookup_form_by_editor_id` (без мода powerofthree's Tweaks игра помнит EditorID лишь у части форм, например у ключевых слов) | `lookup_form_by_mod_and_id("Мод.esp", 0x800)` |
+| открыть свой файл | путь к папке мода: у MO2, Vortex и ручной установки они разные | `Path(__file__).parent` |
 | отличить напиток от еды | «эль», «вино» в названии | `spf.get_form_details(item).consume_as == "drink"` (ещё `"food"`, `"potion"`, `"poison"`) |
 | понять, что это таверна | слово «таверна» в названии | `"LocTypeInn" in spf.get_form_details(world.location_form_id).keywords` |
 | понять, что это еда | слова в названии | ключевое слово `VendorItemFood` |

@@ -999,17 +999,20 @@ Mind the copyright: do not pack animation files of others into your mod without 
 - The list may include animations of adult mods: use specific names, not random ones.
 - Some mods play an animation themselves, on an effect: cast the spell of the mod then, do not send the event.
 
-**Example: an NPC eats with the food in hand.** Eating Animations And Sounds SE marks a food with the keyword `EASkey_Bread` and shows it with the spell `aaz_Bread_Animation_SP`. Both are EditorIDs, so the language of the game does not matter:
+**Example: an NPC eats with the food in hand.** Eating Animations And Sounds SE marks a food with the keyword `EASkey_Bread` and shows it with the spell `aaz_Bread_Animation_SP`. The game always remembers keywords, and the spell is found by plugin name and id: neither the language nor the folder the mod is installed to matters.
 
 ```python
+SPELLS = {"EASkey_Bread": 0x2AD43B, "EASkey_Ale": 0x2AD41E}  # aaz_…_Animation_SP
+
+
 def eat(npc_id: int, food_id: int) -> bool:
     info = spf.get_form_details(food_id)
-    name = next((k[7:] for k in (info.keywords if info else ()) if k.startswith("EASkey_")), "")
-    spell = spf.lookup_form_by_editor_id(f"aaz_{name}_Animation_SP") if name else None
+    local = next((SPELLS[k] for k in (info.keywords if info else ()) if k in SPELLS), 0)
+    spell = spf.lookup_form_by_mod_and_id("TaberuAnimation.esp", local) if local else None
     return spell is not None and spf.cast_spell(npc_id, spell.form_id, npc_id)
 ```
 
-- Tried on NPCs standing and on an ordinary chair. On a bar stool, or during vanilla drinking on a seat, it does not start. Check `get_active_clips` after 2–3 seconds (a file `EAS_…`); if it is not there, remove the effect (`dispel_spell`) and play a vanilla one.
+- Tried on NPCs standing and on an ordinary chair. Who drinks on a seat must finish first: `stop_animation`. On a bar stool it does not start: let the NPC get up. The mod looks at the pose once, so check `get_active_clips` after 2 seconds (a file `EAS_…`); if it is not there, remove the effect (`dispel_spell`), try once more, then play a vanilla one.
 - A standing NPC eats on the move and walks off: call `hold_position` for the meal.
 - Do not send `EasStart` yourself: there is no food in hand, and a seated NPC stands up.
 
@@ -1036,6 +1039,8 @@ Players use different translations, so names are good for display only. Whatever
 | To | Do not use | Works in any language |
 |---|---|---|
 | recognise an item or an NPC | `item.name == "Ale"` | FormID or `stable_key` |
+| find a spell, an item, an NPC | `lookup_form_by_editor_id` (without powerofthree's Tweaks the game remembers EditorIDs of some forms only, keywords for one) | `lookup_form_by_mod_and_id("Mod.esp", 0x800)` |
+| open a file of your own | the path of the mod folder: it differs with MO2, Vortex and manual installs | `Path(__file__).parent` |
 | tell a drink from food | "ale", "wine" in the name | `spf.get_form_details(item).consume_as == "drink"` (also `"food"`, `"potion"`, `"poison"`) |
 | know that this is an inn | the word "inn" in the name | `"LocTypeInn" in spf.get_form_details(world.location_form_id).keywords` |
 | know that this is food | words in the name | the keyword `VendorItemFood` |
