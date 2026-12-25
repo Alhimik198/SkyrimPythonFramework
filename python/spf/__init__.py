@@ -95,10 +95,13 @@ from spf.actor_ai import (
 )
 from spf.animation import (
     AnimStep,
+    ModAnimation,
     SequenceResult,
+    list_mod_animations,
     on_animation_command,
     on_animation_event,
     play_animation,
+    play_any_animation,
     play_sequence,
     stop_animation,
     wait_for_animation_event,
@@ -592,6 +595,9 @@ __all__ = [
     "on_animation_command",
     "on_animation_event",
     "play_animation",
+    "play_any_animation",
+    "ModAnimation",
+    "list_mod_animations",
     "play_sequence",
     "stop_animation",
     "wait_for_animation_event",

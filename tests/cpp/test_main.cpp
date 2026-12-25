@@ -1,6 +1,7 @@
 #include "Core/PatchGuard.h"
 #include "Core/StringUtils.h"
 #include "Engine/CombatRuleEngine.h"
+#include "Engine/PathLine.h"
 #include "Runtime/PluginRegistry.h"
 #include "UI/CustomUiManager.h"
 #include "UI/HotkeyInput.h"
@@ -10,6 +11,7 @@
 #include <cstring>
 #include <iostream>
 #include <string>
+#include <vector>
 
 #define SPF_CHECK(cond)                                                                         \
 	do {                                                                                        \
@@ -313,6 +315,77 @@ namespace
 			SPF_CHECK(ResolveEffectiveModifiers(false, ModifierState{}, ModifierState{}, win) == win);
 		}
 	}
+
+	void TestPathLine()
+	{
+		using namespace SPF::Engine::PathLine;
+		struct P
+		{
+			float x, y, z;
+		};
+		const auto length = [](const std::vector<P>& a_line) {
+			float out = 0.0f;
+			for (std::size_t i = 1; i < a_line.size(); ++i) out += std::hypot(a_line[i].x - a_line[i - 1].x, a_line[i].y - a_line[i - 1].y);
+			return out;
+		};
+
+		// 1) A wide straight field: a straight line, whatever way round the edges are given; it climbs evenly
+		std::vector<Gate<P>> gates;
+		for (int i = 1; i < 10; ++i) {
+			P a{ i * 100.0f, -300.0f, i * 10.0f }, b{ i * 100.0f, 200.0f, i * 10.0f };
+			if (i % 2) std::swap(a, b);
+			gates.push_back(MakeGate(a, b, P{ i * 100.0f - 50.0f, 0.0f, 0.0f }, 28.0f));
+			SPF_CHECK(std::abs(gates.back().left.y - 172.0f) < 0.1f && std::abs(gates.back().right.y + 272.0f) < 0.1f);
+		}
+		auto line = Pull(P{ 0, 0, 0 }, gates, P{ 1000, 50, 100 });
+		SPF_CHECK(std::abs(length(line) - std::hypot(1000.0f, 50.0f)) < 0.5f);
+		SPF_CHECK(line.size() == 11 && std::abs(line[5].z - 50.0f) < 0.1f);
+
+		// 2) Around a corner on the left, then around one on the right, a body's width off each
+		gates = {
+			MakeGate(P{ 100, 0, 0 }, P{ 100, 100, 0 }, P{ 0, 50, 0 }, 28.0f),
+			MakeGate(P{ 100, 100, 0 }, P{ 200, 100, 0 }, P{ 150, 50, 0 }, 28.0f),
+			MakeGate(P{ 200, 200, 0 }, P{ 200, 300, 0 }, P{ 150, 250, 0 }, 28.0f),
+		};
+		line = Pull(P{ 0, 50, 0 }, gates, P{ 900, 250, 0 });
+		const float zigzag = 150.0f + 50.0f + 180.0f + 700.0f;
+		SPF_CHECK(length(line) < zigzag && length(line) > std::hypot(900.0f, 200.0f));
+		for (const auto& gate : gates) {
+			bool through = false;
+			for (std::size_t i = 1; i < line.size(); ++i) {
+				through |= Side(gate.left, gate.right, line[i - 1]) * Side(gate.left, gate.right, line[i]) <= 0.01f;
+			}
+			SPF_CHECK(through);
+		}
+		SPF_CHECK(line.back().x == 900.0f && line.back().y == 250.0f);
+
+		// 3) No gates: from one point to the other
+		SPF_CHECK(Pull(P{ 0, 0, 0 }, std::vector<Gate<P>>{}, P{ 5, 5, 0 }).size() == 2);
+
+		// 4) Any row of gates ends, stays inside every gate and is not longer than through the middles
+		std::uint32_t seed = 7;
+		const auto    random = [&](float a_from, float a_to) {
+			seed = seed * 1664525u + 1013904223u;
+			return a_from + (a_to - a_from) * static_cast<float>(seed >> 8) / 16777216.0f;
+		};
+		for (int round = 0; round < 500; ++round) {
+			gates.clear();
+			std::vector<P> middles{ P{ 0, 0, 0 } };
+			for (int i = 1; i <= 12; ++i) {
+				const float x = i * 100.0f, low = random(-400, 300);
+				gates.push_back({ P{ x, low + random(60, 400), 0 }, P{ x, low, 0 } });
+				middles.push_back(Between(gates.back().left, gates.back().right, 0.5f));
+			}
+			middles.push_back({ 1300, random(-300, 300), 0 });
+			line = Pull(middles.front(), gates, middles.back());
+			SPF_CHECK(length(line) <= length(middles) + 0.5f);
+			SPF_CHECK(line.size() == 14);
+			for (int i = 0; i < 12; ++i) {
+				SPF_CHECK(std::abs(line[i + 1].x - gates[i].left.x) < 0.1f);
+				SPF_CHECK(line[i + 1].y <= gates[i].left.y + 0.1f && line[i + 1].y >= gates[i].right.y - 0.1f);
+			}
+		}
+	}
 }
 
 int main()
@@ -323,6 +396,7 @@ int main()
 	TestPluginRegistryAndCApi();
 	TestCustomUiManager();
 	TestHotkeyInput();
-	std::cout << "[SPF] All C++ offline unit tests passed (6 suites).\n";
+	TestPathLine();
+	std::cout << "[SPF] All C++ offline unit tests passed (7 suites).\n";
 	return 0;
 }

@@ -114,6 +114,9 @@
 - `on_animation_command(name: 'str', *, priority: 'int' = 0, owner: 'str | None' = None, throttle_sec: 'float' = 0.0) -> 'Callable[[EventHandler], EventHandler]'` — Call a handler for the annotation `<event>.@SPF|<name>|arg|arg` in any actor's animation.
 - `on_animation_event(event_names: 'str | Iterable[str]', *, actor_id: 'int | None' = None, priority: 'int' = 0, owner: 'str | None' = None, throttle_sec: 'float' = 0.0) -> 'Callable[[EventHandler], EventHandler]'` — Call a handler when an animation reaches an event, e.g. `weaponSwing` or `FootLeft`.
 - `play_animation(actor_id: 'int', animation: 'str | int', target_id: 'int' = 0) -> 'bool | None'` — Play an animation event (`str`) or an idle form (FormID) and tell if the actor took it.
+- `play_any_animation(actor_id: 'int', *animations: 'str | int', target_id: 'int' = 0) -> 'str | int | None'` — Play the first of several animations the actor takes; return that one, or None.
+- **class `ModAnimation`** — An animation a mod adds under a name of its own, for `play_animation`.
+- `list_mod_animations(search: 'str' = '', *, actors: 'str' = 'character') -> 'list[ModAnimation]'` — List the animations installed mods add under names of their own (Nemesis, Pandora, FNIS).
 - `play_sequence(actor_id: 'int', steps: 'Sequence[AnimStep]', *, finish: 'str' = 'IdleStop', recover: 'str' = 'IdleForceDefaultState') -> 'SequenceResult'` — Play animations one after another on an actor; await it inside an async task.
 - `stop_animation(actor_id: 'int') -> 'bool'` — End the lasting animation of an actor, whatever its kind; True if the actor obeyed.
 - `wait_for_animation_event(actor_id: 'int', event_name: 'str', timeout: 'float | None' = 5.0) -> 'Awaitable[EventContext | None]'` — Suspend an async task until the actor's animation reaches an event; `None` on timeout.
@@ -345,7 +348,7 @@
 - `follow_with_offset(actor_id: 'int', target_id: 'int', x: 'float' = 0.0, y: 'float' = -150.0, z: 'float' = 0.0, *, catch_up_radius: 'float' = 20.0, follow_radius: 'float' = 5.0) -> 'bool'` — Keep a loaded NPC at an offset from a target (Papyrus `KeepOffsetFromActor`).
 - `follow_actor(actor_id: 'int', target_id: 'int', min_distance: 'float' = 128.0, max_distance: 'float' = 256.0) -> 'bool'` — Make an NPC follow an actor the way followers do, until released (`"package"`).
 - `force_sneak(actor_id: 'int') -> 'bool'` — Make an NPC sneak, in and out of combat, until released (`"sneak"`).
-- `travel_to(actor_id: 'int', destination: 'int | Sequence[float]', radius: 'float' = 96.0, speed: 'int' = 0, *, stay: 'bool' = False, stop_on_combat: 'bool' = True, timeout: 'float' = 0.0) -> 'bool'` — Send an NPC to a reference, a cell or a point `(x, y, z)`; ends with `npc_travel_end`.
+- `travel_to(actor_id: 'int', destination: 'int | Vec3 | Sequence[float]', radius: 'float' = 96.0, speed: 'int' = 0, *, stay: 'bool' = False, stop_on_combat: 'bool' = True, timeout: 'float' = 0.0) -> 'bool'` — Send an NPC to a reference, a cell or a point `(x, y, z)`; ends with `npc_travel_end`.
 - `turn_to(actor_id: 'int', target: 'int | Sequence[float]') -> 'bool'` — Turn a loaded NPC to face a reference or a point, then hold the position.
 - `use_furniture(actor_id: 'int', furniture_id: 'int', *, stop_on_combat: 'bool' = True, timeout: 'float' = 0.0) -> 'bool'` — Make an NPC walk to a chair, bed or workbench and use it until released (`"package"`).
 - `use_magic(actor_id: 'int', spell_id: 'int', target_id: 'int' = 0, seconds: 'float' = 0.0) -> 'bool'` — Let an NPC cast a spell with its hands, again and again until released (`"package"`).
@@ -411,8 +414,8 @@
 - `get_menu_items(menu: 'str' = 'InventoryMenu') -> 'list[MenuItem] | None'` — Items of the open "InventoryMenu", "ContainerMenu", "BarterMenu" or "GiftMenu".
 - `get_menu_value(menu: 'str', path: 'str') -> 'float | str | bool | None'` — A variable of an open menu's own script, e.g. "_root.Menu_mc._visible".
 - `get_ui() -> 'UiState | None'` — Open menus, the message box, the talk and the subtitles, or None when the game is loading.
-- `go(target: 'Place', *, reach: 'float' = 120.0, sprint: 'bool' = True, timeout: 'float' = 90.0) -> 'Walk'` — Walk to a reference or a point over the navmesh, following a target that moves.
-- `go_through(door: 'int | str', *, sprint: 'bool' = True, timeout: 'float' = 60.0) -> 'Walk'` — Walk to a door, open it and wait until the player stands on the other side.
+- `go(target: 'Place', *, reach: 'float' = 120.0, sprint: 'bool' = True, timeout: 'float' = 90.0, keys: 'bool' = False) -> 'Walk'` — Walk to a reference or a point over the navmesh, following a target that moves.
+- `go_through(door: 'int | str', *, sprint: 'bool' = True, timeout: 'float' = 60.0, keys: 'bool' = False) -> 'Walk'` — Walk to a door, open it and wait until the player stands on the other side.
 - `holding(control: 'str | int') -> 'Iterator[None]'` — Hold a key inside the block. It is released however the block ends.
 - `invoke_menu(menu: 'str', path: 'str', *args: 'float | str | bool') -> 'Any'` — Call a function of an open menu's own script and return its number, text or flag.
 - `jump() -> 'bool'`

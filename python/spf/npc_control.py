@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from spf._backend import get_backend, get_current_owner
-from spf.types import FormSnapshot
+from spf.types import FormSnapshot, Vec3
 
 _FACETS = {
     "package": 1 << 0,
@@ -119,13 +119,15 @@ def override_package(actor_id: int, package_id: int) -> bool:
     return bool(get_backend().npc_override_package(int(actor_id), int(package_id), _owner()))
 
 
-def _place(place: int | Sequence[float] | None) -> tuple[int, list[float] | None]:
+def _place(place: int | Vec3 | Sequence[float] | None) -> tuple[int, list[float] | None]:
     if place is None:
         return 0, None
     if isinstance(place, int):
         if place <= 0:
             raise ValueError("a place must be a reference or cell FormID, or a point (x, y, z)")
         return int(place), None
+    if isinstance(place, Vec3):
+        return 0, [place.x, place.y, place.z]
     point = [float(v) for v in place]
     if len(point) != 3:
         raise ValueError("a point needs three coordinates: (x, y, z)")
@@ -134,7 +136,7 @@ def _place(place: int | Sequence[float] | None) -> tuple[int, list[float] | None
 
 def travel_to(
     actor_id: int,
-    destination: int | Sequence[float],
+    destination: int | Vec3 | Sequence[float],
     radius: float = 96.0,
     speed: int = 0,
     *,

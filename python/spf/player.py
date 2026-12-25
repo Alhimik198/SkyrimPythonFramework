@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from spf._backend import get_backend
-from spf.actor_ai import activate_ref, get_ref_details, has_line_of_sight
+from spf.actor_ai import TRAVEL_JOG, TRAVEL_RUN, activate_ref, get_ref_details, has_line_of_sight
 from spf.api import (
     call_papyrus_method,
     equip_item,
@@ -32,10 +32,17 @@ from spf.api import (
     papyrus_form,
 )
 from spf.events import bus
+from spf.npc_control import release_npc, travel_to
 from spf.observe import find_path, get_node_positions
 from spf.plugins import invoke_plugin_command
 from spf.tasks import sleep, spawn_task
-from spf.types import PLAYER_FORM_ID, SIT_SLEEP_SITTING, EventContext, RefDetailsSnapshot, Vec3
+from spf.types import (
+    PLAYER_FORM_ID,
+    SIT_SLEEP_SITTING,
+    EventContext,
+    RefDetailsSnapshot,
+    Vec3,
+)
 
 __all__ = [
     "Around",
@@ -110,6 +117,7 @@ KEYS = {
 
 _MOUSE = {"Right Attack/Block": 256, "Left Attack/Block": 257}
 _STEP = 0.1
+_IDLE = 2.5  # seconds the AI may stand before the keys take over
 _WALL = 1.2  # seconds without progress before stepping aside
 _SPRINT_FROM = 700.0
 _MESSAGE_BOX, _DIALOGUE, _LOADING = "MessageBoxMenu", "Dialogue Menu", "Loading Menu"
@@ -659,7 +667,8 @@ class Walk:
     """How a walk ended. True when the player arrived.
 
     `reason`: "arrived", "timeout", "stuck", "no way", "gone" (the target or the player), "seated",
-    "no door", or "menu" when a window opened: see `get_ui`.
+    "no door", "player" (the person at the keyboard took over), or "menu" when a window opened: see
+    `get_ui`.
     """
 
     reason: str
@@ -682,24 +691,35 @@ async def _step_aside(yaw: float, side: float, seconds: float) -> None:
         await _wait(0.3)
 
 
-def _is_behind(at: Vec3, points: Sequence[Vec3], step: int) -> bool:
-    """Whether a point of the path is reached, or was run past between two looks at it."""
-    point = points[step]
-    away = _flat(at, point)
-    if away < 45.0 or step + 1 >= len(points):
-        return away < 45.0
-    return away < 170.0 and _flat(at, points[step + 1]) < _flat(point, points[step + 1])
+def _on_way(at: Vec3, points: Sequence[Vec3], step: int) -> tuple[int, Vec3, float]:
+    """Where on the way somebody is: the next point, the nearest place on the line, how far off.
+
+    Looks ahead from `step` only, and not far: a way may pass the same place twice.
+    """
+    best = (step, points[step], math.inf)
+    ahead = 0.0
+    for i in range(step, len(points)):
+        a, b = points[max(i - 1, 0)], points[i]
+        dx, dy = b.x - a.x, b.y - a.y
+        long = dx * dx + dy * dy
+        part = ((at.x - a.x) * dx + (at.y - a.y) * dy) / long if long > 1.0 else 1.0
+        part = min(max(part, 0.0), 1.0)
+        near = Vec3(a.x + dx * part, a.y + dy * part, a.z + (b.z - a.z) * part)
+        off = math.hypot(at.x - near.x, at.y - near.y, 0.5 * (at.z - near.z))
+        if off < best[2] - 1.0:
+            best = (i, near, off)
+        ahead += math.sqrt(long) * (1.0 - part)
+        if ahead > max(400.0, 2.0 * best[2]):
+            break
+    return best
 
 
-def _smooth(points: Sequence[Vec3]) -> list[Vec3]:
-    """The same way without the zigzag between the middles of the triangles it crosses."""
-    out = list(points)
-    for i in range(1, len(points) - 1):
-        a, b, c = points[i - 1 : i + 2]
-        out[i] = Vec3(
-            *((p + 2.0 * q + r) / 4.0 for p, q, r in zip(_xyz(a), _xyz(b), _xyz(c), strict=True))
-        )
-    return out
+def _length(at: Vec3, points: Sequence[Vec3], step: int) -> float:
+    whole = 0.0
+    for point in points[step:]:
+        whole += _flat(at, point)
+        at = point
+    return whole
 
 
 def _xyz(point: Vec3) -> tuple[float, float, float]:
@@ -719,12 +739,78 @@ def _further(at: Vec3, points: Sequence[Vec3], step: int, reach: float) -> Vec3:
     return points[-1]
 
 
+async def _led(target: Place, reach: float, sprint: bool, end: float) -> Walk | None:
+    """Let the game's own AI walk the player, as it walks an NPC; None when it does not get on.
+
+    It keeps to the roads, turns like a person and opens doors on its way.
+    """
+    heading: Vec3 | None = None  # where the order leads
+    stop: Vec3 | None = None  # a stop on the way when the goal is not loaded yet
+    rested, since = None, time.monotonic()
+    ended: list[str] = []
+
+    def over(ev: EventContext) -> None:
+        if ev.payload.get("actor_id") == PLAYER_FORM_ID:
+            ended.append(str(ev.payload.get("result", "")))
+
+    listener = bus.subscribe("npc_travel_end", over)
+    try:
+        while True:
+            me, goal, ui = get_player(), _spot(target), get_ui()
+            if me is None or ui is None:
+                if time.monotonic() > end:
+                    return Walk("timeout")
+                await _wait(0.2)
+                continue
+            if goal is None:
+                return Walk("gone")
+            left = _flat(me.pos, goal)
+            if left <= reach and abs(me.pos.z - goal.z) < 250.0:
+                return Walk("arrived", left)
+            if time.monotonic() > end:
+                return Walk("timeout", left)
+            if ui.is_paused or _BUSY_MENUS.intersection(ui.menus):
+                return Walk("menu", left)
+            if "player" in ended:
+                return Walk("player", left)
+            now = time.monotonic()
+            if rested is None or _flat(rested, me.pos) > 60.0:
+                rested, since = me.pos, now
+            elif now - since > _IDLE:
+                return None
+            there = stop is not None and _flat(me.pos, stop) < 300.0
+            if heading is None or there or _flat(heading, goal) > max(100.0, left * 0.2):
+                heading, stop = goal, None
+                if not isinstance(target, int):
+                    path = find_path(PLAYER_FORM_ID, goal)
+                    if path is not None and path.points and not path.reachable:
+                        stop = path.points[-1]
+                        if _flat(me.pos, stop) < 300.0:
+                            return None
+                place = target if isinstance(target, int) else stop or goal
+                speed = TRAVEL_RUN if sprint else TRAVEL_JOG
+                near = max(reach * 0.7, 40.0)
+                ended.clear()
+                if not travel_to(
+                    PLAYER_FORM_ID, place, near, speed, stay=True, stop_on_combat=False
+                ):
+                    return None
+            await _wait(_STEP)
+            # "cancelled" is the order before this one.
+            if not {"player", "arrived", "cancelled"}.issuperset(ended):
+                return None
+    finally:
+        bus.unsubscribe(listener)
+        release_npc(PLAYER_FORM_ID, "package")
+
+
 async def _walk(target: Place, reach: float, sprint: bool, end: float) -> Walk:
     """Walk to a target in the same place, following it when it moves."""
     points: list[Vec3] = []
     planned: Vec3 | None = None
     caught: Vec3 | None = None
-    began = 0.0
+    was: Vec3 | None = None
+    began = drawn = looked = 0.0
     step = stuck = 0
     best, since = math.inf, time.monotonic()
     while True:
@@ -747,21 +833,27 @@ async def _walk(target: Place, reach: float, sprint: bool, end: float) -> Walk:
             path = find_path(PLAYER_FORM_ID, goal)
             if path is None or not path.points:
                 return Walk("no way", left)
-            way = list(path.points) if stuck else _smooth(path.points)  # close to a wall: exactly
-            points, planned, step = [*way, *([goal] if path.reachable else [])], goal, 0
+            points, planned, step = [*path.points, *([goal] if path.reachable else [])], goal, 0
             best, since, began = math.inf, time.monotonic(), left
-        while step < len(points) and _is_behind(me.pos, points, step):
-            step, best = step + 1, math.inf
-        if step >= len(points):
+            drawn = since
+        step, place, off = _on_way(me.pos, points, step)
+        rest = _length(place, points, step)
+        if rest < 45.0 and off < 90.0:
             if left > began - 300.0:
                 return Walk("no way", left)
             planned = None  # more of the world is loaded now: look for the next part of the way
             continue
-        to = points[step]
-        ahead, yaw = _flat(me.pos, to), math.atan2(to.x - me.pos.x, to.y - me.pos.y)
         now = time.monotonic()
-        if ahead < best - 5.0:
-            best, since = ahead, now
+        if off > 500.0 and now - drawn > 1.0:  # thrown off the way
+            planned = None
+            continue
+        # Fast legs look further ahead, or they run past every bend and turn back.
+        pace = _flat(me.pos, was) / max(now - looked, 0.01) if was is not None else 0.0
+        was, looked = me.pos, now
+        aim = _further(place, points, step, 60.0 if stuck else min(max(150.0, pace * 0.35), 600.0))
+        yaw = math.atan2(aim.x - me.pos.x, aim.y - me.pos.y)
+        if rest + off < best - 5.0:
+            best, since = rest + off, now
         elif now - since > _WALL:
             if caught is None or _flat(me.pos, caught) > 400.0:
                 caught, stuck = me.pos, 0  # another obstacle, not the same one again
@@ -775,10 +867,7 @@ async def _walk(target: Place, reach: float, sprint: bool, end: float) -> Walk:
             continue
         if stuck and caught is not None and _flat(me.pos, caught) > 400.0:
             stuck = 0
-        if not stuck:
-            aim = _further(me.pos, points, step, 180.0)
-            yaw = math.atan2(aim.x - me.pos.x, aim.y - me.pos.y)
-        look(yaw, glide=0.18)
+        look(yaw, glide=0.2)
         _hands.hold("forward")
         if sprint and left > _SPRINT_FROM:
             _hands.hold("sprint")
@@ -815,9 +904,17 @@ def _route(target: int) -> list[int] | None:
 
 
 async def go(
-    target: Place, *, reach: float = 120.0, sprint: bool = True, timeout: float = 90.0
+    target: Place,
+    *,
+    reach: float = 120.0,
+    sprint: bool = True,
+    timeout: float = 90.0,
+    keys: bool = False,
 ) -> Walk:
     """Walk to a reference or a point over the navmesh, following a target that moves.
+
+    The game's AI leads the player as it leads NPCs. Where it does not get on, and always with
+    `keys=True`, the walk holds the movement keys itself; only then does `sprint` really sprint.
 
     A reference in another place is reached through as many doors as it takes, except locked ones.
     The keys are released however it ends. Not for a player on a horse.
@@ -839,21 +936,26 @@ async def go(
         if route is None:
             return Walk("no door")
         for door in route:
-            passed = await go_through(door, sprint=sprint, timeout=end - time.monotonic())
+            left = end - time.monotonic()
+            passed = await go_through(door, sprint=sprint, timeout=left, keys=keys)
             if not passed:
                 return passed
+    if not keys and (led := await _led(target, reach, sprint, end)) is not None:
+        return led
     try:
         return await _walk(target, reach, sprint, end)
     finally:
         _hands.release()
 
 
-async def go_through(door: int | str, *, sprint: bool = True, timeout: float = 60.0) -> Walk:
+async def go_through(
+    door: int | str, *, sprint: bool = True, timeout: float = 60.0, keys: bool = False
+) -> Walk:
     """Walk to a door, open it and wait until the player stands on the other side."""
     if isinstance(door, str):
         door = find(door)
     end = time.monotonic() + timeout
-    came = await go(door, reach=130.0, sprint=sprint, timeout=timeout)
+    came = await go(door, reach=130.0, sprint=sprint, timeout=timeout, keys=keys)
     here = get_ref_details(PLAYER_FORM_ID)
     ref = get_ref_details(door)
     if not came or here is None or ref is None:

@@ -10,8 +10,9 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
-from spf._backend import get_backend
+from spf._backend import game_data_dir, get_backend
 from spf.api import get_actor, get_actor_extended
 from spf.events import EventHandler, bus, on
 from spf.tasks import sleep, wait_for_event
@@ -96,6 +97,97 @@ def play_animation(actor_id: int, animation: str | int, target_id: int = 0) -> b
     return None if result is None else bool(result)
 
 
+def play_any_animation(
+    actor_id: int, *animations: str | int, target_id: int = 0
+) -> str | int | None:
+    """Play the first of several animations the actor takes; return that one, or None.
+
+    Put animations of mods first and a vanilla one last: the game refuses names it does not know.
+    A busy or seated actor refuses known ones too.
+    """
+    if not animations:
+        raise ValueError("name at least one animation")
+    for animation in animations:
+        if play_animation(actor_id, animation, target_id) is True:
+            return animation
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class ModAnimation:
+    """An animation a mod adds under a name of its own, for `play_animation`.
+
+    `kind` is the FNIS type: `b` basic, `o` with an object in hand, `s` a sequence and `+` its next
+    parts, `fu` for furniture, `ofa` arms only, `pa` and `km` paired. `ready` is False when Nemesis,
+    Pandora or FNIS was not run with the mod: the game does not know the name then.
+    """
+
+    name: str
+    file: str
+    mod: str
+    kind: str
+    looping: bool
+    objects: tuple[str, ...]
+    ready: bool
+
+
+_KINDS = frozenset({"b", "o", "s", "so", "+", "fu", "fuo", "ofa", "pa", "km", "ch"})
+
+
+def _read_list(path: Path) -> list[tuple[str, str, str, bool, tuple[str, ...]]]:
+    """The lines `<type> [-options] <event> <file> [objects]` of a FNIS list."""
+    found = []
+    for line in path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+        kind, *words = line.split() or [""]
+        if kind.lower() not in _KINDS:
+            continue
+        options: list[str] = []
+        if words and words[0].startswith("-"):
+            options = words.pop(0)[1:].split(",")
+        if len(words) >= 2:
+            looping = "a" not in options
+            found.append((words[0], words[1], kind.lower(), looping, tuple(words[2:])))
+    return found
+
+
+def list_mod_animations(search: str = "", *, actors: str = "character") -> list[ModAnimation]:
+    """List the animations installed mods add under names of their own (Nemesis, Pandora, FNIS).
+
+    `search` is a part of the name or of the mod's folder, any case. `actors` is the folder in
+    `meshes/actors`, e.g. `canine`. Reads files: call it once and keep the answer. Replacements by
+    Open Animation Replacer are not listed: they play under the vanilla names.
+    """
+    folder = Path(actors)
+    if not actors or folder.is_absolute() or ".." in folder.parts:
+        raise ValueError(f"bad actors folder {actors!r}")
+    root = game_data_dir() / "meshes" / "actors" / folder
+    lists = [
+        path
+        for path in sorted((root / "animations").glob("*/*.txt"))
+        if path.name.lower().startswith(("fnis_", "nemesis_"))
+        and path.name.lower().endswith("_list.txt")
+    ]
+    if not lists:
+        return []
+    # The behaviour the game loads first names the behaviours of mods, or their events directly.
+    known = b"\0".join(
+        path.read_bytes().lower()
+        for path in sorted((root / "behaviors").glob("*.hkx"))
+        if not path.name.lower().startswith("fnis_")
+    )
+    wanted = search.lower()
+    out = []
+    for path in lists:
+        mod = path.parent.name
+        behaviour = path.name[: -len("_list.txt")].lower() + "_behavior"
+        linked = behaviour.encode() in known
+        for name, file, kind, looping, objects in _read_list(path):
+            if wanted in name.lower() or wanted in mod.lower():
+                ready = linked or b"\0" + name.lower().encode() + b"\0" in known
+                out.append(ModAnimation(name, file, mod, kind, looping, objects, ready))
+    return out
+
+
 def _in_furniture(actor: int) -> bool:
     ext = get_actor_extended(actor)
     return ext is not None and ext.occupied_furniture_ref_id != 0
@@ -118,11 +210,13 @@ def stop_animation(actor_id: int) -> bool:
 class AnimStep:
     """One step of `play_sequence`.
 
-    `play` is an animation event name or an idle FormID. The step ends at the animation event
-    `until`, or after `seconds`; without `until` it simply lasts `seconds`.
+    `play` is an animation event name or an idle FormID, or a tuple of them: the first one the
+    actor takes is played, so put the animations of mods first and a vanilla one last. The step
+    ends at the animation event `until`, or after `seconds`; without `until` it simply lasts
+    `seconds`.
     """
 
-    play: str | int
+    play: str | int | tuple[str | int, ...]
     until: str = ""
     seconds: float = 5.0
     target_id: int = 0
@@ -146,9 +240,14 @@ def _generation() -> int:
     return int(get_backend().get_session_info().get("generation", 0))
 
 
+def _offer(actor: int, step: AnimStep) -> bool:
+    options = step.play if isinstance(step.play, tuple) else (step.play,)
+    return play_any_animation(actor, *options, target_id=step.target_id) is not None
+
+
 async def _start_step(actor: int, step: AnimStep, still_ours: Callable[[], bool]) -> bool:
     """Start one step; an actor still busy with an earlier idle is led out of it first."""
-    if play_animation(actor, step.play, step.target_id) is True:
+    if _offer(actor, step):
         return True
     state = get_actor(actor)
     if state is None or state.is_dead:
@@ -161,7 +260,7 @@ async def _start_step(actor: int, step: AnimStep, still_ours: Callable[[], bool]
             await sleep(0.3)
             if not still_ours():
                 return False
-            if play_animation(actor, step.play, step.target_id) is True:
+            if _offer(actor, step):
                 return True
         return False
     # A lasting idle takes no other animation until the actor has got out of it, and it cannot be
@@ -177,14 +276,14 @@ async def _start_step(actor: int, step: AnimStep, still_ours: Callable[[], bool]
         await sleep(0.3)
         if not still_ours():
             return False
-        if play_animation(actor, step.play, step.target_id) is True:
+        if _offer(actor, step):
             return True
     play_animation(actor, "IdleForceDefaultState")
     for _ in range(3):
         await sleep(0.3)
         if not still_ours():
             return False
-        if play_animation(actor, step.play, step.target_id) is True:
+        if _offer(actor, step):
             return True
     return False
 

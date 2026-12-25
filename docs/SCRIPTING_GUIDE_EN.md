@@ -795,7 +795,7 @@ async def evening() -> None:
 
 **Walking and looking**
 
-- `await go(target, reach=120, sprint=True, timeout=90)`: walk to a reference or a point. It follows a moving target and steps around obstacles. Another place is reached through as many doors as it takes; locked ones are not used. A long way outdoors is found part by part as the world loads. Returns a `Walk`, which is true when the player arrived; otherwise `reason` tells what got in the way: `timeout`, `stuck`, `no way`, `no door`, `gone`, `seated`, `menu`.
+- `await go(target, reach=120, sprint=True, timeout=90)`: walk to a reference or a point. The game's AI leads the player as it leads NPCs: smoothly and along the roads. Where it gets stuck the movement keys go on; `keys=True` uses the keys from the start, and only then does `sprint` really sprint. It follows a moving target and steps around obstacles. Another place is reached through as many doors as it takes; locked ones are not used. A long way outdoors is found part by part as the world loads. Returns a `Walk`, which is true when the player arrived; otherwise `reason` tells what got in the way: `timeout`, `stuck`, `no way`, `no door`, `gone`, `seated`, `menu`.
 - `await go_through(door)`: pass a door and wait for the loading. `await use(ref)`: walk up and activate.
 - `await look_at(target)`: turn the view to a face, a thing or a point. `look(yaw, pitch)`: the same in radians, at once; `glide=0.2` turns smoothly, in about three times that many seconds. `set_first_person(True)`: first person view.
 
@@ -905,6 +905,24 @@ async def greet(npc_id: int) -> None:
 - People and creatures have different event names. Names that only mods add do not work without those mods.
 - New animation files cannot be added this way: Open Animation Replacer or Nemesis does that.
 
+**Animations of mods.** Mods add them in two ways:
+
+- **Replacements** (Open Animation Replacer, DAR). The script plays the vanilla name and the mod puts its own file in when its conditions hold: a faction, an effect, an item in hand. Nothing changes in the script.
+- **New names** (Nemesis, Pandora, FNIS). Play them by name. The user may not have the mod, so give a fallback:
+
+```python
+spf.play_any_animation(npc_id, "MM_Ashe_Wave", "IdleWave")      # the one that played, or None
+spf.AnimStep(("AO_KneelEnter", "IdlePrayCrouchedEnter"), seconds=4)  # the same in a sequence
+
+for anim in spf.list_mod_animations("ashe"):                    # part of the name or mod folder
+    anim.name, anim.looping, anim.objects, anim.ready
+```
+
+- The game refuses an unknown name (`False`) and the next one is tried. A busy or seated actor refuses known names too.
+- `list_mod_animations` reads files: call it once, e.g. in `on_load()`. Replacements are not listed. `ready=False` means the mod is installed but Nemesis was not run with it.
+- The list may include animations of adult mods: use specific names, not random ones.
+- Some mods play an animation themselves, on an effect. Eating Animations and Sounds does when the player eats. The event name alone (`EasStart`) is not enough: the effect chooses the food in hand.
+
 ---
 
 ## 11. Forms: Lookup, Clones, Edits
@@ -920,6 +938,29 @@ f = spf.lookup_form_by_mod_and_id("Skyrim.esm", 0x012EB7)  # by plugin and local
 **FormID and stable keys.** A full FormID (`0x0A012345`) depends on load order. Whenever you persist a reference to a mod form, store `form.stable_key` (`"MyMod.esp|0x012345"`) and resolve it on load via `spf.resolve_stable_key(key)`. Forms from `Skyrim.esm` (index 00) do not depend on load order.
 
 EditorID lookup works for forms whose EditorID is retained at runtime: weapons, armor, items, spells, quests, etc. For many references (REFR) and NPCs, EditorIDs are not available in-game. Use FormID or a stable key instead.
+
+### A Script for Any Game Language
+
+Players use different translations, so names are good for display only. Whatever a script looks up or checks should go by internal marks:
+
+| To | Do not use | Works in any language |
+|---|---|---|
+| recognise an item or an NPC | `item.name == "Ale"` | FormID or `stable_key` |
+| know that this is an inn | the word "inn" in the name | `"LocTypeInn" in spf.get_form_details(world.location_form_id).keywords` |
+| know that this is food | words in the name | the keyword `VendorItemFood` |
+| find somebody nearby | `player.find("Hulda")` | `player.go(0x1A66E)` |
+
+Keep your own phrases in a dictionary by language, with English as the fallback:
+
+```python
+TEXTS = {"english": {"hi": "Hello!"}, "russian": {"hi": "Привет!"}}
+
+@spf.async_task()
+async def greet() -> None:
+    language = await spf.call_papyrus_static("Utility", "GetINIString", "sLanguage:General")
+    texts = TEXTS.get(str(language).lower(), TEXTS["english"])
+    spf.show_notification(texts["hi"])
+```
 
 ### Cloning and Edits
 

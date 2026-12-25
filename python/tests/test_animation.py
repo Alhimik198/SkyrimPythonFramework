@@ -165,3 +165,49 @@ def test_sequence_unload_recovers_but_load_does_not(isolated_spf_runtime) -> Non
     isolated_spf_runtime.session["generation"] += 1
     task_runner.clear_session_tasks()
     assert _played(isolated_spf_runtime)[-1] == "B"
+
+
+def test_first_animation_the_actor_takes(isolated_spf_runtime) -> None:
+    isolated_spf_runtime.refused_animations.update({"ModWave", "ModNod"})
+    assert spf.play_any_animation(NPC, "ModWave", "IdleWave") == "IdleWave"
+    assert spf.play_any_animation(NPC, "ModWave", "ModNod") is None
+    with pytest.raises(ValueError):
+        spf.play_any_animation(NPC)
+    task = spf.spawn_task(
+        spf.play_sequence(NPC, [spf.AnimStep(("ModWave", "IdleBow"), until="Hit")])
+    )
+    _fire(f"anim:hit@{NPC:X}")
+    assert task.result == spf.SequenceResult(True, "done", 1)
+    assert _played(isolated_spf_runtime) == ["IdleWave", "IdleBow", "IdleStop"]
+
+
+def test_lists_animations_of_mods(isolated_spf_runtime, tmp_path) -> None:
+    isolated_spf_runtime.paths["data_root"] = str(tmp_path / "SKSE" / "Plugins" / "SPF")
+    assert spf.list_mod_animations() == []
+    root = tmp_path / "meshes" / "actors" / "character"
+    for mod, text in {
+        "Ashe": "' b -a Comment x.hkx\r\nb -a,md Ashe_Wave Ashe_Wave.hkx\r\nb Ashe_Sway s.hkx\r\n",
+        "Notes": "version 5\no -k Note_Read ..\\note.hkx AnimObjectNote\nb broken\n",
+        "New": "ofa Patched p.hkx\nb -a Patched_Not n.hkx\n",
+    }.items():
+        folder = root / "animations" / mod
+        folder.mkdir(parents=True)
+        (folder / f"FNIS_{mod}_List.txt").write_text(text, encoding="utf-8", newline="")
+    (root / "behaviors").mkdir()
+    (root / "behaviors" / "0_master.hkx").write_bytes(
+        b"\0Behaviors\\FNIS_Ashe_Behavior.hkx\0patched\0"
+    )
+    (root / "behaviors" / "FNIS_Notes_Behavior.hkx").write_bytes(b"\0Note_Read\0")
+    found = {a.name: a for a in spf.list_mod_animations()}
+    assert {n: a.ready for n, a in found.items()} == {
+        "Ashe_Wave": True,
+        "Ashe_Sway": True,
+        "Patched": True,
+        "Patched_Not": False,
+        "Note_Read": False,
+    }
+    assert (found["Ashe_Wave"].looping, found["Ashe_Sway"].looping) == (False, True)
+    assert found["Note_Read"].objects == ("AnimObjectNote",)
+    assert [a.name for a in spf.list_mod_animations("NOTE")] == ["Note_Read"]
+    with pytest.raises(ValueError):
+        spf.list_mod_animations(actors="../character")

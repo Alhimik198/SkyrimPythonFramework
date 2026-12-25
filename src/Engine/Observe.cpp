@@ -2,6 +2,7 @@
 
 #include "Engine/GameThreadDispatcher.h"
 #include "Engine/ObjectHandle.h"
+#include "Engine/PathLine.h"
 
 #include <queue>
 
@@ -320,6 +321,7 @@ namespace SPF::Engine::Observe
 		return Ask<Path>("FindPath", [a_from, a_to]() -> std::optional<Path> {
 			constexpr float       kFar = 340.0f;  // this far from any navmesh is off it
 			constexpr std::size_t kMaxVisits = 20000;
+			constexpr float       kBody = 28.0f;  // keep this far from the ends of an edge
 
 			Path                                             out;
 			std::unordered_map<std::uint32_t, std::uint32_t> byId;
@@ -345,10 +347,11 @@ namespace SPF::Engine::Observe
 
 			struct Node
 			{
-				RE::NiPoint3  pos;
+				RE::NiPoint3  pos;  // where the way comes into the triangle
 				float         cost{ 0.0f };
 				std::uint64_t from{ 0 };
 				bool          closed{ false };
+				RE::NiPoint3  edge[2]{};  // the edge it comes through
 			};
 			using Item = std::pair<float, std::uint64_t>;
 			std::unordered_map<std::uint64_t, Node>                           nodes;
@@ -390,20 +393,32 @@ namespace SPF::Engine::Observe
 					}
 					if (!Triangle(*meshes[nextMesh], nextTri, corners)) continue;
 					const auto  next = key(nextMesh, nextTri);
-					const auto  center = next == goal ? a_to : corners.Center();
-					const float total = cost + pos.GetDistance(center);
+					// Triangles outdoors are huge: their middles would lead far aside. The way goes through
+					// the place on the edge that is best for getting from here to the goal.
+					const RE::NiPoint3 one = mesh.vertices[tri.vertices[edge]].location, two = mesh.vertices[tri.vertices[(edge + 1) % 3]].location;
+					RE::NiPoint3       gate = one;
+					float              shortest = std::numeric_limits<float>::max();
+					for (const float part : { 0.1f, 0.3f, 0.5f, 0.7f, 0.9f }) {
+						const auto  at = PathLine::Between(one, two, part);
+						const float length = pos.GetDistance(at) + at.GetDistance(a_to);
+						if (length < shortest) shortest = length, gate = at;
+					}
+					const float total = cost + pos.GetDistance(gate);
 					const auto  known = nodes.find(next);
 					if (known != nodes.end() && known->second.cost <= total) continue;
-					nodes[next] = { center, total, current };
-					open.push({ total + center.GetDistance(a_to), next });
+					nodes[next] = { gate, total, current, false, { one, two } };
+					open.push({ total + gate.GetDistance(a_to), next });
 				}
 			}
-			for (auto at = nearest;; at = nodes[at].from) {
-				out.points.push_back(nodes[at].pos);
-				if (at == start) break;
+			std::vector<PathLine::Gate<RE::NiPoint3>> gates;
+			for (auto at = nearest; at != start; at = nodes[at].from) {
+				const auto& node = nodes[at];
+				gates.push_back(PathLine::MakeGate(node.edge[0], node.edge[1], nodes[node.from].pos, kBody));
 			}
-			std::ranges::reverse(out.points);
-			if (start == goal) out.points.push_back(a_to);
+			std::ranges::reverse(gates);
+			if (out.reachable) out.points = PathLine::Pull(a_from, gates, a_to);
+			else if (nearest == start) out.points = { a_from };
+			else out.points = PathLine::Pull(a_from, gates, nodes[nearest].pos);
 			if (!out.reachable) out.note = unloaded ? "goal is not loaded" : visits >= kMaxVisits ? "too far" : "no way";
 			return out;
 		});

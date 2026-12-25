@@ -1091,6 +1091,13 @@ def get_backend() -> Any:
     return _active_backend
 
 
+def game_data_dir() -> Path:
+    """The game's `Data`; the "data_root" path is the framework's own folder inside it."""
+    root = Path(str(get_backend().get_paths()["data_root"]))
+    inside = [part.lower() for part in root.parts[-3:-1]] == ["skse", "plugins"]
+    return root.parents[2] if inside else root
+
+
 def set_backend(backend: Any) -> None:
     """Override the backend implementation (intended for tests and offline tools)."""
     global _active_backend

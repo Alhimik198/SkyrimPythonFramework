@@ -35,6 +35,9 @@ class Game:
         }
         self.place(0x14, 0.0, 0.0)
         mock.player_look = self.look
+        mock.npc_travel = self.travel
+        self.leads = False  # whether the AI takes the player anywhere
+        self.led: tuple[float, float] | None = None
 
     def place(self, ref: int, x: float, y: float, world: int = 1, leads_to: int = 0) -> None:
         self.mock.ref_details[ref] = {
@@ -49,7 +52,21 @@ class Game:
         self.yaw = yaw
         return True
 
+    def travel(self, actor, ref, point, radius, speed, stay, combat, timeout, owner) -> bool:
+        if not self.leads:
+            return False
+        at = self.mock.ref_details[ref]["pos"] if ref else dict(zip("xyz", point, strict=True))
+        self.led = (at["x"], at["y"])
+        return True
+
     def step(self, seconds: float) -> None:
+        if self.led and not self.wall:
+            at = self.mock.player["pos"]
+            far = math.dist((at["x"], at["y"]), self.led)
+            part = min(1.0, 400.0 * seconds / far) if far else 0.0
+            at["x"] += (self.led[0] - at["x"]) * part
+            at["y"] += (self.led[1] - at["y"]) * part
+            self.mock.ref_details[0x14]["pos"] = at
         fresh: set[int] = set()
         for name, args in self.mock.mutations[self.read :]:
             if name != "player_hold_key":
@@ -117,11 +134,56 @@ def test_walks_after_a_moving_target(game) -> None:
     assert game.mock.player["pos"]["y"] > 100.0 and not game.held
 
 
-def test_a_point_run_past_is_behind() -> None:
-    path = [Vec3(0.0, 0.0, 0.0), Vec3(300.0, 0.0, 0.0)]
-    assert player._is_behind(Vec3(100.0, 20.0, 0.0), path, 0)
-    assert not player._is_behind(Vec3(-100.0, 0.0, 0.0), path, 0)
-    assert not player._is_behind(Vec3(200.0, 0.0, 0.0), path, 1)
+def test_the_ai_leads_and_the_keys_help_out(game) -> None:
+    game.leads = True
+    game.place(NPC, 1500.0, 0.0)
+
+    def flee() -> None:
+        game.mock.ref_details[NPC]["pos"]["y"] += 8.0
+
+    assert game.run(player.go(NPC), 30.0, flee) and game.led
+    assert not any(name == "player_hold_key" for name, _ in game.mock.mutations)
+    assert game.mock.mutations[-1][0] == "npc_release"
+
+    game.led = None
+    assert game.run(player.go((0.0, 0.0, 0.0), keys=True), 30.0) and game.led is None
+
+    # The AI stands at an obstacle: the keys walk the rest.
+    game.travel = game.mock.npc_travel = lambda *_: True
+    assert game.run(player.go((1500.0, 0.0, 0.0)), 30.0) and not game.held
+
+    walk = player.go((9000.0, 0.0, 0.0))
+    came = game.run(walk, 5.0, lambda: happen("npc_travel_end", actor_id=0x14, result="player"))
+    assert came.reason == "player"
+
+
+def test_knows_its_place_on_the_way() -> None:
+    path = [Vec3(0.0, 0.0, 0.0), Vec3(300.0, 0.0, 0.0), Vec3(300.0, 900.0, 0.0)]
+    step, place, off = player._on_way(Vec3(100.0, 20.0, 0.0), path, 0)
+    assert (step, place.x, off) == (1, 100.0, 20.0)
+    # The bend was cut by a wide margin: it is behind all the same.
+    step, place, off = player._on_way(Vec3(120.0, 300.0, 0.0), path, 1)
+    assert (step, place.y) == (1, 0.0) or (step, place.y, off) == (2, 300.0, 180.0)
+    assert player._length(place, path, step) == 600.0
+
+
+def test_runs_fast_through_bends_without_turning_back(game) -> None:
+    way = [Vec3(i * 350.0, 260.0 * (i % 2), 0.0) for i in range(13)]
+    walked = [0.0]
+    last = dict(game.mock.player["pos"])
+
+    def each() -> None:
+        at = game.mock.player["pos"]
+        walked[0] += math.hypot(at["x"] - last["x"], at["y"] - last["y"])
+        last.update(at)
+
+    original = player.find_path
+    try:
+        player.find_path = lambda _who, _to: SimpleNamespace(points=way, reachable=True)
+        assert game.run(player.go((4200.0, 0.0, 0.0)), 30.0, each)
+    finally:
+        player.find_path = original
+    assert walked[0] < 5400.0
 
 
 def test_walk_ends_for_a_reason(game) -> None:
@@ -457,11 +519,7 @@ def test_does_not_shoot_through_people(game, monkeypatch) -> None:
     assert player._in_the_way(NPC) == 0
 
 
-def test_the_way_is_smooth() -> None:
-    zigzag = [Vec3(i * 100.0, 40.0 * (-1) ** i, 0.0) for i in range(6)]
-    smooth = player._smooth(zigzag)
-    assert smooth[0] == zigzag[0] and smooth[-1] == zigzag[-1]
-    assert all(abs(p.y) < 1.0 for p in smooth[1:-1])
+def test_looks_further_along_the_way() -> None:
     line = [Vec3(0.0, 0.0, 0.0), Vec3(100.0, 0.0, 0.0), Vec3(100.0, 200.0, 0.0)]
     assert player._further(line[0], line, 1, 150.0) == Vec3(100.0, 50.0, 0.0)
     assert player._further(line[0], line, 1, 999.0) == line[-1]

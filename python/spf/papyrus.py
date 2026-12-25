@@ -35,6 +35,7 @@ found (``Data/Scripts/Source`` or ``Data/Source/Scripts``); otherwise pass every
 
 from __future__ import annotations
 
+import contextlib
 import json
 import keyword
 import re
@@ -43,7 +44,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from spf._backend import get_backend
+from spf._backend import game_data_dir, get_backend
 from spf.api import call_papyrus_method, call_papyrus_static, papyrus_form
 from spf.types import PapyrusFuture
 
@@ -306,13 +307,11 @@ def parse_psc(text: str) -> PapyrusScript:
 def source_dirs() -> list[Path]:
     """Directories searched for ``.psc`` sources (both SSE layouts + SPF bundled sources)."""
     dirs: list[Path] = []
-    try:
-        data_root = get_backend().get_paths().get("data_root", "")
-    except Exception:  # noqa: BLE001
-        data_root = ""
-    if data_root:
-        root = Path(data_root)
-        dirs += [root / "Scripts" / "Source", root / "Source" / "Scripts"]
+    with contextlib.suppress(Exception):
+        # The game's Data, then the sources that come with the framework.
+        own = Path(str(get_backend().get_paths()["data_root"]))
+        for root in dict.fromkeys((game_data_dir(), own)):
+            dirs += [root / "Scripts" / "Source", root / "Source" / "Scripts"]
     return [d for d in dirs if d.is_dir()]
 
 

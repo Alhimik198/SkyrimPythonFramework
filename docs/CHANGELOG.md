@@ -6,6 +6,11 @@
 - `spf.player`: `watch` (what happened around the player), `about_me`, `find` and names in place of FormIDs. `go` passes several doors and finds long ways outdoors part by part. `attack`, `shoot`, `block` and `shout` return `True` only when the game confirms the act.
 - `find_path` leads towards a goal that is not loaded yet, with the note "goal is not loaded".
 - `spf.player`: `shoot` does not shoot through people; `go` starts counting obstacles anew after it got past one.
+- `spf.player.go`: the game's AI leads the player, the keys take over where it gets stuck (`keys=True`: keys only). No more circles at speed; `find_path` returns a straight way instead of the middles of triangles.
+- `travel_to` takes a `Vec3`.
+- Guides: scripts for any game language.
+- Animations of mods: `list_mod_animations`, `play_any_animation` with a fallback, several names in one `AnimStep`.
+- `spf.papyrus` looks for `.psc` sources in the game's `Data`, not only in the framework's folder.
 - `spf.player`: the view turns smoothly (`look(..., glide=)`), `go` and `look_at` no longer jerk it, and the path has no zigzag.
 - Keys and mouse buttons for `spf.player` go through the core instead of SKSE's `Input` script: the player really swings, and the game window need not be active.
 - Fixed a crash: calling a Papyrus global function that the script does not have. The call now fails with an error.
