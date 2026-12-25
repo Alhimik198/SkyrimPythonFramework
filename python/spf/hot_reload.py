@@ -379,7 +379,7 @@ class ModuleManager:
             manifest_path = (
                 (prev.module_dir / "spf_module.json")
                 if prev
-                else (self.scripts_dir / target_id / "spf_module.json")
+                else self._folder_of(target_id) / "spf_module.json"
             )
             if not manifest_path.is_file():
                 self.unload_module(target_id)
@@ -430,6 +430,20 @@ class ModuleManager:
             get_backend().add_reload_count()
         return any_reloaded or any_state_changed
 
+    def _folder_of(self, mod_id: str) -> Path:
+        """Folder of a module that is not loaded yet; it need not be named after the module."""
+        for folder, manifest in self.discover_manifests():
+            if manifest.id == mod_id:
+                return folder
+        return self.scripts_dir / mod_id
+
+    def _forget_renamed(self, folder: Path, new_id: str) -> None:
+        """Unload what ran from this folder under another id: its manifest was edited."""
+        for old_id, state in list(self.modules.items()):
+            if state.module_dir == folder and old_id != new_id:
+                self.unload_module(old_id)
+                del self.modules[old_id]
+
     def reload_all(self) -> int:
         importlib.invalidate_caches()
         # Hotkeys are dropped per owner by unload_module(); a global clear here would kill the
@@ -477,11 +491,12 @@ class ModuleManager:
         for folder in sorted(affected_dirs):
             manifest_path = self.scripts_dir / folder / "spf_module.json"
             mod_id = dir_to_id.get(folder)
-            if mod_id is None and manifest_path.is_file():
-                try:
-                    mod_id = ModuleManifest.from_file(manifest_path).id
-                except Exception:  # noqa: BLE001
-                    mod_id = None
+            if manifest_path.is_file():
+                with contextlib.suppress(Exception):  # a broken manifest is reported on reload
+                    now_id = ModuleManifest.from_file(manifest_path).id
+                    if mod_id is not None and now_id != mod_id:
+                        self._forget_renamed(self.scripts_dir / folder, now_id)
+                    mod_id = now_id
             if folder.lower() in self.deleted:
                 continue
             if mod_id and self.reload_module(mod_id, cascade=True, rollback=True):
@@ -519,6 +534,14 @@ class ModuleManager:
         parents = {self._real_parent(i, s.module_dir) for i, s in self.modules.items()}
         listed = {p.name.lower() for p in self.scripts_dir.iterdir()}
         loaded: list[str] = []
+        for folder in [f for f in self._outside if not (f / "spf_module.json").is_file()]:
+            del self._outside[folder]
+            self._outside_changed.discard(folder)
+            for mod_id in [i for i, s in self.modules.items() if s.module_dir == folder]:
+                get_backend().log_info(f"Module '{mod_id}' unloaded: its folder is gone")
+                self.unload_module(mod_id)
+                del self.modules[mod_id]
+                loaded.append(mod_id)
         for parent in sorted(p for p in parents if p != home and p.is_dir()):
             for manifest_path in sorted(parent.glob("*/spf_module.json")):
                 folder = manifest_path.parent
@@ -537,6 +560,7 @@ class ModuleManager:
                 except Exception as exc:  # noqa: BLE001
                     get_backend().log_error(f"Failed to parse '{manifest_path}': {exc}")
                     continue
+                self._forget_renamed(folder, manifest.id)
                 known = self.modules.get(manifest.id)
                 if known is not None:
                     if known.module_dir == folder and self.reload_module(

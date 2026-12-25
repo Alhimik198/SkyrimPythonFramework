@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from spf import papyrus
+from spf import papyrus, player
 from spf.acting import (
     BorrowedNpc,
     NpcInterrupted,
@@ -581,6 +581,7 @@ __all__ = [
     "play_idle",
     "play_ref_animation",
     "play_sound",
+    "player",
     "player_pay_crime_gold",
     "print_console",
     "probe_optional_skyrim_plugins",

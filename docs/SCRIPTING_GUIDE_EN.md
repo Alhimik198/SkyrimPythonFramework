@@ -769,6 +769,57 @@ async def toast(first: int, second: int) -> None:
 - `spf.is_speaking(npc)` tells whether the NPC is talking now; `spf.get_gaze(npc)` is where the face points (a vector of length 1).
 - `has_line_of_sight(a, b)` depends on where `a` looks: for two who are close, check both directions.
 
+### Playing for the player: `spf.player`
+
+This module drives the player character as a person would: it presses the player's keys, turns the view, talks, trades and answers windows. Use it for automatic travel, staged scenes and testing mods hands-free. Call the functions that take time with `await`.
+
+```python
+import spf
+from spf import player
+
+HULDA = 0x13BA3
+
+async def evening() -> None:
+    came = await player.go(HULDA)            # walk there, through a door as well
+    if not came:
+        spf.log_warn(f"did not get there: {came.reason}")
+        return
+    talk = await player.talk_to(HULDA)
+    if talk is None:
+        return
+    async with talk:                         # the talk closes by itself
+        spf.log_info(str([t.text for t in talk.topics]))
+        await talk.say("room", skip=True)    # a part of the line's text, or its number
+```
+
+**Walking and looking**
+
+- `await go(target, reach=120, sprint=True, timeout=90)`: walk to a reference or a point. It follows a moving target and steps around obstacles. Another cell is reached through a door that opens straight into it. Returns a `Walk`, which is true when the player arrived; otherwise `reason` tells what got in the way: `timeout`, `stuck`, `no way`, `no door`, `gone`, `seated`, `menu`.
+- `await go_through(door)`: pass a door and wait for the loading. `await use(ref)`: walk up and activate.
+- `await look_at(target)`: turn the view to a face, a thing or a point. `look(yaw, pitch)`: the same in radians. `set_first_person(True)`: first person view.
+
+**Keys and fighting**
+
+- `await press("jump")`, `await press("attack", 0.7)`, `with holding("forward"):`. The names are in `player.KEYS`; the game's own control names and key codes work too. The key is the one the player has bound.
+- `await attack(target, times=3)`, `power=True` for a power attack; `await shoot(target)` with a bow; `await block(2.0)`; `await shout(1.2)`; `await sneak(True)`; `await jump()`.
+
+**Windows**
+
+- `get_ui()`: what is open (`menus`), whether the game is paused (`is_paused`), the text of the message box (`message`) and its buttons (`buttons`), who the talk is with, the lines to say (`topics`) and the subtitles.
+- `answer("Yes")` or `answer(0)`: press a button of the message box. `await close_menus()`: close whatever is in the way. A message box then gets its first button.
+- `show_menu("InventoryMenu")`: open or close a menu. `call_menu`, `invoke_menu`, `get_menu_value`, `set_menu_value`: direct access to a menu. Paths inside a menu depend on the interface mod.
+
+**Things**
+
+- `use_item(id)`: eat, drink, put on. `drop(id, count)`: drop to the ground.
+- `await loot(chest)`, then `await take("gold", 50)`: walk up, open, take. `open_container(ref)` opens from afar.
+- `open_barter(merchant)`, then `await buy("arrow", 20)` and `await sell(id)`.
+- `get_menu_items("BarterMenu")`: lines of the open list with their count and owner.
+
+`set_game_speed(3)` speeds up the whole game. Set `1.0` when you are done: the framework does not restore it.
+
+> Game time stands still while a menu is open. Wait in your tasks with `await spf.sleep(0.5, pause_in_menus=False)`, or the task falls asleep together with the game.
+
 ### Animations: events, commands, sequences
 
 The plain way to play something is `send_animation_event(actor_id, "IdleWave")` or `play_idle(actor_id, idle_id)`. `spf.animation` adds feedback: the script learns what happens inside the animation.
@@ -1299,7 +1350,8 @@ The Python standard library is available: `json`, `math`, `random`, `re`, `colle
 - **Rollback.** If the new version fails to start (a syntax error, or an exception while the module runs or in `on_load()`), the previous version keeps running. The module is not quarantined; the Control Center shows "Active (old version)" with the error in the tooltip and in the module log. The next good save applies as usual. The Reload button does not roll back: it loads what is on disk.
 - **Module-level variables are reset.** Keep anything that must survive a reload in storage.
 - Helper files inside the module folder are reloaded too (see [Section 2](#2-module-structure-and-manifest)).
-- Changes to the SDK (`lib/spf`) are not watched: those require restarting the game.
+- A new script folder loads by itself after a few seconds, without a restart. A deleted folder unloads its module. The folder name may differ from the `id` in the manifest.
+- Edits of the library itself (`lib/spf`) are picked up too: it starts anew together with all modules. When the new version has an error, the old one keeps running. Changes to the core (`SkyrimPythonFrameworkCore.dll`) require restarting the game.
 - To disable: `[Runtime] hot_reload = false`, or `"reloadable": false` in a module's manifest.
 
 Because a module reloads while a game is already loaded, `game_loaded` will not fire again after reload. If your module needs in-game initialization, run it in `on_load()` as well after checking that the player exists:

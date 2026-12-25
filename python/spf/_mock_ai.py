@@ -28,6 +28,18 @@ class InMemoryAiMixin:
         self.nav_path: dict[str, Any] | None = None  # None = a straight way
         self.navmesh: list[float] = []
         self.hostility: dict[tuple[int, int], bool] = {}
+        self.ui_state: dict[str, Any] = {
+            "paused": False,
+            "menus": [],
+            "message": None,
+            "buttons": [],
+            "talking_to": 0,
+            "speaking": False,
+            "topics": [],
+            "subtitles": [],
+        }
+        self.menu_items: dict[str, list[dict[str, Any]]] = {}
+        self.menu_values: dict[str, Any] = {}
         self.relationship_ranks: dict[tuple[int, int], int] = {}
         self.faction_reactions: dict[tuple[int, int], int] = {}
         self.heading_angles: dict[tuple[int, int], float] = {}
@@ -509,6 +521,59 @@ class InMemoryAiMixin:
 
     def set_player_ai_driven(self, enabled: bool = True) -> bool:
         return self._record_ai("set_player_ai_driven", enabled)
+
+    # -- spf.player --------------------------------------------------------------------------
+
+    def player_ui_state(self) -> dict[str, Any] | None:
+        return self.ui_state
+
+    def player_menu_items(self, menu: str) -> list[dict[str, Any]] | None:
+        return self.menu_items.get(menu)
+
+    def player_menu_value(self, menu: str, path: str) -> Any:
+        return self.menu_values.get(path)
+
+    def player_menu_invoke(self, menu: str, path: str, args: list[Any]) -> Any:
+        self._record_ai("player_menu_invoke", menu, path, args)
+        return None
+
+    def player_menu_set(self, menu: str, path: str, value: Any) -> bool:
+        self.menu_values[path] = value
+        return True
+
+    def player_menu_call(self, menu: str, method: str, args: list[Any]) -> bool:
+        return self._record_ai("player_menu_call", menu, method, args)
+
+    def player_menu_select(self, menu: str, index: int) -> bool:
+        return self._record_ai("player_menu_select", menu, index)
+
+    def player_show_menu(self, menu: str, show: bool) -> bool:
+        return self._record_ai("player_show_menu", menu, show)
+
+    def player_open_container(self, ref_id: int) -> bool:
+        return self._record_ai("player_open_container", ref_id)
+
+    def player_open_barter(self, actor_id: int) -> bool:
+        return self._record_ai("player_open_barter", actor_id)
+
+    def player_press_button(self, index: int) -> bool:
+        return self._record_ai("player_press_button", index)
+
+    def player_choose_topic(self, index: int) -> bool:
+        return self._record_ai("player_choose_topic", index)
+
+    def player_look(self, yaw: float, pitch: float) -> bool:
+        return self._record_ai("player_look", yaw, pitch)
+
+    def player_view(self, first: bool) -> bool:
+        return self._record_ai("player_view", first)
+
+    def player_game_speed(self, multiplier: float) -> bool:
+        return self._record_ai("player_game_speed", multiplier)
+
+    def player_control_key(self, control: str) -> int:
+        keys = {"Forward": 17, "Jump": 57, "Sprint": 56, "Sneak": 29, "Ready Weapon": 19}
+        return keys.get(control, 256)
 
     # -- spf.npc_control ---------------------------------------------------------------------
 

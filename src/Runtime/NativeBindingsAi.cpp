@@ -3,6 +3,7 @@
 #include "Engine/GameApi.h"
 #include "Engine/NpcControl.h"
 #include "Engine/Observe.h"
+#include "Engine/PlayerControl.h"
 
 #pragma warning(push)
 #pragma warning(disable : 4127 4456 4457 4458 4459 4996)
@@ -451,6 +452,93 @@ namespace SPF::Runtime
 			return res ? py::cast(*res) : py::object(py::none());
 		}, py::arg("center"), py::arg("radius"));
 		a_m.def("request_screenshot", &SPF::Engine::Observe::RequestScreenshot, py::arg("name"), py::arg("max_width"));
+
+		namespace Pc = SPF::Engine::PlayerControl;
+		using Released = py::call_guard<SPF::Runtime::WorkerRelease>;
+		const auto valueToPy = [](const Pc::Value& a_value) -> py::object {
+			if (const auto* text = std::get_if<std::string>(&a_value)) return GameText(*text);
+			if (const auto* number = std::get_if<double>(&a_value)) return py::float_(*number);
+			if (const auto* flag = std::get_if<bool>(&a_value)) return py::bool_(*flag);
+			return py::none();
+		};
+		a_m.def("player_ui_state", []() -> py::object {
+			std::optional<Pc::State> res;
+			{
+				SPF::Runtime::WorkerRelease release;
+				res = Pc::GetState();
+			}
+			if (!res) return py::none();
+			py::dict d;
+			py::list menus, buttons, topics, subtitles;
+			for (const auto& name : res->menus) menus.append(GameText(name));
+			for (const auto& text : res->buttons) buttons.append(GameText(text));
+			for (const auto& topic : res->topics) {
+				py::dict t;
+				t["text"] = GameText(topic.text);
+				t["topic_id"] = topic.topicId;
+				t["info_id"] = topic.infoId;
+				t["never_said"] = topic.neverSaid;
+				topics.append(t);
+			}
+			for (const auto& line : res->subtitles) subtitles.append(py::make_tuple(line.speakerId, GameText(line.text)));
+			d["paused"] = res->paused;
+			d["menus"] = menus;
+			d["message"] = res->hasMessage ? py::object(GameText(res->message)) : py::object(py::none());
+			d["buttons"] = buttons;
+			d["talking_to"] = res->talkingTo;
+			d["speaking"] = res->speaking;
+			d["topics"] = topics;
+			d["subtitles"] = subtitles;
+			return d;
+		});
+		a_m.def("player_menu_items", [](std::string a_menu) -> py::object {
+			std::optional<std::vector<Pc::MenuItem>> res;
+			{
+				SPF::Runtime::WorkerRelease release;
+				res = Pc::GetMenuItems(std::move(a_menu));
+			}
+			if (!res) return py::none();
+			py::list out;
+			for (const auto& item : *res) {
+				py::dict d;
+				d["index"] = item.index;
+				d["form_id"] = item.formId;
+				d["name"] = GameText(item.name);
+				d["count"] = item.count;
+				d["is_equipped"] = item.equipped;
+				d["owner_id"] = item.ownerId;
+				out.append(d);
+			}
+			return out;
+		});
+		a_m.def("player_menu_value", [valueToPy](std::string a_menu, std::string a_path) {
+			Pc::Value res;
+			{
+				SPF::Runtime::WorkerRelease release;
+				res = Pc::GetMenuValue(std::move(a_menu), std::move(a_path));
+			}
+			return valueToPy(res);
+		});
+		a_m.def("player_menu_invoke", [valueToPy](std::string a_menu, std::string a_path, std::vector<Pc::Arg> a_args) {
+			Pc::Value res;
+			{
+				SPF::Runtime::WorkerRelease release;
+				res = Pc::InvokeMenu(std::move(a_menu), std::move(a_path), std::move(a_args));
+			}
+			return valueToPy(res);
+		});
+		a_m.def("player_menu_set", &Pc::SetMenuValue, Released());
+		a_m.def("player_menu_call", &Pc::CallMenu, Released());
+		a_m.def("player_menu_select", &Pc::SelectMenuItem, Released());
+		a_m.def("player_show_menu", &Pc::ShowMenu, Released());
+		a_m.def("player_open_container", &Pc::OpenContainer, Released());
+		a_m.def("player_open_barter", &Pc::OpenBarter, Released());
+		a_m.def("player_press_button", &Pc::PressButton, Released());
+		a_m.def("player_choose_topic", &Pc::ChooseTopic, Released());
+		a_m.def("player_look", &Pc::Look, Released());
+		a_m.def("player_view", &Pc::SetFirstPerson, Released());
+		a_m.def("player_game_speed", &Pc::SetGameSpeed, Released());
+		a_m.def("player_control_key", &Pc::GetControlKey, Released());
 
 		a_m.def("play_idle", &SPF::Engine::GameApi::PlayIdle,
 			py::arg("actor_id"), py::arg("idle_id"), py::arg("target_ref_id") = 0);

@@ -14,7 +14,8 @@ HEADER = """# SPF Python API — справочник
 
 Сгенерировано из кода (`python -m tools.gen_api_reference`): сигнатуры точные, описания — первая
 строка docstring. Руководство с примерами и объяснениями: [SCRIPTING_GUIDE.md](SCRIPTING_GUIDE.md).
-Всё перечисленное доступно как `spf.<имя>` после `import spf`.
+Всё перечисленное доступно как `spf.<имя>` после `import spf`, раздел `spf.player` — как
+`spf.player.<имя>`.
 """
 
 
@@ -43,6 +44,7 @@ def build() -> str:
         if not (inspect.isclass(obj) or callable(obj)):
             mod = type(obj).__module__ if type(obj).__module__.startswith("spf") else "spf.types"
         groups.setdefault(mod, []).append((name, obj))
+    groups["spf.player"] = [(name, getattr(spf.player, name)) for name in spf.player.__all__]
 
     out = [HEADER, f"Версия SDK: `{spf.__version__}`.\n"]
     for mod in sorted(groups):

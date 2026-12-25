@@ -71,12 +71,13 @@ def wrap_std_streams() -> None:
 
     for stream, kind in ((sys.stdout, "info"), (sys.stderr, "error")):
         fn = getattr(stream, "_log_fn", None)
-        if not callable(fn) or getattr(fn, "_spf_module_log", False):
+        if not callable(fn):
             continue
+        fn = getattr(fn, "_spf_plain", fn)  # wrapped by the library before it was reloaded
 
         def wrapped(line: str, _fn: Any = fn, _kind: str = kind) -> None:
             _fn(line)
             record_current(_kind, line)
 
-        wrapped._spf_module_log = True  # type: ignore[attr-defined]
+        wrapped._spf_plain = fn  # type: ignore[attr-defined]
         stream._log_fn = wrapped

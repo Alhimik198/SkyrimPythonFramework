@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
 
-from spf import runtime_loop
+from spf import hot_reload, runtime_loop
 from spf.events import bus
 from spf.hot_reload import ModuleManager
 from spf.timers import scheduler
@@ -221,3 +225,68 @@ def test_new_folder_that_mo2_does_not_show(tmp_path, isolated_spf_runtime) -> No
     assert manager.scan_real_folders() == []
     assert manager.scan_real_folders() == ["new_mod"]
     assert manager.modules["new_mod"].py_module.X == 22
+    shutil.rmtree(real / "new_mod")
+    assert manager.scan_real_folders() == ["new_mod"] and "new_mod" not in manager.modules
+
+
+def test_folder_name_may_differ_from_the_id(tmp_path, isolated_spf_runtime) -> None:
+    manager = ModuleManager(tmp_path)
+    folder = tmp_path / "My Folder"
+    folder.mkdir()
+    (folder / "main.py").write_text("X = 1\n", encoding="utf-8")
+    for mod_id in ("first_id", "second_id"):
+        (folder / "spf_module.json").write_text(
+            json.dumps({"id": mod_id, "entry": "main.py"}), encoding="utf-8"
+        )
+        assert manager.handle_changed_files(["My Folder/spf_module.json"]) == [mod_id]
+        assert list(manager.modules) == [mod_id]
+
+
+def test_library_reloads_itself(tmp_path) -> None:
+    """In a process of its own: `spf` is replaced while the host keeps the first module object."""
+    lib, scripts = tmp_path / "lib", tmp_path / "Scripts"
+    source = Path(hot_reload.__file__).parent
+    shutil.copytree(source, lib / "spf", ignore=shutil.ignore_patterns("__pycache__"))
+    (scripts / "demo").mkdir(parents=True)
+    (scripts / "demo" / "main.py").write_text("import spf\nprint('v', spf.after)\n", "utf-8")
+    (scripts / "demo" / "spf_module.json").write_text(
+        json.dumps({"id": "demo", "entry": "main.py"}), encoding="utf-8"
+    )
+    code = """
+import sys
+from pathlib import Path
+lib, scripts = map(Path, sys.argv[1:])
+sys.path.insert(0, str(lib))
+import spf.runtime_loop as host
+host.bootstrap(str(scripts))
+def ticks(start):
+    for i in range(3):
+        host.tick([], [], start + i * 3.0)
+    return sys.modules["spf"]
+def edit(name, text):
+    (lib / "spf" / name).write_text(text, "utf-8")
+first = ticks(10.0)
+assert first is ticks(20.0)
+edit("extra.py", "VALUE = 7\\n")
+second = ticks(40.0)
+assert second is not first
+from spf.extra import VALUE
+assert VALUE == 7
+manager = sys.modules["spf.runtime_loop"].get_module_manager()
+assert manager.modules["demo"].py_module.spf is second
+edit("extra.py", "VALUE = (\\n")
+assert ticks(60.0) is second  # a syntax error changes nothing
+timers = (lib / "spf" / "timers.py").read_text("utf-8")
+edit("extra.py", "VALUE = 8\\n")
+edit("timers.py", timers + "\\nraise RuntimeError('broken')\\n")
+assert ticks(80.0) is second  # fails to start: the running one stays
+manager = sys.modules["spf.runtime_loop"].get_module_manager()
+assert manager.modules["demo"].py_module.spf is second
+edit("timers.py", timers)
+assert ticks(100.0) is not second
+print("fine")
+"""
+    done = subprocess.run(
+        [sys.executable, "-c", code, str(lib), str(scripts)], capture_output=True, text=True
+    )
+    assert done.returncode == 0 and "fine" in done.stdout, done.stdout + done.stderr

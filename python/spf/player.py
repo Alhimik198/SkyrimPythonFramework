@@ -1,0 +1,760 @@
+"""Playing for the player: walk, look, fight, talk, trade and answer the game's windows.
+
+``from spf import player``, then ``await player.go(ref)`` in an async task. Walking and fighting
+press the player's own keys, so everything looks and counts as if a person did it. Only the
+functions that take time are ``async``.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import Any
+
+from spf._backend import get_backend
+from spf.actor_ai import activate_ref, get_ref_details
+from spf.api import (
+    call_papyrus_method,
+    call_papyrus_static,
+    equip_item,
+    get_actor,
+    get_camera,
+    get_inventory,
+    get_player,
+    get_references_in_range,
+    papyrus_form,
+)
+from spf.npc_control import get_npc_ai_state
+from spf.observe import find_path, get_node_positions
+from spf.tasks import sleep
+from spf.types import PLAYER_FORM_ID, SIT_SLEEP_SITTING, RefDetailsSnapshot, Vec3
+
+__all__ = [
+    "MenuItem",
+    "Talk",
+    "Topic",
+    "UiState",
+    "Walk",
+    "answer",
+    "attack",
+    "block",
+    "buy",
+    "call_menu",
+    "choose_topic",
+    "close_menus",
+    "drop",
+    "get_menu_items",
+    "get_menu_value",
+    "get_ui",
+    "go",
+    "go_through",
+    "holding",
+    "invoke_menu",
+    "jump",
+    "key_of",
+    "look",
+    "look_at",
+    "loot",
+    "open_barter",
+    "open_container",
+    "press",
+    "select_menu_item",
+    "sell",
+    "set_first_person",
+    "set_game_speed",
+    "set_menu_value",
+    "shoot",
+    "shout",
+    "show_menu",
+    "sneak",
+    "take",
+    "talk_to",
+    "use",
+    "use_item",
+]
+
+KEYS = {
+    "forward": "Forward",
+    "back": "Back",
+    "left": "Strafe Left",
+    "right": "Strafe Right",
+    "jump": "Jump",
+    "sprint": "Sprint",
+    "sneak": "Sneak",
+    "activate": "Activate",
+    "attack": "Right Attack/Block",
+    "block": "Left Attack/Block",
+    "shout": "Shout",
+    "draw": "Ready Weapon",
+}
+"""Short names of controls. Any name the game itself uses works as well."""
+
+_DOOR = 29  # form type
+_STEP = 0.1
+_WALL = 1.2  # seconds without progress before stepping aside
+_SPRINT_FROM = 700.0
+_MESSAGE_BOX, _DIALOGUE, _LOADING = "MessageBoxMenu", "Dialogue Menu", "Loading Menu"
+_BUSY_MENUS = frozenset(
+    (_MESSAGE_BOX, _DIALOGUE, _LOADING, "ContainerMenu", "BarterMenu", "InventoryMenu")
+)
+
+Place = int | Sequence[float] | Vec3
+
+
+async def _wait(seconds: float) -> None:
+    await sleep(seconds, pause_in_menus=False)
+
+
+# -- What is on the screen -------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Topic:
+    """A line the player may say. `index` is its place in the list."""
+
+    index: int
+    text: str
+    topic_id: int
+    info_id: int
+    never_said: bool
+
+
+@dataclass(frozen=True, slots=True)
+class UiState:
+    """Windows of the game now. `message` is None when no message box waits for an answer."""
+
+    is_paused: bool
+    menus: tuple[str, ...]
+    message: str | None
+    buttons: tuple[str, ...]
+    talking_to: int
+    is_npc_speaking: bool
+    topics: tuple[Topic, ...]
+    subtitles: tuple[tuple[int, str], ...]
+
+    def is_open(self, menu: str) -> bool:
+        return menu in self.menus
+
+
+def get_ui() -> UiState | None:
+    """Open menus, the message box, the talk and the subtitles, or None when the game is loading."""
+    raw = get_backend().player_ui_state()
+    if raw is None:
+        return None
+    return UiState(
+        is_paused=bool(raw["paused"]),
+        menus=tuple(raw["menus"]),
+        message=raw["message"],
+        buttons=tuple(raw["buttons"]),
+        talking_to=int(raw["talking_to"]),
+        is_npc_speaking=bool(raw["speaking"]),
+        topics=tuple(Topic(i, **t) for i, t in enumerate(raw["topics"])),
+        subtitles=tuple((int(who), str(text)) for who, text in raw["subtitles"]),
+    )
+
+
+def _pick(options: Sequence[str], wanted: int | str) -> int:
+    """Index of an option by number or by a part of its text, or -1."""
+    if isinstance(wanted, int):
+        return wanted if 0 <= wanted < len(options) else -1
+    low = wanted.casefold()
+    texts = [o.casefold() for o in options]
+    if low in texts:
+        return texts.index(low)
+    return next((i for i, text in enumerate(texts) if low in text), -1)
+
+
+def answer(button: int | str = 0) -> bool:
+    """Press a button of the open message box, by number from 0 or by a part of its text."""
+    ui = get_ui()
+    if ui is None or ui.message is None:
+        return False
+    index = _pick(ui.buttons, button)
+    return index >= 0 and bool(get_backend().player_press_button(index))
+
+
+def show_menu(name: str, show: bool = True) -> bool:
+    """Open or close a menu by its name in the game: "InventoryMenu", "MapMenu", "Journal Menu"."""
+    return bool(get_backend().player_show_menu(str(name), bool(show)))
+
+
+async def close_menus(timeout: float = 5.0) -> bool:
+    """Close whatever pauses the game or takes the keys. A message box gets its first button."""
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        ui = get_ui()
+        if ui is not None:
+            if ui.message is not None:
+                answer(0)
+            elif ui.is_open(_DIALOGUE):
+                call_menu(_DIALOGUE, "CloseMenu")
+            elif ui.is_paused and not ui.is_open(_LOADING):
+                show_menu(ui.menus[-1], False)
+            elif not ui.is_open(_LOADING):
+                return True
+        await _wait(0.3)
+    return False
+
+
+def call_menu(menu: str, method: str, *args: float | str | bool) -> bool:
+    """Call what a button of an open menu calls in the game, such as "CloseMenu"."""
+    return bool(get_backend().player_menu_call(str(menu), str(method), list(args)))
+
+
+def invoke_menu(menu: str, path: str, *args: float | str | bool) -> Any:
+    """Call a function of an open menu's own script and return its number, text or flag."""
+    return get_backend().player_menu_invoke(str(menu), str(path), list(args))
+
+
+def get_menu_value(menu: str, path: str) -> float | str | bool | None:
+    """A variable of an open menu's own script, e.g. "_root.Menu_mc._visible"."""
+    return get_backend().player_menu_value(str(menu), str(path))
+
+
+def set_menu_value(menu: str, path: str, value: float | str | bool) -> bool:
+    return bool(get_backend().player_menu_set(str(menu), str(path), value))
+
+
+# -- Keys and the view -----------------------------------------------------------------------
+
+
+def key_of(control: str | int) -> int:
+    """Code of the key bound to a control now (`KEYS` or the game's own name), or 0."""
+    if isinstance(control, int):
+        return control
+    name = KEYS.get(control.casefold(), control)
+    return int(get_backend().player_control_key(name))
+
+
+def _input(function: str, key: int) -> None:
+    call_papyrus_static("Input", function, key)
+
+
+@contextmanager
+def holding(control: str | int) -> Iterator[None]:
+    """Hold a key inside the block. It is released however the block ends."""
+    key = key_of(control)
+    if not key:
+        raise ValueError(f"no key is bound to {control!r}")
+    _input("HoldKey", key)
+    try:
+        yield
+    finally:
+        _input("ReleaseKey", key)
+
+
+async def press(control: str | int, seconds: float = 0.0) -> bool:
+    """Press a key, by control or by key code. False when no key is bound to the control."""
+    key = key_of(control)
+    if not key:
+        return False
+    if seconds <= 0.0:
+        _input("TapKey", key)
+        await _wait(0.1)
+    else:
+        with holding(key):
+            await _wait(seconds)
+    return True
+
+
+def look(yaw: float, pitch: float = 0.0) -> bool:
+    """Turn the player and the view; radians, `pitch` > 0 looks down."""
+    return bool(get_backend().player_look(float(yaw), float(pitch)))
+
+
+def set_first_person(first: bool = True) -> bool:
+    return bool(get_backend().player_view(bool(first)))
+
+
+def set_game_speed(multiplier: float = 1.0) -> bool:
+    """Speed of the whole game, 1 = normal. The player's keys and scripts do not speed up."""
+    return bool(get_backend().player_game_speed(float(multiplier)))
+
+
+def _spot(target: Place, *, face: bool = False) -> Vec3 | None:
+    if isinstance(target, Vec3):
+        return target
+    if not isinstance(target, int):
+        x, y, z = target
+        return Vec3(float(x), float(y), float(z))
+    if face:
+        head = (get_node_positions(target, ("head",)) or {}).get("head")
+        if head is not None:
+            return head
+    ref = get_ref_details(target)
+    return ref.pos if ref else None
+
+
+def _flat(a: Vec3, b: Vec3) -> float:
+    return math.hypot(a.x - b.x, a.y - b.y)
+
+
+async def look_at(target: Place) -> bool:
+    """Turn the view to a reference (its face, if it has one) or a point."""
+    for _ in range(3):  # the camera moves as it turns
+        goal, camera = _spot(target, face=True), get_camera()
+        if goal is None or camera is None:
+            return False
+        dx, dy = goal.x - camera.pos.x, goal.y - camera.pos.y
+        if not look(math.atan2(dx, dy), -math.atan2(goal.z - camera.pos.z, math.hypot(dx, dy))):
+            return False
+        await _wait(0.12)
+    return True
+
+
+# -- Walking ---------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Walk:
+    """How a walk ended. True when the player arrived.
+
+    `reason`: "arrived", "timeout", "stuck", "no way", "gone" (the target or the player), "seated",
+    "no door", or "menu" when a window opened: see `get_ui`.
+    """
+
+    reason: str
+    distance: float = -1.0
+
+    def __bool__(self) -> bool:
+        return self.reason == "arrived"
+
+
+def _place_of(ref: RefDetailsSnapshot) -> int:
+    """The interior cell, or the worldspace outdoors."""
+    return ref.worldspace_form_id or ref.cell_form_id
+
+
+async def _step_aside(yaw: float, side: float) -> None:
+    look(yaw + side)
+    with holding("forward"):
+        await _wait(0.5)
+        await press("jump")
+        await _wait(0.3)
+
+
+async def _walk(target: Place, reach: float, sprint: bool, end: float) -> Walk:
+    """Walk to a target in the same place, following it when it moves."""
+    points: list[Vec3] = []
+    planned: Vec3 | None = None
+    step = stuck = 0
+    best, since = math.inf, time.monotonic()
+    while True:
+        me, goal, ui = get_player(), _spot(target), get_ui()
+        if me is None or ui is None:
+            if time.monotonic() > end:
+                return Walk("timeout")
+            await _wait(0.2)
+            continue
+        if goal is None:
+            return Walk("gone")
+        left = _flat(me.pos, goal)
+        if left <= reach and abs(me.pos.z - goal.z) < 250.0:
+            return Walk("arrived", left)
+        if time.monotonic() > end:
+            return Walk("timeout", left)
+        if _BUSY_MENUS.intersection(ui.menus):
+            return Walk("menu", left)
+        if planned is None or _flat(planned, goal) > max(100.0, left * 0.2):
+            path = find_path(PLAYER_FORM_ID, goal)
+            if path is None or not path.points:
+                return Walk("no way", left)
+            points, planned, step = [*path.points, *([goal] if path.reachable else [])], goal, 0
+            best, since = math.inf, time.monotonic()
+        while step < len(points) and _flat(me.pos, points[step]) < 45.0:
+            step, best = step + 1, math.inf
+        if step >= len(points):
+            return Walk("no way", left)
+        to = points[step]
+        ahead, yaw = _flat(me.pos, to), math.atan2(to.x - me.pos.x, to.y - me.pos.y)
+        now = time.monotonic()
+        if ahead < best - 5.0:
+            best, since = ahead, now
+        elif now - since > _WALL:
+            stuck += 1
+            if stuck > 6:
+                return Walk("stuck", left)
+            _hands.release()
+            await _step_aside(yaw, 2.3 if stuck % 2 else -2.3)
+            planned = None
+            continue
+        look(yaw)
+        _hands.hold("forward")
+        if sprint and left > _SPRINT_FROM:
+            _hands.hold("sprint")
+        else:
+            _hands.release("sprint")
+        await _wait(_STEP)
+
+
+class _Hands:
+    """Keys a walk holds, so that each is pressed and released once."""
+
+    def __init__(self) -> None:
+        self._held: dict[str, int] = {}
+
+    def hold(self, control: str) -> None:
+        if control not in self._held and (key := key_of(control)):
+            self._held[control] = key
+            _input("HoldKey", key)
+
+    def release(self, *controls: str) -> None:
+        for control in controls or tuple(self._held):
+            if (key := self._held.pop(control, 0)) != 0:
+                _input("ReleaseKey", key)
+
+
+_hands = _Hands()
+
+
+def _door_to(place: int) -> int:
+    """The nearest door that leads to a place, or 0."""
+    doors = get_references_in_range(PLAYER_FORM_ID, 20000.0, 256, base_form_types=[_DOOR]) or []
+    near = []
+    for door in doors:
+        here = get_ref_details(door.form_id)
+        there = get_ref_details(here.leads_to_form_id) if here and here.leads_to_form_id else None
+        if there is not None and _place_of(there) == place:
+            near.append((door.distance, door.form_id))
+    return min(near)[1] if near else 0
+
+
+async def go(
+    target: Place, *, reach: float = 120.0, sprint: bool = True, timeout: float = 90.0
+) -> Walk:
+    """Walk to a reference or a point over the navmesh, following a target that moves.
+
+    A reference in another place is reached through a door that leads straight there. The keys are
+    released however it ends. Not for a player on a horse.
+    """
+    end = time.monotonic() + timeout
+    me = get_actor(PLAYER_FORM_ID)
+    if me is not None and me.sit_sleep_state >= SIT_SLEEP_SITTING:
+        await press("forward", 0.3)
+        await _wait(2.0)
+        me = get_actor(PLAYER_FORM_ID)
+        if me is not None and me.sit_sleep_state >= SIT_SLEEP_SITTING:
+            return Walk("seated")
+    if isinstance(target, int):
+        ref, here = get_ref_details(target), get_ref_details(PLAYER_FORM_ID)
+        if ref is None or here is None:
+            return Walk("gone")
+        if _place_of(ref) != _place_of(here):
+            door = _door_to(_place_of(ref))
+            if not door:
+                return Walk("no door")
+            passed = await go_through(door, sprint=sprint, timeout=timeout)
+            if not passed:
+                return passed
+    try:
+        return await _walk(target, reach, sprint, end)
+    finally:
+        _hands.release()
+
+
+async def go_through(door: int, *, sprint: bool = True, timeout: float = 60.0) -> Walk:
+    """Walk to a door, open it and wait until the player stands on the other side."""
+    end = time.monotonic() + timeout
+    came = await go(door, reach=130.0, sprint=sprint, timeout=timeout)
+    here = get_ref_details(PLAYER_FORM_ID)
+    ref = get_ref_details(door)
+    if not came or here is None or ref is None:
+        return came if not came else Walk("gone")
+    activate_ref(door)
+    if not ref.leads_to_form_id:  # a door inside one place
+        await _wait(1.0)
+        return came
+    while time.monotonic() < end:
+        await _wait(0.3)
+        ui, now = get_ui(), get_ref_details(PLAYER_FORM_ID)
+        if ui is None or now is None or ui.is_open(_LOADING):
+            continue
+        if ui.message is not None:
+            return Walk("menu")
+        if _place_of(now) != _place_of(here):
+            await _wait(0.5)
+            return Walk("arrived", 0.0)
+    return Walk("timeout")
+
+
+async def use(ref: int, *, timeout: float = 60.0) -> Walk:
+    """Walk to a thing and activate it: a lever, a chair, a book, an item lying around."""
+    came = await go(ref, timeout=timeout)
+    if came:
+        await look_at(ref)
+        activate_ref(ref)
+        await _wait(0.4)
+    return came
+
+
+# -- Fighting --------------------------------------------------------------------------------
+
+
+async def _draw() -> bool:
+    for i in range(30):
+        me = get_actor(PLAYER_FORM_ID)
+        if me is None:
+            return False
+        if me.is_weapon_drawn:
+            return True
+        if i % 15 == 0:
+            await press("draw")
+        await _wait(0.1)
+    return False
+
+
+async def attack(target: Place | None = None, *, times: int = 1, power: bool = False) -> bool:
+    """Swing the weapon in the right hand, at a target if given. Draws it first."""
+    if not await _draw():
+        return False
+    for _ in range(max(1, times)):
+        if target is not None and not await look_at(target):
+            return False
+        await press("attack", 0.7 if power else 0.0)
+        await _wait(1.0 if power else 0.6)
+    return True
+
+
+async def shoot(target: Place | None = None, *, draw_time: float = 1.6) -> bool:
+    """Draw the bow in hand (or load a crossbow), aim and let go. Aims straight at the target."""
+    if not await _draw() or not (key := key_of("attack")):
+        return False
+    with holding(key):
+        await _wait(max(0.3, draw_time - 0.4))
+        if target is not None:
+            await look_at(target)
+    await _wait(0.6)
+    return True
+
+
+async def block(seconds: float = 1.0) -> bool:
+    return await _draw() and await press("block", seconds)
+
+
+async def shout(seconds: float = 1.2) -> bool:
+    """Use the equipped shout or power. Held longer, the shout has more words."""
+    return await press("shout", seconds)
+
+
+async def jump() -> bool:
+    return await press("jump")
+
+
+async def sneak(on: bool = True) -> bool:
+    """Start or stop sneaking. True when the player is as asked."""
+    for _ in range(3):
+        state = get_npc_ai_state(PLAYER_FORM_ID)
+        if state is not None and state.is_sneaking == on:
+            return True
+        await press("sneak")
+        await _wait(0.5)
+    return False
+
+
+# -- Things ----------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class MenuItem:
+    """A line of an item menu. `owner_id` tells whose it is: the player's or the other side's."""
+
+    index: int
+    form_id: int
+    name: str
+    count: int
+    is_equipped: bool
+    owner_id: int
+
+
+def get_menu_items(menu: str = "InventoryMenu") -> list[MenuItem] | None:
+    """Items of the open "InventoryMenu", "ContainerMenu", "BarterMenu" or "GiftMenu"."""
+    raw = get_backend().player_menu_items(str(menu))
+    return None if raw is None else [MenuItem(**item) for item in raw]
+
+
+def select_menu_item(menu: str, index: int) -> bool:
+    """Put the cursor of an item menu on a line, by its `index`."""
+    return bool(get_backend().player_menu_select(str(menu), int(index)))
+
+
+async def _opened(menu: str, timeout: float = 5.0) -> bool:
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if get_menu_items(menu):
+            await _wait(0.4)  # the list is laid out
+            return True
+        await _wait(0.15)
+    return False
+
+
+def open_container(ref: int) -> bool:
+    """Show what a container, a body or an NPC carries, from any distance. Nothing is stolen."""
+    return bool(get_backend().player_open_container(int(ref)))
+
+
+def open_barter(merchant: int) -> bool:
+    """Show the trade window of an NPC that is a merchant."""
+    return bool(get_backend().player_open_barter(int(merchant)))
+
+
+def _find_line(menu: str, item: int | str, mine: bool) -> MenuItem | None:
+    lines = [
+        line
+        for line in get_menu_items(menu) or ()
+        if (line.owner_id == PLAYER_FORM_ID) == mine and line.count > 0
+    ]
+    if isinstance(item, int):
+        return next((line for line in lines if line.form_id == item), None)
+    index = _pick([line.name for line in lines], item)
+    return lines[index] if index >= 0 else None
+
+
+def use_item(item_id: int) -> bool:
+    """Eat, drink, read or put on an item the player carries."""
+    return equip_item(PLAYER_FORM_ID, item_id)
+
+
+def drop(item_id: int, count: int = 1) -> bool:
+    """Drop an item from the player's inventory to the ground."""
+    held = sum(i.count for i in get_inventory(PLAYER_FORM_ID) or () if i.form_id == item_id)
+    if held < count:
+        return False
+    call_papyrus_method(
+        PLAYER_FORM_ID, "ObjectReference", "DropObject", papyrus_form(item_id), count
+    )
+    return True
+
+
+async def loot(ref: int, *, timeout: float = 60.0) -> bool:
+    """Walk to a container or a body and open it as the player does. Then `take`."""
+    return bool(await use(ref, timeout=timeout)) and await _opened("ContainerMenu")
+
+
+async def take(item: int | str, count: int = 1) -> bool:
+    """Take an item out of the open container, by FormID or by a part of its name."""
+    line = _find_line("ContainerMenu", item, mine=False)
+    if line is None or not select_menu_item("ContainerMenu", line.index):
+        return False
+    await _wait(0.15)
+    done = call_menu("ContainerMenu", "ItemTransfer", float(min(count, line.count)), True)
+    await _wait(0.3)
+    return done
+
+
+async def _trade(item: int | str, count: int, buying: bool) -> bool:
+    line = _find_line("BarterMenu", item, mine=not buying)
+    if line is None or not select_menu_item("BarterMenu", line.index):
+        return False
+    await _wait(0.2)
+    call_menu("BarterMenu", "RequestItemCardInfo")
+    await _wait(0.2)
+    price = get_menu_value("BarterMenu", "_root.Menu_mc.itemCard.itemInfo.value")
+    if not isinstance(price, int | float):
+        return False
+    amount = float(min(count, line.count))
+    done = call_menu("BarterMenu", "ItemTransfer", amount, float(price), buying)
+    await _wait(0.4)
+    return done
+
+
+async def buy(item: int | str, count: int = 1) -> bool:
+    """Buy an item in the open trade window, by FormID or by a part of its name."""
+    return await _trade(item, count, True)
+
+
+async def sell(item: int | str, count: int = 1) -> bool:
+    """Sell an item in the open trade window, by FormID or by a part of its name."""
+    return await _trade(item, count, False)
+
+
+# -- Talking ---------------------------------------------------------------------------------
+
+
+def choose_topic(topic: int | str) -> bool:
+    """Say a line of the open talk, by number from 0 or by a part of its text."""
+    ui = get_ui()
+    index = _pick([t.text for t in ui.topics], topic) if ui else -1
+    return index >= 0 and bool(get_backend().player_choose_topic(index))
+
+
+class Talk:
+    """A talk with an NPC, from `talk_to`. `heard` keeps what the NPC has said."""
+
+    def __init__(self, npc: int) -> None:
+        self.npc = npc
+        self.heard: list[str] = []
+
+    @property
+    def is_open(self) -> bool:
+        ui = get_ui()
+        return ui is not None and ui.is_open(_DIALOGUE)
+
+    @property
+    def topics(self) -> list[Topic]:
+        ui = get_ui()
+        return list(ui.topics) if ui else []
+
+    async def listen(self, *, skip: bool = False, timeout: float = 60.0) -> list[str]:
+        """Wait until the NPC has finished, and return what it said. `skip` cuts it short."""
+        said: list[str] = []
+        end = time.monotonic() + timeout
+        quiet = 0
+        while time.monotonic() < end and quiet < 4:
+            ui = get_ui()
+            if ui is None or ui.message is not None or not ui.is_open(_DIALOGUE):
+                break
+            lines = [text for who, text in ui.subtitles if who == self.npc and text]
+            for text in lines:
+                if text not in said[-2:]:
+                    said.append(text)
+            if ui.is_npc_speaking or lines:
+                quiet = 0
+                if skip:
+                    call_menu(_DIALOGUE, "SkipText")
+            else:
+                quiet += 1
+            await _wait(0.15)
+        self.heard += said
+        return said
+
+    async def say(self, topic: int | str, *, skip: bool = False) -> list[str] | None:
+        """Say a line and return the answer, or None when there is no such line."""
+        if not choose_topic(topic):
+            return None
+        await _wait(0.4)
+        return await self.listen(skip=skip)
+
+    async def leave(self) -> None:
+        for _ in range(20):
+            if not self.is_open:
+                return
+            call_menu(_DIALOGUE, "CloseMenu")
+            await _wait(0.3)
+
+    async def __aenter__(self) -> Talk:
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        await self.leave()
+
+
+async def talk_to(npc: int, *, skip: bool = False, timeout: float = 60.0) -> Talk | None:
+    """Walk to an NPC and start a talk. None when it did not begin: an NPC may only greet.
+
+    ``async with`` ends the talk when the block is left.
+    """
+    if not await go(npc, reach=130.0, timeout=timeout):
+        return None
+    talk = Talk(npc)
+    for _ in range(3):
+        await look_at(npc)
+        activate_ref(npc)
+        for _ in range(10):
+            await _wait(0.2)
+            if talk.is_open:
+                await talk.listen(skip=skip)
+                return talk if talk.is_open else None
+    return None

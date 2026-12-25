@@ -1,0 +1,206 @@
+"""spf.player on a small imitation of the game: held keys move the player where it looks."""
+
+from __future__ import annotations
+
+import json
+import math
+
+import pytest
+
+import spf
+from spf import player
+from spf.timers import scheduler
+from spf.types import Vec3
+
+NPC, DOOR, FAR_DOOR, CHEST = 0x501, 0x601, 0x602, 0x701
+CLOCK = [0.0]
+
+
+class Game:
+    def __init__(self, mock) -> None:
+        self.mock = mock
+        self.held: set[int] = set()
+        self.taps: list[int] = []
+        self.yaw = 0.0
+        self.read = 0
+        self.wall = False
+        mock.player = {
+            "form_id": 0x14,
+            "name": "P",
+            "health": 10.0,
+            "max_health": 10.0,
+            "pos": {"x": 0.0, "y": 0.0, "z": 0.0},
+        }
+        self.place(0x14, 0.0, 0.0)
+        mock.player_look = self.look
+
+    def place(self, ref: int, x: float, y: float, world: int = 1, leads_to: int = 0) -> None:
+        self.mock.ref_details[ref] = {
+            "valid": True,
+            "form_id": ref,
+            "pos": {"x": x, "y": y, "z": 0.0},
+            "worldspace_form_id": world,
+            "leads_to_form_id": leads_to,
+        }
+
+    def look(self, yaw: float, pitch: float) -> bool:
+        self.yaw = yaw
+        return True
+
+    def step(self, seconds: float) -> None:
+        for call in self.mock.papyrus_calls[self.read :]:
+            if call[:2] == ("static", "Input"):
+                key = json.loads(call[3])[0]
+                if call[2] == "HoldKey":
+                    self.held.add(key)
+                elif call[2] == "ReleaseKey":
+                    self.held.discard(key)
+                else:
+                    self.taps.append(key)
+        self.read = len(self.mock.papyrus_calls)
+        if player.key_of("forward") in self.held and not self.wall:
+            far = (700.0 if player.key_of("sprint") in self.held else 350.0) * seconds
+            at = self.mock.player["pos"]
+            at["x"] += math.sin(self.yaw) * far
+            at["y"] += math.cos(self.yaw) * far
+            self.mock.ref_details[0x14]["pos"] = at
+
+    def run(self, coro, seconds: float, each=None):
+        result: list = []
+
+        async def wrapped() -> None:
+            result.append(await coro)
+
+        task = spf.spawn_task(wrapped())
+        for _ in range(round(seconds / 0.05)):
+            CLOCK[0] += 0.05
+            self.step(0.05)
+            if each:
+                each()
+            scheduler.tick(CLOCK[0])
+            if task.done:
+                break
+        assert task.done and task.error is None, task.error
+        self.step(0.0)
+        return result[0]
+
+
+@pytest.fixture
+def game(isolated_spf_runtime, monkeypatch):
+    CLOCK[0] = 0.0
+    monkeypatch.setattr("time.monotonic", lambda: CLOCK[0])
+    monkeypatch.setattr(scheduler, "_clock", lambda: CLOCK[0])
+    return Game(isolated_spf_runtime)
+
+
+def test_walks_after_a_moving_target(game) -> None:
+    game.place(NPC, 1500.0, 0.0)
+
+    def flee() -> None:
+        game.mock.ref_details[NPC]["pos"]["y"] += 8.0
+
+    came = game.run(player.go(NPC), 30.0, flee)
+    assert came and came.reason == "arrived" and came.distance <= 120.0
+    assert game.mock.player["pos"]["y"] > 100.0 and not game.held
+
+
+def test_walk_ends_for_a_reason(game) -> None:
+    assert game.run(player.go(0x999), 1.0).reason == "gone"
+    game.wall = True
+    came = game.run(player.go((900.0, 0.0, 0.0)), 60.0)
+    assert not came and came.reason == "stuck" and not game.held
+    game.wall = False
+    game.mock.ui_state["menus"] = ["HUD Menu", "MessageBoxMenu"]
+    assert game.run(player.go((900.0, 0.0, 0.0)), 5.0).reason == "menu" and not game.held
+    game.mock.ui_state["menus"] = []
+    assert game.run(player.go((99000.0, 0.0, 0.0), timeout=3.0), 5.0).reason == "timeout"
+    assert not game.held
+    game.place(NPC, 0.0, 0.0, world=2)
+    assert game.run(player.go(NPC), 5.0).reason == "no door"
+
+
+def test_goes_through_the_door_to_another_place(game) -> None:
+    game.place(DOOR, 600.0, 0.0, leads_to=FAR_DOOR)
+    game.place(FAR_DOOR, 0.0, 0.0, world=2)
+    game.place(NPC, 0.0, 500.0, world=2)
+    game.mock.nearby_refs = [{"form_id": DOOR, "distance": 600.0, "base_form_type": 29}]
+
+    def door() -> None:
+        opened = ("activate_ref", (DOOR, 0x14, False)) in game.mock.mutations
+        if opened and game.mock.ref_details[0x14]["worldspace_form_id"] == 1:
+            game.place(0x14, 0.0, 0.0, world=2)
+            game.mock.player["pos"] = game.mock.ref_details[0x14]["pos"]
+
+    assert game.run(player.go(NPC), 30.0, door)
+    assert game.mock.ref_details[0x14]["worldspace_form_id"] == 2
+
+
+def test_message_box(game) -> None:
+    assert not player.answer()
+    game.mock.ui_state |= {"message": "Sure?", "buttons": ["Yes", "No, never"]}
+    assert player.answer("never") and not player.answer("maybe") and not player.answer(2)
+    assert ("player_press_button", (1,)) in game.mock.mutations
+
+
+def test_keys_and_aim(game) -> None:
+    assert player.key_of("jump") == 57 and player.key_of(30) == 30
+    assert game.run(player.jump(), 1.0) and game.taps == [57]
+    game.mock.player["is_weapon_drawn"] = True
+    game.place(NPC, 500.0, 0.0)
+    assert game.run(player.shoot(NPC), 5.0) and not game.held
+    assert game.yaw == pytest.approx(math.pi / 2)
+    assert player.look(0.5) and game.yaw == 0.5
+    assert game.run(player.look_at(Vec3(0.0, -100.0, 0.0)), 2.0)
+    assert abs(game.yaw) == pytest.approx(math.pi)
+
+
+def test_talk(game) -> None:
+    ui = game.mock.ui_state
+    game.place(NPC, 50.0, 0.0)
+    topics = [
+        {"text": t, "topic_id": 1, "info_id": 2, "never_said": True} for t in ("Rooms?", "Bye")
+    ]
+
+    def npc() -> None:
+        done = game.mock.mutations
+        if ("activate_ref", (NPC, 0x14, False)) in done and "talked" not in ui:
+            ui.update(talked=1, menus=["Dialogue Menu"], topics=topics, talking_to=NPC)
+        ui["subtitles"] = [(NPC, "Ten gold.")] if ("player_choose_topic", (0,)) in done else []
+        if CLOCK[0] > 8.0:
+            ui["subtitles"] = []
+        if ("player_menu_call", ("Dialogue Menu", "CloseMenu", [])) in done:
+            ui["menus"] = []
+
+    async def scene() -> tuple:
+        talk = await player.talk_to(NPC)
+        assert talk is not None
+        async with talk:
+            names = [t.text for t in talk.topics]
+            heard = await talk.say("room")
+            assert await talk.say("dragons") is None
+        return names, heard, talk.is_open
+
+    assert game.run(scene(), 30.0, npc) == (["Rooms?", "Bye"], ["Ten gold."], False)
+
+
+def test_take_and_sell(game) -> None:
+    def line(index: int, form: int, name: str, owner: int) -> dict:
+        return {
+            "index": index,
+            "form_id": form,
+            "name": name,
+            "count": 3,
+            "is_equipped": False,
+            "owner_id": owner,
+        }
+
+    items = [line(0, 0xF, "Gold", 0x14), line(1, 0xF, "Gold", CHEST), line(2, 7, "Ale", CHEST)]
+    game.mock.menu_items = {"ContainerMenu": items, "BarterMenu": items}
+    assert game.run(player.take("gold", 9), 3.0) and not game.run(player.take("sword"), 3.0)
+    done = game.mock.mutations
+    assert ("player_menu_select", ("ContainerMenu", 1)) in done
+    assert ("player_menu_call", ("ContainerMenu", "ItemTransfer", [3.0, True])) in done
+    assert not game.run(player.sell(0xF), 3.0)  # no price in the window
+    game.mock.menu_values["_root.Menu_mc.itemCard.itemInfo.value"] = 4.0
+    assert game.run(player.sell(0xF, 2), 3.0)
+    assert ("player_menu_call", ("BarterMenu", "ItemTransfer", [2.0, 4.0, False])) in done

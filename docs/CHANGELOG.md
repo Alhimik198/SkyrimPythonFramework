@@ -2,6 +2,9 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- **`spf.player`: scripts play for the player.** `go` (follows a moving target, steps around obstacles, passes doors), `look_at`, `attack`, `shoot`, `block`, `shout`, `sneak`, `talk_to` with lines to choose, `loot` / `take`, `buy` / `sell`, `use_item`, `drop`; `get_ui` tells which windows are open, `answer` presses a button of a message box; `set_game_speed`.
+- **The library reloads itself**: edits in `lib/spf` apply in the running game, and a version that fails to start is rolled back.
+- Hot reload: a module folder may be named differently from its `id`; changing the `id` unloads the old module; deleting a folder that was added while the game runs unloads its module.
 - **`use_magic(npc, spell, target)`**: an NPC casts with its hands until released, no ESP needed. In `borrow_npcs` scenes `await a.cast(spell, target)` casts once. New event `spell_cast`.
 - **`use_weapon(npc, target, ranged=...)`**: an NPC strikes or shoots at anything until released, without a fight.
 - `set_essential` and `set_protected` now hold on spawned and templated NPCs. The game rewrote the flag from the base NPC on every update, so such an NPC died.

@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from spf import exports, guard, module_log, sandbox
+from spf import _self_reload, exports, guard, module_log, sandbox
 from spf._backend import get_backend
 from spf.api import (
     clear_pending_papyrus_futures,
@@ -198,6 +198,7 @@ def bootstrap(scripts_dir: str, settings_dir: str = "") -> None:
     path.mkdir(parents=True, exist_ok=True)
     guard.configure()
     sandbox.install()
+    _self_reload.remember(scripts_dir, settings_dir)
     module_log.wrap_std_streams()
     _manager = ModuleManager(path, settings_dir=Path(settings_dir) if settings_dir else None)
     loaded = _manager.load_all()
@@ -238,8 +239,12 @@ def tick(
                 state_dirty = True
         elif not 0.0 <= now_sec - _last_folder_scan_sec < FOLDER_SCAN_SEC:
             _last_folder_scan_sec = now_sec
-            if get_backend().get_config().get("hot_reload", True) and _manager.scan_real_folders():
-                state_dirty = True
+            if get_backend().get_config().get("hot_reload", True):
+                if _self_reload.library_changed():
+                    fresh = _self_reload.reload_library()
+                    return float(fresh.tick(events_json, [], now_sec, False, game_paused))
+                if _manager.scan_real_folders():
+                    state_dirty = True
 
     scheduler.tick(now_sec, paused=bool(game_paused))
     expire_papyrus_futures()
