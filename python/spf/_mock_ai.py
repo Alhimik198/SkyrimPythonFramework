@@ -589,8 +589,8 @@ class InMemoryAiMixin:
                     routes.append((place(beyond), [*route, door]))
         return None
 
-    def player_hold_button(self, button: int, down: bool) -> bool:
-        self.mutations.append(("player_hold_button", (button, down)))
+    def player_hold_key(self, key: int, down: bool) -> bool:
+        self.mutations.append(("player_hold_key", (key, down)))
         return True
 
     # -- spf.npc_control ---------------------------------------------------------------------

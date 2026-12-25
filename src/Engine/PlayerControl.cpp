@@ -279,73 +279,87 @@ namespace SPF::Engine::PlayerControl
 	{
 		using Clock = std::chrono::steady_clock;
 
-		struct Button
+		constexpr std::uint32_t kFirstButton = 256;  // codes of the mouse, as SKSE counts them
+
+		struct Key
 		{
 			bool              wanted{ false };
 			bool              sent{ false };  // the game has seen it go down
 			Clock::time_point since;
 			RE::ButtonEvent*  event{ nullptr };
 		};
-		std::mutex            g_buttonLock;
-		std::array<Button, 8> g_buttons;
-		std::atomic<bool>     g_anyButton{ false };
+		std::mutex                        g_keyLock;
+		std::array<Key, kFirstButton + 8> g_keys;
+		std::atomic<bool>                 g_anyKey{ false };
+
+		/// What the key does now: in the topmost open menu that knows it, else in the game.
+		RE::BSFixedString UserEvent(const RE::ControlMap& a_map, std::uint32_t a_id, RE::INPUT_DEVICE a_device)
+		{
+			const auto& contexts = a_map.GetRuntimeData().contextPriorityStack;
+			for (auto i = contexts.size(); i > 0; --i) {
+				if (contexts[i - 1] >= RE::UserEvents::INPUT_CONTEXT_ID::kTotal) continue;
+				if (const auto name = a_map.GetUserEventName(a_id, a_device, contexts[i - 1]); !name.empty()) return RE::BSFixedString(name);
+			}
+			return RE::BSFixedString("");
+		}
 	}
 
-	bool HoldButton(std::uint32_t a_button, bool a_down)
+	bool HoldKey(std::uint32_t a_key, bool a_down)
 	{
-		if (a_button >= g_buttons.size()) return false;
-		std::scoped_lock lk(g_buttonLock);
-		auto&            button = g_buttons[a_button];
-		if (a_down && !button.wanted) {
-			button.since = Clock::now();
-			button.sent = false;
+		if (a_key == 0 || a_key >= g_keys.size()) return false;
+		std::scoped_lock lk(g_keyLock);
+		auto&            key = g_keys[a_key];
+		if (a_down && !key.wanted) {
+			key.since = Clock::now();
+			key.sent = false;
 		}
-		// Let go before the game has seen it: AddButtons still sends one press, then the release.
-		button.wanted = a_down;
-		if (a_down) g_anyButton.store(true, std::memory_order_release);
+		// Let go before the game has seen it: AddKeys still sends one press, then the release.
+		key.wanted = a_down;
+		if (a_down) g_anyKey.store(true, std::memory_order_release);
 		return true;
 	}
 
-	RE::InputEvent* AddButtons(RE::InputEvent* a_first)
+	RE::InputEvent* AddKeys(RE::InputEvent* a_first)
 	{
-		if (!g_anyButton.load(std::memory_order_acquire)) return a_first;
-		std::scoped_lock lk(g_buttonLock);
+		if (!g_anyKey.load(std::memory_order_acquire)) return a_first;
+		std::scoped_lock lk(g_keyLock);
 		const auto*      map = RE::ControlMap::GetSingleton();
 		const auto       now = Clock::now();
 		bool             left = false;
-		for (std::uint32_t id = 0; map && id < g_buttons.size(); ++id) {
-			auto& button = g_buttons[id];
-			if (button.since == Clock::time_point{}) continue;
-			const float held = std::chrono::duration<float>(now - button.since).count();
-			if (held > 60.0f) button.wanted = false;
-			const bool down = button.wanted || !button.sent;
-			if (!button.event) button.event = RE::ButtonEvent::Create(RE::INPUT_DEVICE::kMouse, "", id, 0.0f, 0.0f);
-			if (!button.event) continue;
-			const RE::BSFixedString name{ map->GetUserEventName(id, RE::INPUT_DEVICE::kMouse) };
-			button.event->Init(RE::INPUT_DEVICE::kMouse, static_cast<std::int32_t>(id), down ? 1.0f : 0.0f,
-				button.sent ? std::max(held, 0.001f) : 0.0f, name);
-			button.event->next = a_first;
-			a_first = button.event;
+		for (std::uint32_t code = 0; map && code < g_keys.size(); ++code) {
+			auto& key = g_keys[code];
+			if (key.since == Clock::time_point{}) continue;
+			const float held = std::chrono::duration<float>(now - key.since).count();
+			if (held > 60.0f) key.wanted = false;
+			const bool down = key.wanted || !key.sent;
+			const auto device = code < kFirstButton ? RE::INPUT_DEVICE::kKeyboard : RE::INPUT_DEVICE::kMouse;
+			const auto id = code < kFirstButton ? code : code - kFirstButton;
+			if (!key.event) key.event = RE::ButtonEvent::Create(device, "", id, 0.0f, 0.0f);
+			if (!key.event) continue;
+			key.event->Init(device, static_cast<std::int32_t>(id), down ? 1.0f : 0.0f, key.sent ? std::max(held, 0.001f) : 0.0f, UserEvent(*map, id, device));
+			key.event->next = a_first;
+			a_first = key.event;
 			if (down) {
-				button.sent = true;
+				key.sent = true;
 				left = true;
 			} else {
-				button.since = {};
+				key.since = {};
 			}
 		}
-		g_anyButton.store(left, std::memory_order_release);
+		g_anyKey.store(left, std::memory_order_release);
 		return a_first;
 	}
 
-	void ForgetButtons()
+	void ForgetKeys()
 	{
-		if (!g_anyButton.exchange(false, std::memory_order_acq_rel)) return;
-		std::scoped_lock lk(g_buttonLock);
-		for (auto& button : g_buttons) {
-			button.wanted = false;
-			button.since = {};
+		if (!g_anyKey.exchange(false, std::memory_order_acq_rel)) return;
+		std::scoped_lock lk(g_keyLock);
+		for (auto& key : g_keys) {
+			key.wanted = false;
+			key.since = {};
 		}
 	}
+
 
 	namespace
 	{

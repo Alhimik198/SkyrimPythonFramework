@@ -2422,13 +2422,18 @@ namespace SPF::UI
 		self->MarkDirectInputAlive();
 		ScopedQueueHookGuard guard(self->inQueueHookDepth_);
 
+		auto*      ui = RE::UI::GetSingleton();
+		const bool loading = ui && ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME);
+		if (loading) Engine::PlayerControl::ForgetKeys();
+		RE::InputEvent* const events = Engine::PlayerControl::AddKeys(a_events ? *a_events : nullptr);
+
 		const auto send = [a_dispatcher](RE::InputEvent* a_first) {
-			RE::InputEvent* const out[] = { Engine::PlayerControl::AddButtons(a_first) };
+			RE::InputEvent* const out[] = { a_first };
 			orig(a_dispatcher, out);
 		};
 
-		if (!a_events || !*a_events) {
-			send(nullptr);
+		if (!events || loading) {
+			send(events);
 			return;
 		}
 
@@ -2438,20 +2443,13 @@ namespace SPF::UI
 				self->inputQueueSite_);
 		}
 
-		auto* ui = RE::UI::GetSingleton();
-		if (ui && ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME)) {
-			Engine::PlayerControl::ForgetButtons();
-			orig(a_dispatcher, a_events);
-			return;
-		}
-
-		const ModifierState batchMods = ScanBatchModifiers(*a_events);
+		const ModifierState batchMods = ScanBatchModifiers(events);
 		const bool          interactive = self->HasInteractiveUiOpen();
-		RE::InputEvent*     first = *a_events;
-		RE::InputEvent*     last = *a_events;
+		RE::InputEvent*     first = events;
+		RE::InputEvent*     last = events;
 		std::size_t         keptCount = 0;
 
-		for (auto* cur = *a_events; cur != nullptr; cur = cur->next) {
+		for (auto* cur = events; cur != nullptr; cur = cur->next) {
 			bool suppress = false;
 
 			if (const auto* btn = cur->AsButtonEvent(); btn && btn->IsDown()) {

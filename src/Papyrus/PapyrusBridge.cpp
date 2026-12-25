@@ -793,10 +793,12 @@ namespace SPF::Papyrus
 					return;
 				}
 				std::string coerceError;
-				// GetScriptObjectType1 loads + links the .pex on demand. If the signature cannot be
-				// resolved we fall back to the untyped packing and let the VM report the error.
+				// GetScriptObjectType1 loads + links the .pex on demand. The VM must not be asked for a
+				// global function the script does not have: it reads through a null pointer (CTD).
 				if (const auto fnInfo = FindFunction(vm, script, fn, true); fnInfo) {
 					argsArr = CoerceArgsForFunction(argsArr, fnInfo.get(), coerceError);
+				} else {
+					coerceError = std::format("'{}' has no global function '{}'", script, fn);
 				}
 				if (!coerceError.empty()) {
 					Core::Diagnostics::GetSingleton()->Record("warn", "Papyrus", coerceError);
@@ -879,6 +881,12 @@ namespace SPF::Papyrus
 					EmitCallFailure(a_callId, coerceError);
 					return;
 				}
+			} else if (RE::BSTSmartPointer<RE::BSScript::ObjectTypeInfo> type;
+				a_vm->GetScriptObjectType1(RE::BSFixedString(a_script), type) && type) {
+				const auto err = std::format("'{}' has no function '{}'", a_script, a_fn);
+				Core::Diagnostics::GetSingleton()->Record("warn", "Papyrus", err);
+				EmitCallFailure(a_callId, err);
+				return;
 			}
 
 			JsonFunctionArguments                                    args(std::move(a_argsArr));

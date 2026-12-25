@@ -5,7 +5,8 @@
 - **`spf.player`: scripts play for the player.** `go` (follows a moving target, steps around obstacles, passes doors), `look_at`, `look_around` (who and what is nearby, and on which side), `fight` (until the target is dead), `attack`, `shoot`, `block`, `shout`, `sneak`, `talk_to` with lines to choose, `loot` / `take` / `put`, `buy` / `sell` (also in the window of EleriumUI, with its SPF bridge), `use_item`, `drop`; `get_ui` tells which windows are open, `answer` presses a button of a message box; `set_game_speed`.
 - `spf.player`: `watch` (what happened around the player), `about_me`, `find` and names in place of FormIDs. `go` passes several doors and finds long ways outdoors part by part. `attack`, `shoot`, `block` and `shout` return `True` only when the game confirms the act.
 - `find_path` leads towards a goal that is not loaded yet, with the note "goal is not loaded".
-- Mouse buttons for `press`, `holding`, `attack`, `shoot` and `block` go through the core: SKSE's `Input` script did not make the player swing.
+- Keys and mouse buttons for `spf.player` go through the core instead of SKSE's `Input` script: the player really swings, and the game window need not be active.
+- Fixed a crash: calling a Papyrus global function that the script does not have. The call now fails with an error.
 - `set_essential` and `set_protected` have the last word when an NPC is about to die: it stays alive with a tenth of its health.
 - Fixed a crash: deleting an NPC right after spawning it. `delete_reference` now lets its model load and hides it first.
 - A query that timed out no longer runs later, so `place_at_me` cannot leave an NPC that no script knows about.

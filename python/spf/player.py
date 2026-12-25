@@ -19,7 +19,6 @@ from spf._backend import get_backend
 from spf.actor_ai import activate_ref, get_ref_details, has_line_of_sight
 from spf.api import (
     call_papyrus_method,
-    call_papyrus_static,
     equip_item,
     get_actor,
     get_actor_extended,
@@ -266,17 +265,8 @@ def key_of(control: str | int) -> int:
     return code if code != 255 else _MOUSE.get(name, 0)  # 255: not on the keyboard
 
 
-def _input(function: str, key: int) -> None:
-    if key < 256:
-        call_papyrus_static("Input", function, key)
-        return
-    press = getattr(get_backend(), "player_hold_button", None)  # SKSE knows the keyboard only
-    if press is None:
-        raise RuntimeError("mouse buttons need a newer SkyrimPythonFrameworkCore.dll")
-    if function != "ReleaseKey":
-        press(key - 256, True)
-    if function != "HoldKey":
-        press(key - 256, False)
+def _hold(key: int, down: bool) -> None:
+    get_backend().player_hold_key(key, down)
 
 
 @contextmanager
@@ -285,11 +275,11 @@ def holding(control: str | int) -> Iterator[None]:
     key = key_of(control)
     if not key:
         raise ValueError(f"no key is bound to {control!r}")
-    _input("HoldKey", key)
+    _hold(key, True)
     try:
         yield
     finally:
-        _input("ReleaseKey", key)
+        _hold(key, False)
 
 
 async def press(control: str | int, seconds: float = 0.0) -> bool:
@@ -298,7 +288,8 @@ async def press(control: str | int, seconds: float = 0.0) -> bool:
     if not key:
         return False
     if seconds <= 0.0:
-        _input("TapKey", key)
+        _hold(key, True)
+        _hold(key, False)
         await _wait(0.1)
     else:
         with holding(key):
@@ -751,12 +742,12 @@ class _Hands:
     def hold(self, control: str) -> None:
         if control not in self._held and (key := key_of(control)):
             self._held[control] = key
-            _input("HoldKey", key)
+            _hold(key, True)
 
     def release(self, *controls: str) -> None:
         for control in controls or tuple(self._held):
             if (key := self._held.pop(control, 0)) != 0:
-                _input("ReleaseKey", key)
+                _hold(key, False)
 
 
 _hands = _Hands()

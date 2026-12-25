@@ -545,7 +545,7 @@ namespace SPF::Runtime
 			}
 			return route ? py::cast(*route) : py::none();
 		});
-		a_m.def("player_hold_button", &Pc::HoldButton, Released());
+		a_m.def("player_hold_key", &Pc::HoldKey, Released());
 
 		a_m.def("play_idle", &SPF::Engine::GameApi::PlayIdle,
 			py::arg("actor_id"), py::arg("idle_id"), py::arg("target_ref_id") = 0);

@@ -50,16 +50,19 @@ class Game:
         return True
 
     def step(self, seconds: float) -> None:
-        for call in self.mock.papyrus_calls[self.read :]:
-            if call[:2] == ("static", "Input"):
-                key = json.loads(call[3])[0]
-                if call[2] == "HoldKey":
-                    self.held.add(key)
-                elif call[2] == "ReleaseKey":
-                    self.held.discard(key)
-                else:
+        fresh: set[int] = set()
+        for name, args in self.mock.mutations[self.read :]:
+            if name != "player_hold_key":
+                continue
+            key, down = args
+            if down:
+                self.held.add(key)
+                fresh.add(key)
+            else:
+                self.held.discard(key)
+                if key in fresh:  # let go before the game looked: a tap
                     self.taps.append(key)
-        self.read = len(self.mock.papyrus_calls)
+        self.read = len(self.mock.mutations)
         if player.key_of("forward") in self.held and not self.wall:
             far = (700.0 if player.key_of("sprint") in self.held else 350.0) * seconds
             at = self.mock.player["pos"]
@@ -182,7 +185,7 @@ def test_keys_and_aim(game) -> None:
     assert game.run(player.shoot(NPC), 5.0) is False and not game.held  # no arrow left the bow
 
     def loose() -> None:
-        if game.mock.mutations[-1:] == [("player_hold_button", (0, False))]:
+        if game.mock.mutations[-1:] == [("player_hold_key", (256, False))]:
             act("bow_release")
 
     assert game.run(player.shoot(NPC), 5.0, loose) is True
@@ -354,7 +357,7 @@ def test_attack_tells_whether_it_swung(game) -> None:
     def swing() -> None:
         new = game.mock.mutations[seen[0] :]
         seen[0] = len(game.mock.mutations)
-        if ("player_hold_button", (0, True)) in new:
+        if ("player_hold_key", (256, True)) in new:
             act("weapon_swing")
 
     assert game.run(player.attack(times=2), 5.0, swing) is True
