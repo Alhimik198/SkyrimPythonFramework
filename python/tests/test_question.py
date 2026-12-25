@@ -60,6 +60,7 @@ def test_answer(clock) -> None:
     for other in (question + 1, question):
         payload = {"question_id": other, "button": 1}
         bus.dispatch(EventContext("question_answered", "native", 0, 0, payload))
+    run(0.2)
     assert answers == [1]
 
 
@@ -75,3 +76,52 @@ def test_wrong_options() -> None:
     for options, cancel in (([], None), (["a"] * 11, None), (["a"], 1)):
         with pytest.raises(ValueError):
             spf.ask("Well?", options, cancel=cancel).send(None)
+
+
+LONG = [f"A dish with a long name {i}" for i in range(4)]
+
+
+def _ask_long(mock) -> list:
+    answers: list = []
+
+    async def scene() -> None:
+        answers.append(await spf.ask("Well?", [*LONG, "Nothing"], cancel=4))
+
+    mock.ui_state = BOX
+    spf.spawn_task(scene())
+    return answers
+
+
+def test_many_options_stand_in_a_column(clock) -> None:
+    mock, run = clock
+    root = "_root.MessageMenu."
+    values = {"MessageButtons.length": 5.0, "Background_mc._height": 186.0, "Divider._y": 2.0}
+    values |= {"ButtonContainer._x": -400.0, "ButtonContainer._width": 800.0}
+    for i in range(5):
+        button = f"ButtonContainer.Button{i}."
+        values |= {f"{button}_x": 50.0 + 200 * i, f"{button}_width": 100.0}
+        values[f"{button}_height"] = 40.0
+    mock.menu_values.update({root + name: value for name, value in values.items()})
+    answers = _ask_long(mock)
+    run(0.5)
+    spots = [
+        tuple(mock.menu_values[f"{root}ButtonContainer.Button{i}.{axis}"] for axis in ("_x", "_y"))
+        for i in range(5)
+    ]
+    assert spots == [(50.0, 30.0 * i) for i in range(5)]
+    assert mock.menu_values[root + "ButtonContainer._x"] == -50.0
+    assert len([op for op, _ in mock.mutations if op == "ask_question"]) == 1
+    payload = {"question_id": _asked(mock)[0], "button": 2}
+    bus.dispatch(EventContext("question_answered", "native", 0, 0, payload))
+    run(0.2)
+    assert answers == [2]
+
+
+def test_other_windows_get_a_numbered_list(clock) -> None:
+    mock, run = clock
+    _ask_long(mock)
+    run(4.0)
+    asked = [args for op, args in mock.mutations if op == "ask_question"]
+    _question, text, buttons, _cancel = asked[-1]
+    assert len(asked) == 2 and buttons == ["1", "2", "3", "4", "Nothing"]
+    assert text.splitlines()[0] == "Well?" and text.endswith(f"4. {LONG[3]}")

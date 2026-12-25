@@ -1349,7 +1349,7 @@ async def order() -> None:
         ...
 ```
 
-It returns the number of the button, from 0. There may be 1 to 10 buttons. `cancel` is the button that Esc means; without it only an answer closes the box. `None` means no answer: a save was loaded, or the box could not be shown. The game stands still while the box is open. Call it only in an async task.
+It returns the number of the button, from 0. There may be 1 to 10 buttons; more than three, or long ones, stand in a column. `cancel` is the button that Esc means; without it only an answer closes the box. `None` means no answer: a save was loaded, or the box could not be shown. The game stands still while the box is open. Call it only in an async task.
 
 ### Settings Page (MCM)
 

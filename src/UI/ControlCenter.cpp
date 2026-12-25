@@ -3,6 +3,7 @@
 #include "Engine/NpcControl.h"
 #include "Engine/PlayerControl.h"
 #include "Engine/ProjectileWatcher.h"
+#include "Engine/Question.h"
 #include "UI/ControlCenter.h"
 #include "UI/Localization.h"
 #include "UI/ScriptEditor.h"
@@ -720,6 +721,7 @@ namespace SPF::UI
 			const bool inApp = ui->IsApplicationMenuOpen();
 			const bool inItem = ui->IsItemMenuOpen();
 			const bool inModal = ui->IsModalMenuOpen();
+			if (a_vk == VK_ESCAPE && !inConsole && Engine::Question::Cancel()) return true;
 			if (inConsole || inMain || inApp || inItem || inModal) {
 				if (IsRegisteredHotkey(a_vk, a_effective.shift, a_effective.ctrl, a_effective.alt) &&
 					ShouldLogDiagnosticNow(lastDiagLogTickMs_)) {

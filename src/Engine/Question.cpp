@@ -2,6 +2,7 @@
 
 #include "Engine/EventBridge.h"
 #include "Engine/GameThreadDispatcher.h"
+#include "Engine/PlayerControl.h"
 
 namespace SPF::Engine::Question
 {
@@ -13,6 +14,8 @@ namespace SPF::Engine::Question
 		constexpr std::int32_t kScriptPriority = 25;
 		constexpr std::int32_t kMenuDepth = 10;
 
+		std::atomic<const RE::MessageBoxData*> g_box{ nullptr };  // the last one shown; only compared
+
 		class Answered : public RE::IMessageBoxCallback
 		{
 		public:
@@ -20,6 +23,7 @@ namespace SPF::Engine::Question
 
 			void Run(std::uint8_t a_button) override
 			{
+				g_box.store(nullptr, std::memory_order_release);
 				EventBridge::GetSingleton()->EmitSyntheticEvent("question_answered", "native", { { "question_id", _id }, { "button", a_button } });
 			}
 
@@ -46,8 +50,23 @@ namespace SPF::Engine::Question
 				box->isCancellable = cancel >= 0;
 				box->verticalButtons = buttons.size() > kInOneRow;
 				box->callback = RE::make_smart<Answered>(id);
+				g_box.store(cancel >= 0 ? box : nullptr, std::memory_order_release);
 				RE::MessageBoxMenu::QueueMessage(box);
 				return true;
+			})
+			.value_or(false);
+	}
+
+	bool Cancel()
+	{
+		if (!g_box.load(std::memory_order_acquire)) return false;
+		return GameThreadDispatcher::GetSingleton()
+			->RunSyncQuery<bool>("CancelQuestion", []() {
+				const auto* open = RE::MessageBoxMenu::GetCurrentMessageBoxData();
+				if (!open || open != g_box.load(std::memory_order_acquire)) return false;
+				const double button = open->cancelButtonIndex;
+				g_box.store(nullptr, std::memory_order_release);
+				return PlayerControl::CallMenu(std::string(RE::MessageBoxMenu::MENU_NAME), "buttonPress", { 0.0, button });
 			})
 			.value_or(false);
 	}
