@@ -617,6 +617,16 @@ for moment in (0.1, 0.6):  # the game adds a price of its own, so set yours afte
 
 The game itself decides who saw the player. The owner is a faction or an NPC; with a wrong owner nobody reacts. If the player's weapon is drawn, a guard first asks to put it away. `get_actor_extended(npc).is_child` tells children.
 
+**Things of others.** The game remembers the owner of every stolen thing, whether it came from a table, a chest or a pocket.
+
+```python
+for item in spf.get_stolen_items() or []:          # what the player has that is not theirs
+    print(item.name, item.worn, hex(item.owner_form_id))
+went = spf.give_back_stolen(owner_form_id, npc_id)  # all of this owner, worn things too
+```
+
+The owner is an NPC (base form) or a faction. The same things bought honestly stay. Quest items are left alone.
+
 ### Reversible NPC control
 
 `spf.npc_control` functions change an NPC's behaviour **temporarily**. Whatever a module changes belongs to it and is put back on its own: by `release_npc`, or when the module is unloaded, reloaded, disabled or deleted. No ESP is needed.
@@ -1337,6 +1347,14 @@ win.text("Hello").button("go", "Run", on_click=lambda _v: do_it())
 win.update()
 win.show()          # hide(), destroy()
 ```
+
+### Words of an NPC as a subtitle
+
+```python
+spf.show_subtitle(npc_id, "Wait. That is mine!")      # stays as long as it takes to read
+```
+
+The line stands where the game shows speech, under the name of the speaker: do not add the name. It is shown even with subtitles off, for it has no voice. A new line of the same NPC replaces the old one. For events ("fine: 40") use `show_notification`.
 
 ### A question to the player
 

@@ -27,9 +27,10 @@ from spf.actor_ai import (
 )
 from spf.animation import play_any_animation, stop_animation
 from spf.api import emit_event, get_actor, is_in_dialogue_with_player, set_angle
+from spf.batch import read_many
 from spf.events import bus
 from spf.npc_control import (
-    get_npc_ai_state,
+    NpcAiState,
     hold_position,
     release_npc,
     travel_to,
@@ -39,7 +40,7 @@ from spf.npc_control import (
 )
 from spf.observe import get_active_clips, get_node_positions, get_recent_sounds
 from spf.tasks import sleep, wait_for_event
-from spf.types import PLAYER_FORM_ID, SIT_SLEEP_SITTING, EventContext, Vec3
+from spf.types import PLAYER_FORM_ID, SIT_SLEEP_SITTING, ActorSnapshot, EventContext, Vec3
 
 __all__ = ["BorrowedNpc", "NpcInterrupted", "NpcUnavailable", "borrow_npcs", "is_speaking"]
 
@@ -74,14 +75,26 @@ class _Loan:
     owner: str
     priority: int
     npcs: tuple[int, ...] = ()
+    checked: float = float("-inf")
 
 
 _loans: dict[int, _Loan] = {}
 
 
-def _why_not(npc: int) -> str:
+_talk = [float("-inf"), False]  # when it was asked, and whether the player talks to anybody
+_FRESH = 0.3
+
+
+def _in_talk(npc: int) -> bool:
+    """Each question to the game costs a frame, and this one is asked for everybody all the time."""
+    now = time.monotonic()
+    if not 0.0 <= now - _talk[0] < _FRESH:
+        _talk[:] = now, bool(is_in_dialogue_with_player())
+    return bool(_talk[1]) and bool(is_in_dialogue_with_player(npc))
+
+
+def _why_not(npc: int, actor: ActorSnapshot | None, state: NpcAiState | None) -> str:
     """Why the game itself does not let this NPC act, or ""."""
-    actor = get_actor(npc)
     if actor is None:
         return "gone"
     if actor.is_dead:
@@ -90,14 +103,18 @@ def _why_not(npc: int) -> str:
         return "combat"
     if actor.sit_sleep_state > SIT_SLEEP_SITTING + 1:
         return "asleep"
-    state = get_npc_ai_state(npc)
     if state is None:
         return "gone"
     if state.scene_id:
         return "scene"
-    if is_in_dialogue_with_player(npc):
-        return "dialogue"
-    return ""
+    return "dialogue" if _in_talk(npc) else ""
+
+
+def _look(npcs: Iterable[int]) -> list[tuple[int, ActorSnapshot | None, NpcAiState | None]]:
+    """All of them at the price of one question."""
+    ids = list(npcs)
+    found = read_many([(op, n) for n in ids for op in ("get_actor", "get_npc_ai_state")])
+    return list(zip(ids, found[::2], found[1::2], strict=True))
 
 
 def _face_player(target: int | Sequence[float]) -> None:
@@ -143,8 +160,15 @@ class BorrowedNpc:
     def check(self) -> None:
         """Raise ``NpcInterrupted`` when any NPC of the scene can no longer act."""
         for npc in self._loan.npcs:
-            reason = "taken" if _loans.get(npc) is not self._loan else _why_not(npc)
-            if reason:
+            if _loans.get(npc) is not self._loan:
+                raise NpcInterrupted(npc, "taken")
+        # Several parts of a scene wait at once, and each asks
+        now = time.monotonic()
+        if 0.0 <= now - self._loan.checked < _FRESH / 2.0:
+            return
+        self._loan.checked = now
+        for npc, actor, state in _look(self._loan.npcs):
+            if reason := _why_not(npc, actor, state):
                 raise NpcInterrupted(npc, reason)
 
     @property
@@ -383,15 +407,16 @@ class borrow_npcs:  # noqa: N801 - used like a function
             held = _loans.get(npc)
             if held is not None and held.priority >= self._priority:
                 raise NpcUnavailable(npc, f"borrowed by {held.owner or 'a script'}")
-            if reason := _why_not(npc):
+        seen = _look(self._ids)
+        for npc, actor, state in seen:
+            held = _loans.get(npc)
+            if reason := _why_not(npc, actor, state):
                 raise NpcUnavailable(npc, reason)
-            state = get_npc_ai_state(npc)
             if held is None and state is not None and {"package", "movement"} & set(state.controls):
                 raise NpcUnavailable(npc, "under orders")
         loan = _Loan(owner, self._priority, self._ids)
-        for npc in self._ids:
+        for npc, actor, _state in seen:
             _loans[npc] = loan
-            actor = get_actor(npc)
             self._npcs.append(BorrowedNpc(npc, actor.name if actor else "", loan))
         self._loan = loan
         self._tell("npc_borrowed")

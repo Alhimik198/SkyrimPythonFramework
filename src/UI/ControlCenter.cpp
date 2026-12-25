@@ -4,6 +4,7 @@
 #include "Engine/PlayerControl.h"
 #include "Engine/ProjectileWatcher.h"
 #include "Engine/Question.h"
+#include "Engine/Subtitles.h"
 #include "UI/ControlCenter.h"
 #include "UI/Localization.h"
 #include "UI/ScriptEditor.h"
@@ -2350,6 +2351,7 @@ namespace SPF::UI
 		Engine::GameThreadDispatcher::GetSingleton()->Heartbeat();
 		Engine::EventBridge::GetSingleton()->RefreshGamePausedState();
 		Engine::ProjectileWatcher::GetSingleton()->OnFrame();
+		Engine::Subtitles::OnFrame();
 		Engine::NpcControl::GetSingleton()->OnFrame();
 		Engine::GameApi::OnFrame();
 		auto*      self = GetSingleton();

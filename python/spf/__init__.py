@@ -296,7 +296,9 @@ from spf.plugins import (
     probe_optional_skyrim_plugins,
 )
 from spf.question import ask
+from spf.stolen import StolenItem, get_stolen_items, give_back_stolen
 from spf.storage import ScopedStorage, get_global_storage, get_save_storage
+from spf.subtitles import show_subtitle
 from spf.tasks import (
     AsyncTask,
     TaskRunner,
@@ -451,6 +453,7 @@ __all__ = [
     "UiManager",
     "UiSurface",
     "UiWindow",
+    "StolenItem",
     "Vec3",
     "WorldSnapshot",
     "activate_ref",
@@ -544,7 +547,9 @@ __all__ = [
     "get_relationship_rank",
     "get_save_storage",
     "get_session_info",
+    "get_stolen_items",
     "get_world",
+    "give_back_stolen",
     "has_keyword",
     "has_line_of_sight",
     "has_magic_effect_with_keyword",
@@ -720,6 +725,7 @@ __all__ = [
     "set_scale",
     "set_time_scale",
     "show_notification",
+    "show_subtitle",
     "sleep",
     "spawn_task",
     "start_combat",

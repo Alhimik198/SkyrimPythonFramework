@@ -6,6 +6,8 @@
 #include "Engine/Observe.h"
 #include "Engine/PlayerControl.h"
 #include "Engine/Question.h"
+#include "Engine/StolenItems.h"
+#include "Engine/Subtitles.h"
 
 #pragma warning(push)
 #pragma warning(disable : 4127 4456 4457 4458 4459 4996)
@@ -545,6 +547,38 @@ namespace SPF::Runtime
 		a_m.def("player_menu_call", &Pc::CallMenu, Released());
 		a_m.def("player_menu_select", &Pc::SelectMenuItem, Released());
 		a_m.def("player_show_menu", &Pc::ShowMenu, Released());
+		const auto stolenToPy = [](const std::optional<std::vector<SPF::Engine::StolenItems::Item>>& a_items) -> py::object {
+			if (!a_items) return py::none();
+			py::list out;
+			for (const auto& item : *a_items) {
+				py::dict d;
+				d["form_id"] = item.formId;
+				d["name"] = GameText(item.name);
+				d["count"] = item.count;
+				d["worn"] = item.worn;
+				d["value"] = item.value;
+				d["owner_form_id"] = item.ownerId;
+				out.append(std::move(d));
+			}
+			return out;
+		};
+		a_m.def("get_stolen_items", [stolenToPy](std::uint32_t a_holder) {
+			std::optional<std::vector<SPF::Engine::StolenItems::Item>> res;
+			{
+				SPF::Runtime::WorkerRelease release;
+				res = SPF::Engine::StolenItems::Get(a_holder);
+			}
+			return stolenToPy(res);
+		});
+		a_m.def("give_back_stolen", [stolenToPy](std::uint32_t a_holder, std::uint32_t a_owner, std::uint32_t a_to) {
+			std::optional<std::vector<SPF::Engine::StolenItems::Item>> res;
+			{
+				SPF::Runtime::WorkerRelease release;
+				res = SPF::Engine::StolenItems::GiveBack(a_holder, a_owner, a_to);
+			}
+			return stolenToPy(res);
+		});
+		a_m.def("show_subtitle", &SPF::Engine::Subtitles::Show, Released());
 		a_m.def("ask_question", &SPF::Engine::Question::Show, Released());
 		a_m.def("player_open_container", &Pc::OpenContainer, Released());
 		a_m.def("player_open_barter", &Pc::OpenBarter, Released());

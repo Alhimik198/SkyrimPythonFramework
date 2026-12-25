@@ -39,6 +39,7 @@ class InMemoryAiMixin:
             "subtitles": [],
         }
         self.menu_items: dict[str, list[dict[str, Any]]] = {}
+        self.stolen_items: dict[int, list[dict[str, Any]]] = {}
         self.menu_values: dict[str, Any] = {}
         self.relationship_ranks: dict[tuple[int, int], int] = {}
         self.faction_reactions: dict[tuple[int, int], int] = {}
@@ -549,6 +550,18 @@ class InMemoryAiMixin:
 
     def player_show_menu(self, menu: str, show: bool) -> bool:
         return self._record_ai("player_show_menu", menu, show)
+
+    def get_stolen_items(self, holder: int) -> list[dict[str, Any]] | None:
+        return [dict(item) for item in self.stolen_items.get(holder, [])]
+
+    def give_back_stolen(self, holder: int, owner: int, to: int) -> list[dict[str, Any]] | None:
+        self._record_ai("give_back_stolen", holder, owner, to)
+        items = self.stolen_items.get(holder, [])
+        self.stolen_items[holder] = [i for i in items if i["owner_form_id"] != owner]
+        return [dict(item) for item in items if item["owner_form_id"] == owner]
+
+    def show_subtitle(self, speaker: int, text: str, seconds: float) -> bool:
+        return self._record_ai("show_subtitle", speaker, text, seconds)
 
     def ask_question(self, question: int, text: str, options: list[str], cancel: int) -> bool:
         return self._record_ai("ask_question", question, text, options, cancel)

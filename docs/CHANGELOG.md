@@ -14,6 +14,9 @@
 - Fix: `stable_key` of things placed in cells names the plugin they come from, not the last one that changes them; before, such a key could not be resolved.
 - `FormDetailsSnapshot.model`, `get_game_language()`, `Batch.lookup_form_by_mod_and_id`.
 - `WorldSnapshot.weather_kind`: snow, rain, cloudy or clear, for weather of mods too.
+- `spf.get_stolen_items`, `spf.give_back_stolen`: things of others in a bag, their owners and their way back.
+- `spf.show_subtitle`: words of an NPC without a voice, shown where the game shows speech.
+- Scenes with `borrow_npcs` ask the game far less often and no longer drag when many scripts run.
 - `spf.ask`: a question to the player in the game's own message box, with up to 10 buttons, in a column when they are many.
 - Fix: `FormDetailsSnapshot.value` of food and potions was always 0.
 - Fix: `steal_alarm` and `trespass_alarm` did nothing. Now witnesses react and guards come for the fine.

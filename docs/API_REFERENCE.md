@@ -459,6 +459,12 @@
 
 - `ask(text: 'str', options: 'Sequence[str]', *, cancel: 'int | None' = None) -> 'int | None'` — Show a message box with buttons and wait. Returns the number of the button, from 0.
 
+## `spf.stolen`
+
+- **class `StolenItem`** — `owner_form_id` is an NPC (its base form) or a faction; `value` is the price of one.
+- `get_stolen_items(holder_id: 'int' = 20) -> 'list[StolenItem] | None'` — What somebody carries that is not theirs, worn or in the bag.
+- `give_back_stolen(owner_form_id: 'int', to_id: 'int', holder_id: 'int' = 20) -> 'list[StolenItem] | None'` — Move everything of one owner to `to_id`; what is worn is taken off. Returns what went.
+
 ## `spf.storage`
 
 - **class `ScopedStorage`** — Namespaced JSON storage backed by C++ StorageEngine (`save:<id>` or `global:<id>`).
@@ -471,6 +477,10 @@
   - `set(self, key: 'str', value: 'Any') -> 'bool'`
 - `get_global_storage(module_id: 'str | None' = None) -> 'ScopedStorage'` — Return cross-save persistent storage (`global:<module_id>`) backed by global.json.
 - `get_save_storage(module_id: 'str | None' = None) -> 'ScopedStorage'` — Return save-slot storage (`save:<module_id>`) persisted via SKSE cosave.
+
+## `spf.subtitles`
+
+- `show_subtitle(speaker_id: 'int', text: 'str', seconds: 'float' = 0.0) -> 'bool'` — Show what an NPC says as a subtitle, under their name. Shown even with subtitles off.
 
 ## `spf.tasks`
 

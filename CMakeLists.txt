@@ -87,6 +87,8 @@ set(CORE_SOURCES
     src/Engine/Question.cpp
     src/Engine/Screenshot.cpp
     src/Engine/ProjectileWatcher.cpp
+    src/Engine/StolenItems.cpp
+    src/Engine/Subtitles.cpp
     src/Papyrus/PapyrusBridge.cpp
     src/Papyrus/PapyrusEventHook.cpp
     src/Papyrus/PythonCall.cpp
