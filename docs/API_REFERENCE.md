@@ -455,6 +455,10 @@
 - `list_native_plugins() -> 'list[NativePluginSpec]'`
 - `probe_optional_skyrim_plugins() -> 'list[OptionalPluginStatus]'`
 
+## `spf.question`
+
+- `ask(text: 'str', options: 'Sequence[str]', *, cancel: 'int | None' = None) -> 'int | None'` — Show a message box with buttons and wait. Returns the number of the button, from 0.
+
 ## `spf.storage`
 
 - **class `ScopedStorage`** — Namespaced JSON storage backed by C++ StorageEngine (`save:<id>` or `global:<id>`).

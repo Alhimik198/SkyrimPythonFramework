@@ -1338,6 +1338,19 @@ win.update()
 win.show()          # hide(), destroy()
 ```
 
+### A question to the player
+
+`spf.ask` shows the game's own message box with buttons and waits for the answer:
+
+```python
+async def order() -> None:
+    choice = await spf.ask("What can I get you?", ["Bread (2)", "Ale (5)", "Nothing"], cancel=2)
+    if choice == 0:
+        ...
+```
+
+It returns the number of the button, from 0. There may be 1 to 10 buttons. `cancel` is the button that Esc means; without it only an answer closes the box. `None` means no answer: a save was loaded, or the box could not be shown. The game stands still while the box is open. Call it only in an async task.
+
 ### Settings Page (MCM)
 
 The page appears in the Control Center under the "Scripts UI / MCM" tab:
@@ -1692,6 +1705,7 @@ Fields common to many events: `*_id` — FormID (0 if none); `*_is_player` — b
 | `npc_travel_end` | a `travel_to` or `use_furniture` journey is over: `actor_id`, `result`, `arrived`, `destination_id` (0 for a point), `seconds`, `pos` (`{x,y,z}`), `owner` (module id) |
 | `npc_turn_end` | a `turn_to` turn is over: `actor_id`, `result`, `degrees_left`, `owner` |
 | `npc_borrowed`, `npc_returned` | a module took an NPC with `borrow_npcs` or gave it back: `actor_id`, `owner` |
+| `question_answered` | the player pressed a button in the box of `spf.ask`: `question_id`, `button` |
 | `screenshot_saved` | a picture is ready or failed: `name`, `ok`, `path`, `width`, `height`, `error` (easier: `await spf.take_screenshot()`) |
 | `projectile_expired` | a projectile vanished without any impact; same fields without `impact_*` |
 | `pre_health_damage` | `target_id`, `attacker_id`, `target_is_player`, `attacker_is_player`, `original_damage`, `final_damage`, `cancelled`, `matched_rules` |

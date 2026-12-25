@@ -288,6 +288,7 @@ from spf.plugins import (
     list_native_plugins,
     probe_optional_skyrim_plugins,
 )
+from spf.question import ask
 from spf.storage import ScopedStorage, get_global_storage, get_save_storage
 from spf.tasks import (
     AsyncTask,
@@ -455,6 +456,7 @@ __all__ = [
     "add_spell",
     "after",
     "apply_art_object",
+    "ask",
     "apply_effect_shader",
     "async_task",
     "behavior_manager",

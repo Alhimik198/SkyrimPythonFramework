@@ -550,6 +550,9 @@ class InMemoryAiMixin:
     def player_show_menu(self, menu: str, show: bool) -> bool:
         return self._record_ai("player_show_menu", menu, show)
 
+    def ask_question(self, question: int, text: str, options: list[str], cancel: int) -> bool:
+        return self._record_ai("ask_question", question, text, options, cancel)
+
     def player_open_container(self, ref_id: int) -> bool:
         return self._record_ai("player_open_container", ref_id)
 

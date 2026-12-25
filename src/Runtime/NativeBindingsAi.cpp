@@ -5,6 +5,7 @@
 #include "Engine/NpcControl.h"
 #include "Engine/Observe.h"
 #include "Engine/PlayerControl.h"
+#include "Engine/Question.h"
 
 #pragma warning(push)
 #pragma warning(disable : 4127 4456 4457 4458 4459 4996)
@@ -544,6 +545,7 @@ namespace SPF::Runtime
 		a_m.def("player_menu_call", &Pc::CallMenu, Released());
 		a_m.def("player_menu_select", &Pc::SelectMenuItem, Released());
 		a_m.def("player_show_menu", &Pc::ShowMenu, Released());
+		a_m.def("ask_question", &SPF::Engine::Question::Show, Released());
 		a_m.def("player_open_container", &Pc::OpenContainer, Released());
 		a_m.def("player_open_barter", &Pc::OpenBarter, Released());
 		a_m.def("player_look", &Pc::Look, Released());

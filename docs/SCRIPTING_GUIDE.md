@@ -1338,6 +1338,19 @@ win.update()
 win.show()          # hide(), destroy()
 ```
 
+### Вопрос игроку
+
+`spf.ask` показывает обычное окно игры с кнопками и ждёт ответа:
+
+```python
+async def order() -> None:
+    choice = await spf.ask("Что тебе принести?", ["Хлеб (2)", "Эль (5)", "Ничего"], cancel=2)
+    if choice == 0:
+        ...
+```
+
+Возвращает номер кнопки с нуля. Кнопок — от 1 до 10. `cancel` — какую кнопку означает Esc; без него окно закрывается только ответом. `None` — ответа нет: загрузили сохранение или окно не показалось. Пока окно открыто, игра стоит. Вызывать можно только в асинхронной задаче.
+
 ### Страница настроек (MCM)
 
 Страница появляется в Control Center, вкладка «Scripts UI / MCM»:
@@ -1692,6 +1705,7 @@ my_module._ouch(ev)
 | `npc_travel_end` | поход `travel_to` или `use_furniture` закончен: `actor_id`, `result`, `arrived`, `destination_id` (0 для точки), `seconds`, `pos` (`{x,y,z}`), `owner` (id модуля) |
 | `npc_turn_end` | поворот `turn_to` закончен: `actor_id`, `result`, `degrees_left`, `owner` |
 | `npc_borrowed`, `npc_returned` | модуль занял NPC через `borrow_npcs` или вернул: `actor_id`, `owner` |
+| `question_answered` | игрок нажал кнопку в окне `spf.ask`: `question_id`, `button` |
 | `screenshot_saved` | снимок готов или не удался: `name`, `ok`, `path`, `width`, `height`, `error` (проще: `await spf.take_screenshot()`) |
 | `projectile_expired` | заряд исчез без попадания; те же поля без `impact_*` |
 | `pre_health_damage` | `target_id`, `attacker_id`, `target_is_player`, `attacker_is_player`, `original_damage`, `final_damage`, `cancelled`, `matched_rules` |

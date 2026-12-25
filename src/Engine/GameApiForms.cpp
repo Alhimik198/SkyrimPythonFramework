@@ -260,6 +260,8 @@ namespace SPF::Engine
 				if (const auto* valForm = inspectForm->As<RE::TESValueForm>(); valForm) {
 					out.value = valForm->value;
 				}
+				// Food and potions keep their price elsewhere, or have it counted from the effects
+				if (inspectForm->Is(RE::FormType::AlchemyItem)) out.value = inspectForm->GetGoldValue();
 				if (const auto* wForm = inspectForm->As<RE::TESWeightForm>(); wForm) {
 					out.weight = wForm->weight;
 				}

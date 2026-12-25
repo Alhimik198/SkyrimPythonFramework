@@ -84,6 +84,7 @@ set(CORE_SOURCES
     src/Engine/ObjectHandle.cpp
     src/Engine/Observe.cpp
     src/Engine/PlayerControl.cpp
+    src/Engine/Question.cpp
     src/Engine/Screenshot.cpp
     src/Engine/ProjectileWatcher.cpp
     src/Papyrus/PapyrusBridge.cpp
