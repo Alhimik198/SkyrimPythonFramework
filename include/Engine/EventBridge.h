@@ -9,6 +9,7 @@ namespace SPF::Engine
 		std::uint64_t  timestampMs{ 0 };
 		std::uint64_t  sessionGen{ 0 };
 		nlohmann::json payload;
+		std::uint64_t  number{ 0 };  // counts all events, set by PushEvent
 	};
 
 	class EventBridge :
@@ -67,10 +68,15 @@ namespace SPF::Engine
 		bool IsGamePaused() const noexcept;
 		void RefreshGamePausedState() noexcept;
 
-		void PushEvent(EventSnapshot a_ev);
+		std::uint64_t PushEvent(EventSnapshot a_ev);  // the number of the event
 		void EmitLifecycleEvent(std::string_view a_name, nlohmann::json a_payload = nlohmann::json::object());
 		void EmitSyntheticEvent(std::string_view a_name, std::string_view a_source, nlohmann::json a_payload);
 
+		/// Tells scripts that the game is being saved and waits until they are done with it, so that
+		/// what they store still gets into the save. Does not wait when no script listens.
+		void AnnounceSaving();
+
+		/// Worker thread. Taking the next events means that it is done with the ones before.
 		std::vector<EventSnapshot> PopBatch(std::size_t a_maxCount, std::chrono::milliseconds a_waitTimeout);
 		void NotifyWake();
 		void RequestStop();
@@ -101,6 +107,10 @@ namespace SPF::Engine
 		mutable std::mutex         mutex_;
 		std::condition_variable    cv_;
 		std::deque<EventSnapshot>  queue_;
+		std::uint64_t              lastNumber_{ 0 };  // guarded by mutex_
+		std::uint64_t              taken_{ 0 };       // worker thread only
+		std::atomic<std::uint64_t> finished_{ 0 };    // the last event that scripts are done with
+		std::atomic<bool>          savingWanted_{ false };
 		std::atomic<std::uint64_t> activeMask_{ kNone };
 		std::atomic<bool>          installed_{ false };
 		std::atomic<bool>          uiSinkInstalled_{ false };

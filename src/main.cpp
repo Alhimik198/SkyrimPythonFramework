@@ -269,9 +269,10 @@ namespace
 				break;
 
 			case SKSE::MessagingInterface::kSaveGame:
+				// Scripts first: they may still store things and change the world.
+				SPF::Engine::EventBridge::GetSingleton()->AnnounceSaving();
 				SPF::Engine::NpcControl::GetSingleton()->OnSaving();
 				SPF::Persistence::StorageEngine::GetSingleton()->SaveGlobalToDisk();
-				SPF::Engine::EventBridge::GetSingleton()->EmitLifecycleEvent("game_saving");
 				break;
 
 			default:

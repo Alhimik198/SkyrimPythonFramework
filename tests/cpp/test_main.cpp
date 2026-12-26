@@ -4,13 +4,22 @@
 #include "Engine/ArmIk.h"
 #include "Engine/PathLine.h"
 #include "Engine/Picture.h"
+#include "Engine/PumpUntil.h"
 #include "Engine/SaveRules.h"
+#include "Engine/SavingRules.h"
 #include "Runtime/PluginRegistry.h"
 #include "UI/CustomUiManager.h"
 #include "UI/HotkeyInput.h"
 #include "UI/NumberFormat.h"
 
+#include <atomic>
 #include <cmath>
+#include <condition_variable>
+#include <deque>
+#include <functional>
+#include <future>
+#include <mutex>
+#include <thread>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
@@ -513,8 +522,82 @@ namespace
 	}
 }
 
+namespace
+{
+	// The game thread waits for a script that itself asks the game: neither may block the other.
+	void TestPumpUntil()
+	{
+		using namespace std::chrono;
+		std::mutex                        lock;
+		std::condition_variable           wake;
+		std::deque<std::function<void()>> queue;
+		std::atomic<bool>                 done{ false };
+		const auto                        put = [&](std::function<void()> a_fn) {
+			{
+				std::scoped_lock lk(lock);
+				queue.push_back(std::move(a_fn));
+			}
+			wake.notify_all();
+		};
+		const auto run = [&] {
+			while (true) {
+				std::function<void()> fn;
+				{
+					std::scoped_lock lk(lock);
+					if (queue.empty()) return;
+					fn = std::move(queue.front());
+					queue.pop_front();
+				}
+				fn();
+			}
+		};
+		const auto wait = [&](milliseconds a_time) {
+			std::unique_lock lk(lock);
+			wake.wait_for(lk, a_time, [&] { return done || !queue.empty(); });
+		};
+
+		int         answers = 0, final = 0;  // game thread only
+		std::thread script([&] {
+			for (int i = 0; i < 50; ++i) {
+				std::promise<int> answer;
+				put([&] { answer.set_value(++answers); });
+				if (answer.get_future().get() != i + 1) std::exit(1);
+			}
+			put([&] { final = 1; });  // nobody waits for it, but it must be done too
+			done = true;
+			wake.notify_all();
+		});
+		SPF_CHECK(SPF::Engine::PumpUntil(steady_clock::now() + 5s, run, wait, [&] { return done.load(); }));
+		SPF_CHECK(answers == 50 && final == 1);
+		script.join();
+
+		const auto began = steady_clock::now();  // a script that hangs holds the game no longer than allowed
+		SPF_CHECK(!SPF::Engine::PumpUntil(began + 40ms, run, [&](milliseconds a_time) { std::this_thread::sleep_for(a_time); }, [] { return false; }));
+		SPF_CHECK(steady_clock::now() - began >= 40ms && steady_clock::now() - began < 2s);
+	}
+}
+
+namespace
+{
+	void TestSavingRules()
+	{
+		using namespace SPF::Engine;
+		using enum WhileSaving;
+		for (const bool standIn : { false, true }) {
+			for (const char* tag : { "SaveGame", "LoadGame", "RunConsole" }) SPF_CHECK(DecideWhileSaving(tag, false, standIn) == kLater);
+			for (const char* tag : { "GetPlayerSnapshot", "ReadBatch", "HasPerk", "LookupForm" }) SPF_CHECK(DecideWhileSaving(tag, true, standIn) == kRun);
+			SPF_CHECK(DecideWhileSaving("SetGlobalValue", false, standIn) == kRun);
+		}
+		SPF_CHECK(DecideWhileSaving("MoveTo", false, false) == kRun && DecideWhileSaving("PlaceAtMe", true, false) == kRun);
+		for (const char* tag : { "MoveTo", "SetDisabled", "DeleteDoomed", "EmitGameLoaded", "PapyrusDispatchStaticEx" }) SPF_CHECK(DecideWhileSaving(tag, false, true) == kLater);
+		for (const char* tag : { "PlaceAtMe", "CloneForm", "PlayerUiState", "PapyrusGetProperty", "GetNavmesh", "HasLineOfSight" }) SPF_CHECK(DecideWhileSaving(tag, true, true) == kRefuse);
+	}
+}
+
 int main()
 {
+	TestSavingRules();
+	TestPumpUntil();
 	TestPicture();
 	TestNumberFormat();
 	TestSaveRules();
@@ -526,6 +609,6 @@ int main()
 	TestHotkeyInput();
 	TestArmIk();
 	TestPathLine();
-	std::cout << "[SPF] All C++ offline unit tests passed (11 suites).\n";
+	std::cout << "[SPF] All C++ offline unit tests passed (13 suites).\n";
 	return 0;
 }

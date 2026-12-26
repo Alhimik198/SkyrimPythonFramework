@@ -63,7 +63,8 @@ namespace SPF::Engine
 				Core::SessionManager::GetSingleton()->Generation(),
 				true,
 				std::move(a_tag),
-				[promise, gone = abandon.flag, fn = std::move(a_fn)]() mutable {
+				// The task alone holds the promise: when it is thrown away, the wait ends at once.
+				[promise = std::move(promise), gone = abandon.flag, fn = std::move(a_fn)]() mutable {
 					if (*gone) return;
 					try {
 						promise->set_value(fn());
@@ -73,7 +74,8 @@ namespace SPF::Engine
 						} catch (...) {
 						}
 					}
-				});
+				},
+				true);
 
 			if (!queued) {
 				return std::nullopt;
@@ -110,6 +112,12 @@ namespace SPF::Engine
 		}
 
 		void DrainOnGameThread();
+		/// The game thread stands still until a_done(), but goes on answering scripts. At the end the
+		/// queue is empty, whatever the budget of a frame. Loads and saves asked for meanwhile wait.
+		/// Autosaves and quicksaves are written by a thread of their own while the game thread stands:
+		/// then that thread answers questions in its place, see SavingRules.h. False: a_limit ran out.
+		bool HoldUntil(const std::function<bool()>& a_done, std::chrono::milliseconds a_limit);
+		void WakeHolder();  // a_done() may have changed
 		void ClearSessionTasks();
 		std::size_t QueueDepth() const;
 
@@ -122,16 +130,20 @@ namespace SPF::Engine
 			bool                  sessionBound{ true };
 			std::string           tag;
 			std::function<void()> fn;
+			bool                  question{ false };  // somebody waits for the answer
 		};
 
-		bool EnqueueTask(std::uint64_t a_gen, bool a_sessionBound, std::string a_tag, std::function<void()> a_fn);
+		bool EnqueueTask(std::uint64_t a_gen, bool a_sessionBound, std::string a_tag, std::function<void()> a_fn, bool a_question = false);
 		void ScheduleDrainIfNeeded();
+		static void RunTask(QueuedTask& a_task);
 		void NoteStall(const std::string& a_tag) noexcept;
 		static std::int64_t NowMs() noexcept;
 
 		mutable std::mutex     mutex_;
+		std::condition_variable wake_;  // for HoldUntil
 		std::deque<QueuedTask> queue_;
 		std::atomic<bool>      drainScheduled_{ false };
+		std::atomic<int>       draining_{ 0 };
 		std::atomic<DWORD>     gameThreadId_{ 0 };
 		std::atomic<std::int64_t> lastBeatMs_{ 0 };
 		std::atomic<bool>         framesBeat_{ false };

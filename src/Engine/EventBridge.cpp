@@ -1,4 +1,6 @@
 #include "Engine/EventBridge.h"
+#include "Engine/GameThreadDispatcher.h"
+#include "Runtime/PythonRuntime.h"
 #include "Engine/AnimationEvents.h"
 #include "Engine/MoreEvents.h"
 #include "Engine/ProjectileWatcher.h"
@@ -229,6 +231,7 @@ namespace SPF::Engine
 			else if (name == "projectile_impact" || name == "projectile_expired") mask |= kProjectile;
 		}
 		activeMask_.store(mask, std::memory_order_release);
+		savingWanted_.store(std::ranges::find(a_eventNames, "game_saving") != a_eventNames.end(), std::memory_order_release);
 		ProjectileWatcher::GetSingleton()->SetEnabled((mask & kProjectile) != 0);
 		AnimationEvents::GetSingleton()->SetFilter(a_eventNames);
 		MoreEvents::SetFilter(a_eventNames);
@@ -252,7 +255,7 @@ namespace SPF::Engine
 		}
 	}
 
-	void EventBridge::PushEvent(EventSnapshot a_ev)
+	std::uint64_t EventBridge::PushEvent(EventSnapshot a_ev)
 	{
 		if (a_ev.timestampMs == 0) {
 			a_ev.timestampMs = NowEpochMs();
@@ -268,17 +271,41 @@ namespace SPF::Engine
 			a_ev.source,
 			a_ev.payload);
 
-		const auto cfg = Core::ConfigManager::GetSingleton()->Get();
+		const auto    cfg = Core::ConfigManager::GetSingleton()->Get();
+		std::uint64_t number = 0;
 		{
 			std::scoped_lock lk(mutex_);
+			number = a_ev.number = ++lastNumber_;
 			if (queue_.size() >= cfg.maxEventQueue) {
-				queue_.pop_front();
+				// The game waits until scripts have had game_saving: something else goes.
+				const auto at = queue_.size() > 1 && queue_.front().name == "game_saving" ? 1 : 0;
+				queue_.erase(queue_.begin() + at);
 				Core::Diagnostics::GetSingleton()->AddEventsDropped(1);
 			}
 			queue_.push_back(std::move(a_ev));
 		}
 		Core::Diagnostics::GetSingleton()->AddEventsReceived(1);
 		cv_.notify_one();
+		return number;
+	}
+
+	void EventBridge::AnnounceSaving()
+	{
+		constexpr std::chrono::milliseconds kLongest{ 300 };
+		const auto number = PushEvent({ "game_saving", "skse", NowEpochMs(), Core::SessionManager::GetSingleton()->Generation(), nlohmann::json::object() });
+		if (!savingWanted_.load(std::memory_order_acquire) || !Runtime::PythonRuntime::GetSingleton()->IsReady()) return;
+		auto*      dispatcher = GameThreadDispatcher::GetSingleton();
+		const bool own = dispatcher->IsOnGameThread();
+		const auto began = std::chrono::steady_clock::now();
+		const bool done = dispatcher->HoldUntil([this, number] { return finished_.load(std::memory_order_acquire) >= number || stopRequested_.load(std::memory_order_acquire); }, kLongest);
+		const auto took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+		if (done) {
+			logger::info("[Save] Scripts were done with game_saving in {:.1f} ms{}.", took, own ? "" : " (saved by a thread of its own)");
+		} else {
+			const auto text = std::format("Scripts were not done with game_saving in {} ms: what they store now is not in this save.", kLongest.count());
+			logger::warn("[Save] {}", text);
+			Core::Diagnostics::GetSingleton()->Record("warn", "Save", text);
+		}
 	}
 
 	void EventBridge::EmitLifecycleEvent(std::string_view a_name, nlohmann::json a_payload)
@@ -305,6 +332,7 @@ namespace SPF::Engine
 
 	std::vector<EventSnapshot> EventBridge::PopBatch(std::size_t a_maxCount, std::chrono::milliseconds a_waitTimeout)
 	{
+		if (finished_.exchange(taken_, std::memory_order_acq_rel) != taken_) GameThreadDispatcher::GetSingleton()->WakeHolder();
 		std::vector<EventSnapshot> out;
 		std::unique_lock lk(mutex_);
 		if (queue_.empty() && !stopRequested_.load(std::memory_order_acquire)) {
@@ -315,6 +343,7 @@ namespace SPF::Engine
 		const std::size_t take = std::min(a_maxCount, queue_.size());
 		out.reserve(take);
 		for (std::size_t i = 0; i < take; ++i) {
+			taken_ = queue_.front().number;
 			out.push_back(std::move(queue_.front()));
 			queue_.pop_front();
 		}
@@ -330,6 +359,7 @@ namespace SPF::Engine
 	{
 		stopRequested_.store(true, std::memory_order_release);
 		cv_.notify_all();
+		GameThreadDispatcher::GetSingleton()->WakeHolder();
 	}
 
 	std::size_t EventBridge::QueueDepth() const

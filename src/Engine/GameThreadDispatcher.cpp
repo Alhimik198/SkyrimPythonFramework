@@ -1,7 +1,15 @@
 #include "Engine/GameThreadDispatcher.h"
 
+#include "Engine/PumpUntil.h"
+#include "Engine/SavingRules.h"
+
 namespace SPF::Engine
 {
+	namespace
+	{
+		thread_local bool t_standsIn = false;  // this thread answers in place of the game thread
+	}
+
 	GameThreadDispatcher* GameThreadDispatcher::GetSingleton()
 	{
 		static GameThreadDispatcher singleton;
@@ -16,7 +24,7 @@ namespace SPF::Engine
 	bool GameThreadDispatcher::IsOnGameThread() const noexcept
 	{
 		const DWORD gt = gameThreadId_.load(std::memory_order_acquire);
-		return gt != 0 && gt == ::GetCurrentThreadId();
+		return t_standsIn || (gt != 0 && gt == ::GetCurrentThreadId());
 	}
 
 	std::int64_t GameThreadDispatcher::NowMs() noexcept
@@ -75,7 +83,7 @@ namespace SPF::Engine
 		return EnqueueTask(gen, a_sessionBound, std::move(a_tag), std::move(a_fn));
 	}
 
-	bool GameThreadDispatcher::EnqueueTask(std::uint64_t a_gen, bool a_sessionBound, std::string a_tag, std::function<void()> a_fn)
+	bool GameThreadDispatcher::EnqueueTask(std::uint64_t a_gen, bool a_sessionBound, std::string a_tag, std::function<void()> a_fn, bool a_question)
 	{
 		const auto cfg = Core::ConfigManager::GetSingleton()->Get();
 		{
@@ -86,8 +94,9 @@ namespace SPF::Engine
 					std::format("Task queue full ({}); dropped '{}'.", cfg.maxTaskQueue, a_tag));
 				return false;
 			}
-			queue_.push_back(QueuedTask{ a_gen, a_sessionBound, std::move(a_tag), std::move(a_fn) });
+			queue_.push_back(QueuedTask{ a_gen, a_sessionBound, std::move(a_tag), std::move(a_fn), a_question });
 		}
+		wake_.notify_all();
 		Core::Diagnostics::GetSingleton()->AddTaskQueued();
 		ScheduleDrainIfNeeded();
 		return true;
@@ -108,10 +117,88 @@ namespace SPF::Engine
 		});
 	}
 
+	void GameThreadDispatcher::RunTask(QueuedTask& a_task)
+	{
+		const auto* session = Core::SessionManager::GetSingleton();
+		if (a_task.sessionBound && (!session->IsInGame() || a_task.sessionGen != session->Generation())) return;
+		try {
+			if (a_task.fn) a_task.fn();
+			Core::Diagnostics::GetSingleton()->AddTaskExecuted();
+		} catch (const std::exception& e) {
+			Core::Diagnostics::GetSingleton()->Record("error", "Dispatcher", std::format("Task '{}' threw: {}", a_task.tag, e.what()));
+			logger::error("[Dispatcher] Task '{}' exception: {}", a_task.tag, e.what());
+		} catch (...) {
+			Core::Diagnostics::GetSingleton()->Record("error", "Dispatcher", std::format("Task '{}' threw unknown exception.", a_task.tag));
+			logger::error("[Dispatcher] Task '{}' unknown exception.", a_task.tag);
+		}
+	}
+
+	bool GameThreadDispatcher::HoldUntil(const std::function<bool()>& a_done, std::chrono::milliseconds a_limit)
+	{
+		// A frame of the game takes less, also on a slow computer that still counts as playable.
+		constexpr std::int64_t kStandsMs = 60;
+		const bool             own = IsOnGameThread();
+		bool                   mine = own;
+		const auto             began = NowMs();
+		std::deque<QueuedTask> later;
+		const auto             run = [&] {
+			if (!mine) {
+				// No frame and no task for so long since the save began: the game thread waits for it.
+				const auto beat = lastBeatMs_.load(std::memory_order_acquire);
+				if (!framesBeat_.load(std::memory_order_acquire) || draining_.load(std::memory_order_acquire) > 0 || NowMs() - std::max(beat, began) < kStandsMs) return;
+				mine = t_standsIn = true;
+			}
+			Heartbeat();
+			// Scripts may add without end: only what is there now.
+			for (auto left = QueueDepth(); left > 0; --left) {
+				QueuedTask task;
+				{
+					std::scoped_lock lk(mutex_);
+					if (queue_.empty()) break;
+					task = std::move(queue_.front());
+					queue_.pop_front();
+				}
+				switch (DecideWhileSaving(task.tag, task.question, !own)) {
+				case WhileSaving::kRun: RunTask(task); break;
+				case WhileSaving::kLater: later.push_back(std::move(task)); break;
+				case WhileSaving::kRefuse: break;  // its promise goes, and the script gets None at once
+				}
+			}
+		};
+		const auto wait = [&](std::chrono::milliseconds a_time) {
+			std::unique_lock lk(mutex_);
+			wake_.wait_for(lk, a_time, [&] { return mine ? !queue_.empty() || a_done() : queue_.empty() && a_done(); });
+		};
+		// Where the game thread goes on by itself, what scripts have asked for last is still in the queue.
+		const auto finished = [&] { return a_done() && (mine || QueueDepth() == 0); };
+		const bool done = PumpUntil(std::chrono::steady_clock::now() + a_limit, run, wait, finished);
+		t_standsIn = false;
+		if (!later.empty()) {
+			{
+				std::scoped_lock lk(mutex_);
+				queue_.insert(queue_.begin(), std::make_move_iterator(later.begin()), std::make_move_iterator(later.end()));
+			}
+			ScheduleDrainIfNeeded();
+		}
+		return done;
+	}
+
+	void GameThreadDispatcher::WakeHolder()
+	{
+		{ std::scoped_lock lk(mutex_); }  // not between its look and its sleep
+		wake_.notify_all();
+	}
+
 	void GameThreadDispatcher::DrainOnGameThread()
 	{
 		RecordGameThreadId();
 		Heartbeat();
+		struct Draining
+		{
+			std::atomic<int>& count;
+			explicit Draining(std::atomic<int>& a_count) : count(a_count) { ++count; }
+			~Draining() { --count; }
+		} draining(draining_);
 		drainScheduled_.store(false, std::memory_order_release);
 
 		const auto cfg = Core::ConfigManager::GetSingleton()->Get();
@@ -131,26 +218,7 @@ namespace SPF::Engine
 				moreLeft = !queue_.empty();
 			}
 
-			const auto* session = Core::SessionManager::GetSingleton();
-			const auto  currentGen = session->Generation();
-			if (task.sessionBound && (!session->IsInGame() || task.sessionGen != currentGen)) {
-				continue;
-			}
-
-			try {
-				if (task.fn) {
-					task.fn();
-				}
-				Core::Diagnostics::GetSingleton()->AddTaskExecuted();
-			} catch (const std::exception& e) {
-				Core::Diagnostics::GetSingleton()->Record("error", "Dispatcher",
-					std::format("Task '{}' threw: {}", task.tag, e.what()));
-				logger::error("[Dispatcher] Task '{}' exception: {}", task.tag, e.what());
-			} catch (...) {
-				Core::Diagnostics::GetSingleton()->Record("error", "Dispatcher",
-					std::format("Task '{}' threw unknown exception.", task.tag));
-				logger::error("[Dispatcher] Task '{}' unknown exception.", task.tag);
-			}
+			RunTask(task);
 
 			if (std::chrono::steady_clock::now() - start >= budget) {
 				break;

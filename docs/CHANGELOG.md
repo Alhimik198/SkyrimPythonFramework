@@ -2,6 +2,7 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- **What a script stores in `game_saving` gets into that save.** The game now waits until the handlers are done, 0.3 s at most, also for autosaves and quicksaves; before, it wrote the save at once and the data were lost. A save without such scripts does not wait.
 - **AI Assistant: senses.** `spf_film` shows several moments on one picture: the last seconds, or the coming ones with the view held on somebody. An attack or somebody who speaks to the player ends a walk and a wait, and is told first in the next answer. `spf_news` tells what is heard, from whom and from which side; `spf_status` what the body is against. `spf_look` with `windows` also shows what other mods draw over the game.
 - `move_item` carries things between people, bodies and chests with their enchantment, tempering and name; `drop_item` lets anybody drop them, and `player.drop` works again.
 - `list_vendors` and `vendor_takes`: every shop of the game and what it trades in. `InventoryItem` tells `value`, `is_quest` and `is_favorite`; `FormDetailsSnapshot` tells `armor_slots`.

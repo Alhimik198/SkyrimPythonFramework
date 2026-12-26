@@ -163,7 +163,7 @@ Both functions are optional.
 | `game_pre_load` | Save loading has started. | — |
 | `game_loaded` | Save loaded, first frame in the world. The form journal has already been restored. | `success: bool` |
 | `new_game` | A new game has started. | — |
-| `game_saving` | Before writing a save. Last chance to put data into storage. | — |
+| `game_saving` | Before writing a save. Last chance to put data into storage: the game waits for the handlers, but no longer than 0.3 s for all scripts together. Autosaves and quicksaves are written by a thread of their own, so a handler may read the game, put data into storage and use `set_global_value`, `set_game_setting`, `set_activation_blocked` and `set_time_scale`; other changes of the world happen right after the save, and `place_at_me`, questions about windows, rays and Papyrus give `None`. In an `async` handler, what comes after the first wait is too late for this save. | — |
 | `forms_restored` | Form journal applied after load (before `game_loaded`). | `applied`, `failed`, `clones` (clone key → FormID) |
 
 Typical pattern:
