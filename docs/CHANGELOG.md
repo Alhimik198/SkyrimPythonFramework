@@ -4,6 +4,7 @@
 ## Unreleased — The Elder Python Scrolls
 - **21 more events:** `furniture_use`, `player_cell`, `location_changed`, `weather_changed`, `open_close`, `object_grabbed`, `npc_line`, `tracked_stat`, `item_crafted` and others. Scripts need not ask again and again.
 - **The player sees better:** `player.keep_looking` / `focus` hold the view on a moving target, `ahead` tells what is in front, `marks` where things are on the screen, `until` waits for a condition. `attack` and `shoot` hold their target.
+- `player.appear` teleports to a free place next to something instead of into it; `player.free_spots` finds such places.
 - `spf.cast_ray` / `cast_rays`: what a straight way meets first, for sight, things or a walking body.
 - `choose` shows more than 128 options in pages; the window of UIExtensions lost the rest.
 - `skill_up` tells the skill by the name that functions take (`OneHanded`), and `name` in the language of the game.

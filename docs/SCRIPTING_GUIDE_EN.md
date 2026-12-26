@@ -870,6 +870,7 @@ async def evening() -> None:
 - `keep_looking(target)`: keep the view on a target while it and the player move; `stop_looking()` lets go. `with player.focus(target):` does so inside a block. `look`, `look_at` and `go` still turn the view, and half a second later it returns to the target. `attack` and `shoot` hold their target themselves.
 - `ahead(1000)`: what the middle of the screen looks at: `ref_id`, `distance`, `pos`; false when the way is free.
 - `marks()`: what is seen on the screen and where: `number`, `name`, `form_id`, `x` and `y` from 0 to 1 from the top left corner. Things behind a wall are left out, `hidden=True` adds them. With `spf.take_screenshot()` it tells what is on the picture.
+- `await appear(target)`: teleport to a free place next to the target and wait for the loading. A plain `move_to` a door puts the character inside the door. `free_spots(target, 3)`: places with room to stand: no walls, no people, and one can walk there. Good for placing NPCs too.
 - `await until(condition, 5)`: wait until a function gives something true, e.g. `await player.until(lambda: "Crafting Menu" in player.get_ui().menus)`. Better than a pause of a guessed length.
 - `look_around(1500)`: what is nearby: people, doors, containers, seats, plants, items. Each entry has `name`, `form_id`, `kind`, `distance`, `side` (`ahead`, `left`, `behind right`...), `in_sight` and `note` (`locked`, `sitting`, `fighting`, `dead`). `print(...)` gives a readable list, `.of("door")` keeps one kind. `in_sight` is checked only for what lies ahead.
 

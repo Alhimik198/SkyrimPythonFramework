@@ -438,6 +438,7 @@
 - `about_me() -> 'Me | None'` — Where the player is, how it feels and what it holds.
 - `ahead(distance: 'float' = 1000.0, what: 'str' = 'sight') -> 'RayHit | None'` — The first thing in the middle of the view, as `spf.cast_ray` tells it. None: no answer.
 - `answer(button: 'int | str' = 0) -> 'bool'` — Press a button of the open message box, by number from 0 or by a part of its text.
+- `appear(place: 'Place', *, room: 'float' = 90.0, timeout: 'float' = 30.0) -> 'bool'` — Teleport the player next to a reference or a point, onto a free place with room around.
 - `attack(target: 'Place | None' = None, *, times: 'int' = 1, power: 'bool' = False) -> 'bool'` — Swing the weapon in the right hand, at a target if given. Draws it first.
 - `block(seconds: 'float' = 1.0) -> 'bool'` — Hold the block. True when the character did raise it.
 - `buy(item: 'int | str', count: 'int' = 1) -> 'bool'` — Buy an item in the open trade window, by FormID or by a part of its name.
@@ -448,6 +449,7 @@
 - `fight(target: 'int | str', *, ranged: 'bool' = False, timeout: 'float' = 60.0) -> 'bool'` — Fight an actor until it is dead (then True): keep close to it, or shoot when `ranged`.
 - `find(name: 'str', radius: 'float' = 8000.0) -> 'int'` — FormID of the nearest thing with this name or a part of it, or 0. People come first.
 - `focus(target: 'int | str', *, glide: 'float' = 0.1) -> 'Iterator[bool]'` — Keep the view on a reference inside the block, then return to what was held before it.
+- `free_spots(near: 'Place', count: 'int' = 1, *, reach: 'float' = 600.0, room: 'float' = 90.0, apart: 'float' = 150.0) -> 'list[Vec3]'` — Places on the ground with nothing within `room` on all sides, nearest to `near` first.
 - `get_menu_items(menu: 'str' = 'InventoryMenu') -> 'list[MenuItem] | None'` — Items of the open "InventoryMenu", "ContainerMenu", "BarterMenu" or "GiftMenu".
 - `get_menu_value(menu: 'str', path: 'str') -> 'float | str | bool | None'` — A variable of an open menu's own script, e.g. "_root.Menu_mc._visible".
 - `get_ui() -> 'UiState | None'` — Open menus, the message box, the talk and the subtitles, or None when the game is loading.

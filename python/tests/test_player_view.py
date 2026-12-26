@@ -83,3 +83,16 @@ def test_until(monkeypatch):
     values = iter([0, 0, 7])
     assert asyncio.run(player.until(lambda: next(values))) == 7
     assert asyncio.run(player.until(lambda: 0, timeout=0.0)) == 0
+
+
+def test_free_spots_have_room(mock_backend):
+    mock_backend.navmesh = [0, 0, 0, 30, 0, 0, 0, 30, 0, 300, 0, 0, 330, 0, 0, 300, 30, 0]
+    near = Vec3(0, 0, 0)
+    spots = player.free_spots(near, 5)
+    assert [round(p.x) for p in spots] == [10, 310]
+    assert [round(p.x) for p in player.free_spots(near, 5, apart=500)] == [10]
+    mock_backend.ray_hit = {"hit": True, "distance": 40.0, "ref_id": 0x700, "layer": 1}
+    assert player.free_spots(near) == []
+    mock_backend.ray_hit = {}
+    mock_backend.nav_path = {"reachable": False, "note": "", "points": []}
+    assert player.free_spots(near) == []

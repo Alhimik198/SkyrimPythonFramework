@@ -10,6 +10,7 @@ from __future__ import annotations
 from spf._player_fight import attack, block, fight, jump, shoot, shout, sneak
 from spf._player_keys import KEYS as KEYS
 from spf._player_keys import holding, key_of, press
+from spf._player_place import appear, free_spots
 from spf._player_sight import (
     Around,
     Me,
@@ -77,6 +78,7 @@ __all__ = [
     "about_me",
     "ahead",
     "answer",
+    "appear",
     "attack",
     "block",
     "buy",
@@ -87,6 +89,7 @@ __all__ = [
     "fight",
     "find",
     "focus",
+    "free_spots",
     "get_menu_items",
     "get_menu_value",
     "get_ui",
