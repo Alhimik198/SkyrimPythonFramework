@@ -145,6 +145,9 @@ namespace SPF::Engine
 					item.formType = id.formType;
 					item.count = data.first;
 					item.worn = data.second ? data.second->IsWorn() : false;
+					item.isQuest = data.second && data.second->IsQuestObject();
+					item.isFavorite = data.second && data.second->IsFavorited();
+					item.value = data.second ? data.second->GetValue() : obj->GetGoldValue();
 					out.push_back(std::move(item));
 					if (out.size() >= clampedLimit) break;
 				}

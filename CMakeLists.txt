@@ -91,6 +91,7 @@ set(CORE_SOURCES
     src/Engine/Screenshot.cpp
     src/Engine/ProjectileWatcher.cpp
     src/Engine/StolenItems.cpp
+    src/Engine/ItemMoves.cpp
     src/Engine/Subtitles.cpp
     src/Engine/WorldFacts.cpp
     src/Papyrus/PapyrusBridge.cpp

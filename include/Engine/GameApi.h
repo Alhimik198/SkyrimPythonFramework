@@ -207,6 +207,7 @@ namespace SPF::Engine
 		std::optional<float>         weaponStagger;
 		std::optional<std::uint16_t> critDamage;
 		std::optional<float>         armorRating;
+		std::optional<std::uint32_t> armorSlots;  // parts of the body it covers, a bit for each
 		std::optional<std::int32_t>  spellCost;
 		std::optional<float>         spellChargeTime;
 		std::optional<float>         spellCastDuration;
@@ -303,6 +304,9 @@ namespace SPF::Engine
 		std::uint8_t formType{ 0 };
 		std::int32_t count{ 0 };
 		bool         worn{ false };
+		bool         isQuest{ false };
+		bool         isFavorite{ false };
+		std::int32_t value{ 0 };  // of one, with its enchantment and tempering
 	};
 
 	struct QuestObjectiveSnapshot

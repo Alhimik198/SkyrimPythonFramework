@@ -450,6 +450,7 @@ namespace SPF::Engine
 				{ "item_id", a_event->baseObj },
 				{ "count", a_event->itemCount },
 				{ "unique_id", a_event->uniqueID },
+				{ "ref_id", [&]() -> RE::FormID { const auto ref = a_event->reference.get(); return ref ? ref->GetFormID() : 0; }() },
 				{ "involves_player", a_event->oldContainer == 0x14 || a_event->newContainer == 0x14 }
 			}
 		});

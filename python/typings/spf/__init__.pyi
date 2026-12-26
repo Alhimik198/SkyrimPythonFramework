@@ -317,6 +317,7 @@ from spf.plugins import (
     probe_optional_skyrim_plugins,
 )
 from spf.question import ask
+from spf.items import drop_item, move_item
 from spf.stolen import StolenItem, get_stolen_items, give_back_stolen
 from spf.storage import ScopedStorage, get_global_storage, get_save_storage
 from spf.subtitles import show_subtitle
@@ -578,6 +579,8 @@ __all__ = [
     "get_papyrus_property",
     "get_paths",
     "get_perf_snapshot",
+    "drop_item",
+    "move_item",
     "get_player",
     "get_player_extra",
     "get_quest",

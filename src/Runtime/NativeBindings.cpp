@@ -242,6 +242,9 @@ namespace
 			d["form_type"] = item.formType;
 			d["count"] = item.count;
 			d["worn"] = item.worn;
+			d["is_quest"] = item.isQuest;
+			d["is_favorite"] = item.isFavorite;
+			d["value"] = item.value;
 			out.append(std::move(d));
 		}
 		return out;
@@ -316,6 +319,7 @@ namespace
 		d["weapon_stagger"] = OptionalToPy(a_d.weaponStagger);
 		d["crit_damage"] = OptionalToPy(a_d.critDamage);
 		d["armor_rating"] = OptionalToPy(a_d.armorRating);
+		d["armor_slots"] = OptionalToPy(a_d.armorSlots);
 		d["spell_cost"] = OptionalToPy(a_d.spellCost);
 		d["spell_charge_time"] = OptionalToPy(a_d.spellChargeTime);
 		d["spell_cast_duration"] = OptionalToPy(a_d.spellCastDuration);

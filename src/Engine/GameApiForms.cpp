@@ -280,6 +280,7 @@ namespace SPF::Engine
 				}
 				if (auto* armor = inspectForm->As<RE::TESObjectARMO>(); armor) {
 					out.armorRating = armor->GetArmorRating();
+					out.armorSlots = armor->GetSlotMask().underlying();
 				}
 				if (auto* spell = inspectForm->As<RE::SpellItem>(); spell) {
 					out.spellCost = spell->data.costOverride;

@@ -338,6 +338,11 @@
 - `save_game(name: 'str') -> 'bool'` — Write a save with this name.
 - `set_game_setting(name: 'str', value: 'bool | float') -> 'bool'` — Change a number or a switch of the game, for everybody and in every save. The old value comes back when your module is unloaded.
 
+## `spf.items`
+
+- `drop_item(item_id: 'int', count: 'int' = 1, actor_id: 'int' = 20) -> 'int'` — Drop items on the ground, as from the menu of the bag. Returns the FormID of what lies there.
+- `move_item(from_id: 'int', to_id: 'int', item_id: 'int', count: 'int' = 1) -> 'int'` — Move items between people, bodies and chests. Returns how many went.
+
 ## `spf.mechanics`
 
 - **class `Mechanic`** — Base class for modular Skyrim mechanics with scoped events, timers, and storage.
@@ -633,13 +638,13 @@
   - `from_dict(data: 'dict[str, Any]') -> 'EventContext'`
 - **class `FactionRank`** — FactionRank(form_id: 'int', editor_id: 'str', name: 'str', rank: 'int', is_vendor: 'bool' = False)
   - `from_dict(data: 'dict[str, Any]') -> 'FactionRank'`
-- **class `FormDetailsSnapshot`** — FormDetailsSnapshot(valid: 'bool', form_id: 'int', local_form_id: 'int', plugin_name: 'str', stable_key: 'str', form_type: 'int', editor_id: 'str', name: 'str', base_form_type: 'int' = 0, value: 'int' = 0, weight: 'float' = 0.0, keywords: 'tuple[str, ...]' = (), attack_damage: 'int | None' = None, weapon_speed: 'float | None' = None, weapon_reach: 'float | None' = None, weapon_stagger: 'float | None' = None, crit_damage: 'int | None' = None, armor_rating: 'float | None' = None, spell_cost: 'int | None' = None, spell_charge_time: 'float | None' = None, spell_cast_duration: 'float | None' = None, spell_range: 'float | None' = None, consume_as: 'str | None' = None, model: 'str' = '', furniture_use: 'str | None' = None, is_essential: 'bool | None' = None, is_protected: 'bool | None' = None)
+- **class `FormDetailsSnapshot`** — FormDetailsSnapshot(valid: 'bool', form_id: 'int', local_form_id: 'int', plugin_name: 'str', stable_key: 'str', form_type: 'int', editor_id: 'str', name: 'str', base_form_type: 'int' = 0, value: 'int' = 0, weight: 'float' = 0.0, keywords: 'tuple[str, ...]' = (), attack_damage: 'int | None' = None, weapon_speed: 'float | None' = None, weapon_reach: 'float | None' = None, weapon_stagger: 'float | None' = None, crit_damage: 'int | None' = None, armor_rating: 'float | None' = None, spell_cost: 'int | None' = None, spell_charge_time: 'float | None' = None, spell_cast_duration: 'float | None' = None, spell_range: 'float | None' = None, consume_as: 'str | None' = None, model: 'str' = '', furniture_use: 'str | None' = None, is_essential: 'bool | None' = None, is_protected: 'bool | None' = None, armor_slots: 'int | None' = None)
   - `from_dict(data: 'dict[str, Any]') -> 'FormDetailsSnapshot'`
 - **class `FormSnapshot`** — FormSnapshot(valid: 'bool', form_id: 'int', local_form_id: 'int', plugin_name: 'str', stable_key: 'str', form_type: 'int', editor_id: 'str', name: 'str')
   - `from_dict(data: 'dict[str, Any]') -> 'FormSnapshot'`
 - **class `HotkeyBindingInfo`** — HotkeyBindingInfo(combo: 'str', vk: 'int', shift: 'bool', ctrl: 'bool', alt: 'bool', owner: 'str')
   - `from_dict(data: 'dict[str, Any]') -> 'HotkeyBindingInfo'`
-- **class `InventoryItem`** — InventoryItem(form_id: 'int', stable_key: 'str', name: 'str', editor_id: 'str', form_type: 'int', count: 'int', worn: 'bool')
+- **class `InventoryItem`** — InventoryItem(form_id: 'int', stable_key: 'str', name: 'str', editor_id: 'str', form_type: 'int', count: 'int', worn: 'bool', is_quest: 'bool' = False, is_favorite: 'bool' = False, value: 'int' = 0)
   - `from_dict(data: 'dict[str, Any]') -> 'InventoryItem'`
 - **class `ModuleManifest`** — ModuleManifest(id: 'str', name: 'str', version: 'str', entry: 'str', trust_level: 'str' = 'standard', enabled: 'bool' = True, reloadable: 'bool' = True, description: 'str' = '', dependencies: 'tuple[str, ...]' = (), category: 'str' = '', uses_mods: 'tuple[UsedMod, ...]' = ())
   - `from_dict(data: 'dict[str, Any]', fallback_id: 'str' = '') -> 'ModuleManifest'`

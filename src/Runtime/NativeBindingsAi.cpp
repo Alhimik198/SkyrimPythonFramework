@@ -7,6 +7,7 @@
 #include "Engine/PlayerControl.h"
 #include "Engine/PlayerView.h"
 #include "Engine/Question.h"
+#include "Engine/ItemMoves.h"
 #include "Engine/StolenItems.h"
 #include "Engine/Subtitles.h"
 #include "Engine/WorldFacts.h"
@@ -651,6 +652,8 @@ namespace SPF::Runtime
 			}
 			return stolenToPy(res);
 		});
+		a_m.def("move_item", &SPF::Engine::ItemMoves::Move, Released());
+		a_m.def("drop_item", &SPF::Engine::ItemMoves::Drop, Released());
 		a_m.def("show_subtitle", &SPF::Engine::Subtitles::Show, Released());
 		a_m.def("ask_question", &SPF::Engine::Question::Show, Released());
 		a_m.def("player_open_container", &Pc::OpenContainer, Released());

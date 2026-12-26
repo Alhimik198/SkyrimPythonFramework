@@ -18,7 +18,8 @@ from spf._player_ui import (
     set_menu_value,
 )
 from spf._player_walk import use
-from spf.api import call_papyrus_method, equip_item, get_inventory, papyrus_form
+from spf.api import equip_item
+from spf.items import drop_item
 from spf.plugins import invoke_plugin_command
 from spf.types import PLAYER_FORM_ID
 
@@ -162,13 +163,7 @@ def use_item(item_id: int) -> bool:
 
 def drop(item_id: int, count: int = 1) -> bool:
     """Drop an item from the player's inventory to the ground."""
-    held = sum(i.count for i in get_inventory(PLAYER_FORM_ID) or () if i.form_id == item_id)
-    if held < count:
-        return False
-    call_papyrus_method(
-        PLAYER_FORM_ID, "ObjectReference", "DropObject", papyrus_form(item_id), count
-    )
-    return True
+    return bool(drop_item(item_id, count))
 
 
 async def loot(ref: int | str, *, timeout: float = 60.0) -> bool:

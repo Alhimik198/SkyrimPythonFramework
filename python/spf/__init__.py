@@ -264,6 +264,7 @@ from spf.facts import (
     save_game,
     set_game_setting,
 )
+from spf.items import drop_item, move_item
 from spf.mechanics import (
     Mechanic,
     MechanicRegistry,
@@ -587,6 +588,8 @@ __all__ = [
     "get_papyrus_property",
     "get_paths",
     "get_perf_snapshot",
+    "drop_item",
+    "move_item",
     "get_player",
     "get_player_extra",
     "get_quest",

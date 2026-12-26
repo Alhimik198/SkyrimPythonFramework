@@ -478,6 +478,9 @@ class FormDetailsSnapshot:
     furniture_use: str | None = None
     is_essential: bool | None = None
     is_protected: bool | None = None
+    armor_slots: int | None = (
+        None  # what it covers, a bit for each part: two with a common bit clash
+    )
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> FormDetailsSnapshot:
@@ -500,6 +503,7 @@ class FormDetailsSnapshot:
             weapon_stagger=_opt_float(data.get("weapon_stagger")),
             crit_damage=_opt_int(data.get("crit_damage")),
             armor_rating=_opt_float(data.get("armor_rating")),
+            armor_slots=_opt_int(data.get("armor_slots")),
             spell_cost=_opt_int(data.get("spell_cost")),
             spell_charge_time=_opt_float(data.get("spell_charge_time")),
             spell_cast_duration=_opt_float(data.get("spell_cast_duration")),
@@ -682,6 +686,9 @@ class InventoryItem:
     form_type: int
     count: int
     worn: bool
+    is_quest: bool = False  # the game does not let it out of the bag
+    is_favorite: bool = False
+    value: int = 0  # of one, with its enchantment and tempering
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> InventoryItem:
@@ -693,6 +700,9 @@ class InventoryItem:
             form_type=int(data.get("form_type", 0)),
             count=int(data.get("count", 0)),
             worn=bool(data.get("worn", False)),
+            is_quest=bool(data.get("is_quest", False)),
+            is_favorite=bool(data.get("is_favorite", False)),
+            value=int(data.get("value", 0)),
         )
 
 

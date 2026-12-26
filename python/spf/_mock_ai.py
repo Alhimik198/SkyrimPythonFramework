@@ -577,6 +577,28 @@ class InMemoryAiMixin:
     def player_show_menu(self, menu: str, show: bool) -> bool:
         return self._record_ai("player_show_menu", menu, show)
 
+    def move_item(self, from_id: int, to_id: int, item_id: int, count: int) -> int | None:
+        self._record_ai("move_item", from_id, to_id, item_id, count)
+        bags: dict[int, list[dict[str, Any]]] = getattr(self, "inventories", {})
+        held = next((i for i in bags.get(from_id, []) if i["form_id"] == item_id), None)
+        if held is None or held.get("is_quest"):
+            return 0
+        went = min(int(held["count"]), count)
+        held["count"] -= went
+        if not held["count"]:
+            bags[from_id].remove(held)
+        there = bags.setdefault(to_id, [])
+        same = next((i for i in there if i["form_id"] == item_id), None)
+        if same is not None:
+            same["count"] += went
+        else:
+            there.append({**held, "count": went, "worn": False})
+        return went
+
+    def drop_item(self, actor_id: int, item_id: int, count: int) -> int | None:
+        self._record_ai("drop_item", actor_id, item_id, count)
+        return 0xFF000001 if self.move_item(actor_id, 0, item_id, count) else 0
+
     def get_stolen_items(self, holder: int) -> list[dict[str, Any]] | None:
         return [dict(item) for item in self.stolen_items.get(holder, [])]
 
