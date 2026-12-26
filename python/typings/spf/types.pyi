@@ -6,6 +6,7 @@ from collections.abc import Callable, Generator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
 PLAYER_FORM_ID: int = ...
 ATTACK_STATE_NONE: int = ...
 ATTACK_STATE_BOW_DRAW: int = ...
@@ -42,8 +43,7 @@ class Vec3:
     z: float
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any] | None) -> Vec3:
-        ...
+    def from_dict(cls, data: dict[str, Any] | None) -> Vec3: ...
 
 @dataclass(frozen=True, slots=True)
 class ActorSnapshot:
@@ -84,20 +84,13 @@ class ActorSnapshot:
     is_protected: bool = ...
 
     @property
-    def health_pct(self) -> float:
-        ...
-
+    def health_pct(self) -> float: ...
     @property
-    def magicka_pct(self) -> float:
-        ...
-
+    def magicka_pct(self) -> float: ...
     @property
-    def stamina_pct(self) -> float:
-        ...
-
+    def stamina_pct(self) -> float: ...
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> ActorSnapshot:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> ActorSnapshot: ...
 
 @dataclass(frozen=True, slots=True)
 class FactionRank:
@@ -108,8 +101,7 @@ class FactionRank:
     is_vendor: bool = ...
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> FactionRank:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> FactionRank: ...
 
 @dataclass(frozen=True, slots=True)
 class ActiveEffectSnapshot:
@@ -124,8 +116,7 @@ class ActiveEffectSnapshot:
     dispelled: bool
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> ActiveEffectSnapshot:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> ActiveEffectSnapshot: ...
 
 @dataclass(frozen=True, slots=True)
 class ActorExtendedSnapshot:
@@ -171,8 +162,7 @@ class ActorExtendedSnapshot:
     is_swimming: bool = ...
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> ActorExtendedSnapshot:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> ActorExtendedSnapshot: ...
 
 @dataclass(frozen=True, slots=True)
 class ProjectileSnapshot:
@@ -189,8 +179,7 @@ class ProjectileSnapshot:
     impact_ref_id: int = ...
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> ProjectileSnapshot:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> ProjectileSnapshot: ...
 
 @dataclass(frozen=True, slots=True)
 class CameraSnapshot:
@@ -199,8 +188,7 @@ class CameraSnapshot:
     first_person: bool = ...
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> CameraSnapshot:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> CameraSnapshot: ...
 
 @dataclass(frozen=True, slots=True)
 class NearbyRefSnapshot:
@@ -221,8 +209,7 @@ class NearbyRefSnapshot:
     is_3d_loaded: bool = ...
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> NearbyRefSnapshot:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> NearbyRefSnapshot: ...
 
 @dataclass(frozen=True, slots=True)
 class ActorValueSnapshot:
@@ -234,8 +221,7 @@ class ActorValueSnapshot:
     max: float = ...
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> ActorValueSnapshot:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> ActorValueSnapshot: ...
 
 @dataclass(frozen=True, slots=True)
 class FormSnapshot:
@@ -249,18 +235,11 @@ class FormSnapshot:
     name: str
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> FormSnapshot:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> FormSnapshot: ...
 
-def _opt_int(val: Any) -> int | None:
-    ...
-
-def _opt_float(val: Any) -> float | None:
-    ...
-
-def _opt_bool(val: Any) -> bool | None:
-    ...
-
+def _opt_int(val: Any) -> int | None: ...
+def _opt_float(val: Any) -> float | None: ...
+def _opt_bool(val: Any) -> bool | None: ...
 @dataclass(frozen=True, slots=True)
 class FormDetailsSnapshot:
     valid: bool
@@ -292,8 +271,7 @@ class FormDetailsSnapshot:
     is_protected: bool | None = ...
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> FormDetailsSnapshot:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> FormDetailsSnapshot: ...
 
 @dataclass(frozen=True, slots=True)
 class WorldSnapshot:
@@ -314,8 +292,7 @@ class WorldSnapshot:
     weather_kind: str = ...
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> WorldSnapshot:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> WorldSnapshot: ...
 
 @dataclass(frozen=True, slots=True)
 class RefDetailsSnapshot:
@@ -352,8 +329,7 @@ class RefDetailsSnapshot:
     start_angle: Vec3 | None = ...
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> RefDetailsSnapshot:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> RefDetailsSnapshot: ...
 
 @dataclass(frozen=True, slots=True)
 class CrimeGoldSnapshot:
@@ -366,8 +342,7 @@ class CrimeGoldSnapshot:
     is_player_expelled: bool
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> CrimeGoldSnapshot:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> CrimeGoldSnapshot: ...
 
 @dataclass(frozen=True, slots=True)
 class PlayerExtraSnapshot:
@@ -378,8 +353,7 @@ class PlayerExtraSnapshot:
     command_actor_form_id: int
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> PlayerExtraSnapshot:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> PlayerExtraSnapshot: ...
 
 @dataclass(frozen=True, slots=True)
 class InventoryItem:
@@ -392,8 +366,7 @@ class InventoryItem:
     worn: bool
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> InventoryItem:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> InventoryItem: ...
 
 @dataclass(frozen=True, slots=True)
 class EventContext:
@@ -404,8 +377,7 @@ class EventContext:
     payload: dict[str, Any]
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> EventContext:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> EventContext: ...
 
 @dataclass(frozen=True, slots=True)
 class DamageRule:
@@ -422,8 +394,7 @@ class DamageRule:
     owner: str = ...
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> DamageRule:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> DamageRule: ...
 
 @dataclass(frozen=True, slots=True)
 class NativeCommandSpec:
@@ -432,8 +403,7 @@ class NativeCommandSpec:
     signature: dict[str, Any]
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> NativeCommandSpec:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> NativeCommandSpec: ...
 
 @dataclass(frozen=True, slots=True)
 class NativePluginSpec:
@@ -442,8 +412,7 @@ class NativePluginSpec:
     commands: tuple[NativeCommandSpec, ...]
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> NativePluginSpec:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> NativePluginSpec: ...
 
 @dataclass(frozen=True, slots=True)
 class OptionalPluginStatus:
@@ -452,8 +421,7 @@ class OptionalPluginStatus:
     loaded: bool
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> OptionalPluginStatus:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> OptionalPluginStatus: ...
 
 @dataclass(slots=True)
 class PapyrusFuture:
@@ -467,14 +435,9 @@ class PapyrusFuture:
     error: str | None = ...
     _callbacks: list[Callable[[PapyrusFuture], Any]] = ...
 
-    def add_done_callback(self, callback: Callable[[PapyrusFuture], Any]) -> None:
-        ...
-
-    def resolve(self, *, ok: bool, result: Any=None, error: str | None=None) -> None:
-        ...
-
-    def __await__(self) -> Generator[PapyrusFuture, None, Any]:
-        ...
+    def add_done_callback(self, callback: Callable[[PapyrusFuture], Any]) -> None: ...
+    def resolve(self, *, ok: bool, result: Any = None, error: str | None = None) -> None: ...
+    def __await__(self) -> Generator[PapyrusFuture, None, Any]: ...
 
 @dataclass(frozen=True, slots=True)
 class UsedMod:
@@ -498,12 +461,9 @@ class ModuleManifest:
     uses_mods: tuple[UsedMod, ...] = ...
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any], fallback_id: str='') -> ModuleManifest:
-        ...
-
+    def from_dict(cls, data: dict[str, Any], fallback_id: str = "") -> ModuleManifest: ...
     @classmethod
-    def from_file(cls, manifest_path: Path) -> ModuleManifest:
-        ...
+    def from_file(cls, manifest_path: Path) -> ModuleManifest: ...
 
 @dataclass(frozen=True, slots=True)
 class DiagnosticEntry:
@@ -513,8 +473,7 @@ class DiagnosticEntry:
     message: str
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> DiagnosticEntry:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> DiagnosticEntry: ...
 
 @dataclass(frozen=True, slots=True)
 class PerfSnapshot:
@@ -533,8 +492,7 @@ class PerfSnapshot:
     task_queue_depth: int
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> PerfSnapshot:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> PerfSnapshot: ...
 
 @dataclass(frozen=True, slots=True)
 class QuestObjectiveSnapshot:
@@ -544,8 +502,7 @@ class QuestObjectiveSnapshot:
     display_text: str
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> QuestObjectiveSnapshot:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> QuestObjectiveSnapshot: ...
 
 @dataclass(frozen=True, slots=True)
 class QuestAliasSnapshot:
@@ -555,8 +512,7 @@ class QuestAliasSnapshot:
     ref_form_id: int
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> QuestAliasSnapshot:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> QuestAliasSnapshot: ...
 
 @dataclass(frozen=True, slots=True)
 class QuestSnapshot:
@@ -578,8 +534,7 @@ class QuestSnapshot:
     aliases: tuple[QuestAliasSnapshot, ...]
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> QuestSnapshot:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> QuestSnapshot: ...
 
 @dataclass(frozen=True, slots=True)
 class HotkeyBindingInfo:
@@ -591,5 +546,4 @@ class HotkeyBindingInfo:
     owner: str
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> HotkeyBindingInfo:
-        ...
+    def from_dict(cls, data: dict[str, Any]) -> HotkeyBindingInfo: ...

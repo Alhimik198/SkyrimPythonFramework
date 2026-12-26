@@ -4,6 +4,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+
 TimerCallback = Callable[[], None]
 
 @dataclass(slots=True)
@@ -16,46 +17,57 @@ class _TimerEntry:
     pause_in_menus: bool = ...
 
 class TimerScheduler:
+    def __init__(self, clock: Callable[[], float] | None = None) -> None: ...
+    def _resolve_real_now(self, now: float | None) -> float: ...
+    def after(
+        self,
+        delay_seconds: float,
+        callback: TimerCallback,
+        *,
+        owner: str | None = None,
+        pause_in_menus: bool = True,
+        now: float | None = None,
+    ) -> int: ...
+    def every(
+        self,
+        interval_seconds: float,
+        callback: TimerCallback,
+        *,
+        owner: str | None = None,
+        pause_in_menus: bool = True,
+        now: float | None = None,
+    ) -> int: ...
+    def _add_timer(
+        self,
+        next_fire: float,
+        interval: float | None,
+        callback: TimerCallback,
+        owner: str | None,
+        pause_in_menus: bool,
+    ) -> int: ...
+    def cancel(self, timer_id: int) -> bool: ...
+    def clear_owner(self, owner: str) -> int: ...
+    def clear_all(self) -> None: ...
+    def count(self) -> int: ...
+    def seconds_until_next(
+        self, now: float | None = None, *, paused: bool = False
+    ) -> float | None: ...
+    def tick(self, now: float | None = None, *, paused: bool = False) -> int: ...
 
-    def __init__(self, clock: Callable[[], float] | None=None) -> None:
-        ...
-
-    def _resolve_real_now(self, now: float | None) -> float:
-        ...
-
-    def after(self, delay_seconds: float, callback: TimerCallback, *, owner: str | None=None, pause_in_menus: bool=True, now: float | None=None) -> int:
-        ...
-
-    def every(self, interval_seconds: float, callback: TimerCallback, *, owner: str | None=None, pause_in_menus: bool=True, now: float | None=None) -> int:
-        ...
-
-    def _add_timer(self, next_fire: float, interval: float | None, callback: TimerCallback, owner: str | None, pause_in_menus: bool) -> int:
-        ...
-
-    def cancel(self, timer_id: int) -> bool:
-        ...
-
-    def clear_owner(self, owner: str) -> int:
-        ...
-
-    def clear_all(self) -> None:
-        ...
-
-    def count(self) -> int:
-        ...
-
-    def seconds_until_next(self, now: float | None=None, *, paused: bool=False) -> float | None:
-        ...
-
-    def tick(self, now: float | None=None, *, paused: bool=False) -> int:
-        ...
 scheduler: TimerScheduler
 
-def after(delay_seconds: float, callback: TimerCallback, *, owner: str | None=None, pause_in_menus: bool=True) -> int:
-    ...
-
-def every(interval_seconds: float, callback: TimerCallback, *, owner: str | None=None, pause_in_menus: bool=True) -> int:
-    ...
-
-def cancel_timer(timer_id: int) -> bool:
-    ...
+def after(
+    delay_seconds: float,
+    callback: TimerCallback,
+    *,
+    owner: str | None = None,
+    pause_in_menus: bool = True,
+) -> int: ...
+def every(
+    interval_seconds: float,
+    callback: TimerCallback,
+    *,
+    owner: str | None = None,
+    pause_in_menus: bool = True,
+) -> int: ...
+def cancel_timer(timer_id: int) -> bool: ...
