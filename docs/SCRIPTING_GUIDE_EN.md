@@ -1,5 +1,7 @@
 # SPF Scripting Guide
 
+> **Your own AI in the game.** Claude, Codex or Cursor can write and test scripts in a running Skyrim: [CONNECT_AI_EN.md](CONNECT_AI_EN.md).
+
 *Also available in [Russian (Русская версия)](SCRIPTING_GUIDE.md).*
 
 This guide explains how to write modules for The Elder Python Scrolls: from your first script to mechanics, UI, Papyrus interop, and data persistence. The full list of functions with exact signatures is in [API_REFERENCE.md](API_REFERENCE.md) (generated from code). For an overview of how the framework works, see [MOD_DESCRIPTION.md](MOD_DESCRIPTION.md).

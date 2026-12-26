@@ -12,6 +12,7 @@
 #include "Engine/WorldFacts.h"
 #include "UI/AgentTab.h"
 #include "UI/ControlCenter.h"
+#include "UI/Localization.h"
 
 #pragma warning(push)
 #pragma warning(disable : 4127 4456 4457 4458 4459 4996)
@@ -485,7 +486,7 @@ namespace SPF::Runtime
 		}, py::arg("open"), py::arg("tab") = "", py::arg("page") = "");
 		a_m.def("control_center_state", []() {
 			const auto* center = SPF::UI::ControlCenter::GetSingleton();
-			return std::make_pair(center->IsOpen(), center->CurrentTab());
+			return std::make_tuple(center->IsOpen(), center->CurrentTab(), SPF::UI::Localization::Get().CurrentCode());
 		});
 
 		namespace Pc = SPF::Engine::PlayerControl;

@@ -36,11 +36,10 @@ def run(seconds: float = 0.0, until=None) -> None:
 
 
 @pytest.fixture
-def link(tmp_path, monkeypatch):
+def link(tmp_path):
     backend = get_backend()
     backend.paths["agent_dir"] = str(tmp_path / "ai")
     backend.session["in_game"] = True
-    monkeypatch.setattr(_agent_link, "_russian", False)
     _agent_link.start()
     yield _agent_link.get_link()
     _agent_link.stop()
@@ -94,9 +93,17 @@ def test_new_program_waits_for_one_click(link, monkeypatch):
     monkeypatch.setattr("spf.question.ask", ask)
     call = Caller(link)
     assert call("spf_run_python", code="1 + 1")["text"].startswith("2")
-    assert len(asked) == 1 and "Claude Code" in asked[0]
+    assert len(asked) == 1 and "Claude Code wants to play" in asked[0]
     assert call("spf_run_python", code="2 + 2")["ok"]
     assert len(asked) == 1
+
+
+def test_speaks_the_language_of_the_menu(link):
+    assert _agent_link.doing("spf_go") == "walks to"
+    get_backend().menu_language = "de"  # no German words here: English, not Russian
+    assert _agent_link.doing("spf_go") == "walks to"
+    get_backend().menu_language = "ru"
+    assert _agent_link.doing("spf_go") == "идёт:"
 
 
 def test_allowed_once_is_allowed_after_a_restart(link, caller):

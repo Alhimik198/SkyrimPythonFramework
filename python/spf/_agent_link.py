@@ -265,7 +265,9 @@ class Link:
         async def work() -> Reply:
             try:
                 reply = await action(self, args)
-            except (KeyError, TypeError, ValueError) as exc:
+            except ValueError as exc:
+                return Reply(f"{str(exc)[:1500]}.", False)
+            except (KeyError, TypeError) as exc:
                 hint = "Read the description of the action."
                 return Reply(f"Bad arguments: {type(exc).__name__}: {exc}. {hint}", False)
             except Exception:  # noqa: BLE001
@@ -439,25 +441,9 @@ def doing(tool: str) -> str:
     return _say(*_DOING.get(tool, (tool.removeprefix("spf_"),) * 2))
 
 
-_russian: bool | None = None
-
-
 def _say(english: str, russian: str) -> str:
-    """In the language of the Control Center, or of the game when none was chosen."""
-    global _russian
-    if _russian is None:
-        root = Path(str(get_backend().get_paths().get("data_root") or "."))
-        code = ""
-        with contextlib.suppress(OSError, ValueError, AttributeError):
-            code = json.loads((root / "ui_settings.json").read_text("utf-8")).get("language", "")
-        if not code:
-            if not get_backend().get_session_info().get("in_game"):
-                return english  # the game answers questions only when a save is loaded
-            from spf.facts import get_ini_setting
-
-            code = str(get_ini_setting("sLanguage:General") or "")[:2]
-        _russian = code.casefold() == "ru"
-    return russian if _russian else english
+    """In the language of the Control Center. All but Russian get English."""
+    return russian if get_backend().control_center_state()[2] == "ru" else english
 
 
 def get_link() -> Link | None:
@@ -481,14 +467,14 @@ def start() -> None:
 
 
 def stop() -> None:
-    global _link, _russian
+    global _link
     if _link is not None:
         from spf import _agent_tools
 
         _link.stop_all("SPF was reloaded. Call again")
         _link.access.save()
         _agent_tools.forget()
-    _link, _russian = None, None
+    _link = None
 
 
 def handle(event: EventContext) -> bool:

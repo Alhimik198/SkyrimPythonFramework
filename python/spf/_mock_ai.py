@@ -31,6 +31,7 @@ class InMemoryAiMixin:
         self.own_move_ago = -1.0
         self.agent_state = "{}"
         self.control_center = (False, "")
+        self.menu_language = "en"
         self.ray_hit: dict[str, Any] = {}  # laid over a free way
         self.marks: list[dict[str, Any]] = []
         self.hostility: dict[tuple[int, int], bool] = {}
@@ -111,8 +112,8 @@ class InMemoryAiMixin:
     def control_center_show(self, is_open: bool, tab: str = "", page: str = "") -> None:
         self.control_center = (bool(is_open), tab or self.control_center[1])
 
-    def control_center_state(self) -> tuple[bool, str]:
-        return self.control_center
+    def control_center_state(self) -> tuple[bool, str, str]:
+        return (*self.control_center, self.menu_language)
 
     def request_screenshot(self, name: str, max_width: int, labels: Any = ()) -> bool:
         return bool(name) and self._record_ai("request_screenshot", name, max_width)

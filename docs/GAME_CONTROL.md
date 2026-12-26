@@ -29,12 +29,12 @@
 
 ```
 внешняя программа
-   │  python client.py -f script.py
+   │  server.py (MCP или --run)
    ▼
-папка обмена  Documents/My Games/Skyrim Special Edition/SKSE/spf_live_link
-   │  request.json ──► current.json          ▲ response_<id>.json
+папка обмена  Documents/My Games/Skyrim Special Edition/SKSE/spf_ai
+   │  in/<id>.json                           ▲ out/<id>.json
    ▼                                         │
-модуль live_link (опрос 5 раз в секунду) ────┘
+spf._agent_link (опрос 4–20 раз в секунду) ──┘
    │  выполняет код как задачу spf
    ▼
 spf.player, spf.*            Python, один рабочий поток
@@ -45,11 +45,11 @@ _spf_native (pybind11) ──────┘
 GameThreadDispatcher ──► игровой поток: окна, диалоги, предметы, камера, путь
 ```
 
-Слои независимы. Скрипту внутри игры Live Link не нужен: он вызывает `spf.player` напрямую.
+Слои независимы. Скрипту внутри игры мост не нужен: он вызывает `spf.player` напрямую.
 
 | Слой | Файлы |
 |---|---|
-| Мост | `live_link/main.py`, `live_link/client.py`, `live_link/radar.py` в отдельном моде `PyScr` (в репозиторий и релизы не входит) |
+| Мост | `ai/server.py`, `python/spf/_agent_link.py`, `_agent_tools.py`, `_agent_menu.py`, `_agent_access.py` |
 | Игра за персонажа | `python/spf/player.py` |
 | Наблюдение | `python/spf/observe.py`, `src/Engine/Observe.cpp`, `src/Engine/Screenshot.cpp` |
 | Окна, взгляд, скорость | `include/Engine/PlayerControl.h`, `src/Engine/PlayerControl.cpp` |
@@ -58,32 +58,21 @@ GameThreadDispatcher ──► игровой поток: окна, диалог
 | Имитация для тестов | `python/spf/_mock_ai.py`, `python/tests/test_player.py` |
 | Перезагрузка на ходу | `python/spf/_self_reload.py`, `python/spf/hot_reload.py`, `python/spf/runtime_loop.py` |
 
-## 2. Мост Live Link
+## 2. Мост
 
-Обмен идёт файлами, без сети и портов.
+Мост входит в сам фреймворк и общий с ИИ-помощником: [AI_ASSISTANT_PLAN.md](AI_ASSISTANT_PLAN.md). Здесь только то, что нужно разработчику.
 
-1. `client.py` пишет `<id>.part` и переименовывает его в `request.json`. Переименование не даёт прочитать файл наполовину.
-2. Модуль в игре каждые 0,2 с переименовывает `request.json` в `current.json` и выполняет код. После вылета `current.json` показывает, что выполнялось.
-3. Код запускается задачей `spf.spawn_task(..., session_bound=False)`. В нём работает `await`, а последнее выражение становится результатом. Имена сохраняются между запросами.
-4. Ответ приходит в `response_<id>.json`: `ok`, `result`, `output` (всё, что напечатал `print`), `error`, `seconds`.
-
-Папка лежит рядом с логами SKSE, а не в моде: Mod Organizer 2 не показывает игре файлы, созданные в папке мода после её запуска.
-
-Запуск из папки `live_link`:
+Выполнить файл с кодом в игре:
 
 ```powershell
-python client.py "look()"
+& "$env:LOCALAPPDATA\TheElderPythonScrolls\ai\python\python.exe" "$env:LOCALAPPDATA\TheElderPythonScrolls\ai\server.py" --run script.py
 ```
 
-```powershell
-python client.py -t 90 -f script.py
-```
-
-Готовые функции: `look()` (игрок и цель под прицелом), `target()`, `scene(radius)` (все NPC, предметы, звуки и сетка путей вокруг). `radar.py` рисует `scene` картинкой.
-
-Код возврата клиента: 0 — выполнено, 1 — ошибка в коде, 2 — игра не запущена, мост выключен или прошлый запрос не забран, 3 — нет ответа или игра закрылась. При тайм-ауте клиента уже взятый код **продолжает выполняться** в игре.
-
-**Безопасность.** Пока модуль включён, любая программа этого пользователя Windows может выполнить код в игре. Поэтому он выключен по умолчанию, включается вручную в Control Center и в релиз не попадает. Код запросов работает с ограничениями песочницы `standard`: например, `ctypes` недоступен. Обходить их не нужно: чего не хватает, добавляется в ядро.
+- Код запускается с `spf` и `player`, понимает `await`, имена сохраняются между запросами, последнее выражение печатается.
+- Код возврата 0 — выполнено, 1 — ошибка или игра не отвечает.
+- Первый раз игра спросит, пускать ли `spf-developer`.
+- Изменение файлов в `lib/spf` перезагружает библиотеку и обрывает запущенное: подождите около 8 с.
+- Посмотреть на игру: действие `spf_look` или `await spf.take_screenshot("name")`.
 
 ## 3. Потоки, время и паузы
 

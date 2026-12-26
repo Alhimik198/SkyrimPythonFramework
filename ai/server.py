@@ -493,7 +493,8 @@ def check() -> str:
 
 
 def run_file(name: str, seconds: float) -> int:
-    code = sys.stdin.read() if name == "-" else Path(name).read_text(encoding="utf-8")
+    raw = sys.stdin.buffer.read() if name == "-" else Path(name).read_bytes()
+    code = raw.decode("utf-8-sig")
     game = Game("spf-developer")
     call_id = uuid.uuid4().hex[:12]
     answer = game.call("spf_run_python", {"code": code}, call_id=call_id)

@@ -125,7 +125,7 @@ async def menu(link: Link, args: dict[str, Any]) -> Reply:
 
         await sleep(0.6, pause_in_menus=False)
         image = await _picture()
-        is_open, current = backend.control_center_state()
+        is_open, current, _ = backend.control_center_state()
         text = f"The menu is {'open' if is_open else 'closed'}, tab {current or tab}."
         return Reply(text + " It takes the player's keys: hide it when you are done.", image=image)
     if what == "scripts":

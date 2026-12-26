@@ -6,6 +6,7 @@ SPF follows a **Runtime-First Architecture**: developers write, lint, and type-c
 
 ## Key Capabilities (P0 + P1 + P2 + P3 CLI Ready for Deployment)
 
+- **AI Assistant (MCP)** — any player connects their own Claude, Codex or Cursor with one button; the AI sees and plays the running game, works in the Control Center and writes scripts. See [CONNECT_AI_EN.md](docs/CONNECT_AI_EN.md).
 - **Two-DLL Isolated CPython 3.13 Boot (`SkyrimPythonFramework.dll` + `SkyrimPythonFrameworkCore.dll`)** — pure-Win32 SKSE bootstrap proxy resolves and preloads `python313.dll` from `Data/SKSE/Plugins/SkyrimPythonFramework/python/` (or INI/PATH/registry) before loading `SkyrimPythonFrameworkCore.dll`, eliminating MSVC `LNK1194` delay-load limits and silent SKSE Error 126 crashes.
 - **Game Thread Dispatcher & Safe Object Wrappers** — bounded mutation queue (`1.5 ms` frame budget), GIL-free synchronous read queries (`get_player`, `get_actor`, `get_actor_extended`, `has_perk/spell/keyword`, `get_detection_level`, `get_references_in_range`, `get_graph_var_*`, `get_inventory`), `SessionManager` generation stamps, and `FormID`/`ObjectRefHandle` validation.
 - **Universal Event Engine (`spf.events`)** — 17+ native/SKSE event sinks (`actor_hit`, `actor_activate`, `actor_action`, `quest_stage`, `crosshair_ref`, `camera_state`, `mod_event`, `menu_open_close`, etc.) + lifecycle + synthetic events, priority ordering, predicates, per-subscriber throttling, auto-spawned `async def` handlers, and microsecond handler profiling.

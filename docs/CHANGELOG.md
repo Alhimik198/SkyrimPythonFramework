@@ -2,6 +2,8 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- **AI Assistant: your own Claude, Codex or Cursor plays Skyrim and writes scripts for it.** Connect a program with one button on the new tab of the Control Center, press Allow once in the game, and it connects by itself from then on. It sees the game with numbers on people and things, walks, talks, trades, fights, works in the SPF menu and creates scripts. The tab shows every action and stops it; a movement key does so too. See `CONNECT_AI_EN.md`.
+- The Control Center starts in the language of the game until another is chosen.
 - **21 more events:** `furniture_use`, `player_cell`, `location_changed`, `weather_changed`, `open_close`, `object_grabbed`, `npc_line`, `tracked_stat`, `item_crafted` and others. Scripts need not ask again and again.
 - **The player sees better:** `player.keep_looking` / `focus` hold the view on a moving target, `ahead` tells what is in front, `marks` where things are on the screen, `until` waits for a condition. `attack` and `shoot` hold their target.
 - **Walking by keys is wiser:** slows down before sharp bends, meets stairs from their foot, opens shut doors, lets people pass, goes round where there is room. "Arrived" no longer counts on another floor. `player.blocked` tells what is in the way.

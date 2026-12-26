@@ -74,8 +74,18 @@ namespace SPF::UI
 		}
 	}
 
+	std::string Localization::CurrentCode() const
+	{
+		std::scoped_lock lk(sharedLock_);
+		return shared_;
+	}
+
 	void Localization::LoadStrings()
 	{
+		{
+			std::scoped_lock lk(sharedLock_);
+			shared_ = code_;
+		}
 		strings_.clear();
 		composed_.clear();
 		if (code_ == "en") return;

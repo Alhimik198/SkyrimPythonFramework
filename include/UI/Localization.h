@@ -1,5 +1,6 @@
 #pragma once
 
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -29,6 +30,7 @@ namespace SPF::UI
 		void                         Load();  // reads ui_settings.json and the chosen language
 		const char*                  Tr(const char* a_english);
 		const std::string&           Code() const noexcept { return code_; }
+		std::string                  CurrentCode() const;  // from any thread
 		const std::vector<Language>& Languages() const noexcept { return languages_; }
 		void                         RequestLanguage(std::string a_code);  // applied at next BeginFrame
 		void                         BeginFrame();
@@ -38,6 +40,8 @@ namespace SPF::UI
 		void LoadStrings();
 		void SaveSettings() const;
 
+		mutable std::mutex                           sharedLock_;
+		std::string                                  shared_{ "en" };  // a copy of code_ for other threads
 		std::string                                  code_{ "en" };
 		std::string                                  pending_;
 		std::vector<Language>                        languages_;

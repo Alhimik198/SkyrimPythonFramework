@@ -1,7 +1,5 @@
 # Connect an AI to Skyrim
 
-> **Draft.** This feature is not released yet. Button names and commands may change.
-
 Your Claude or another AI will be able to see the game, walk, talk, trade, fight and write scripts for you. You do not need to install Python or anything else.
 
 **You need:** Skyrim SE or AE with SPF installed, and an AI program that supports MCP. Claude Desktop, Claude Code, Codex and Cursor all do.
@@ -14,14 +12,17 @@ Reaching the main menu is enough: SPF prepares the files for the connection.
 
 ### Step 2. Connect your program
 
-**Claude Desktop**
+In the game press `Shift+F5` and open the **AI Assistant** tab. It has a button for every program that SPF has found on the computer.
 
-1. In the game press `Shift+F5`, open the **AI Assistant** tab and press **Show the extension file**.
-2. Double-click `skyrim-spf.mcpb` and press **Install**.
+- **Claude Code, Codex, Cursor:** press **Connect…**. SPF does the rest.
+- **Claude Desktop:** press **Claude Desktop**, double-click the file `skyrim-spf.mcpb` that it shows and press **Install**.
+
+Restart the AI program if it was open.
+
+<details>
+<summary>Connect by hand, or connect another program</summary>
 
 **Claude Code**
-
-On the same tab press **Copy the command** and paste it into a terminal. It looks like this:
 
 ```powershell
 claude mcp add --scope user --transport stdio skyrim -- "$env:LOCALAPPDATA\TheElderPythonScrolls\ai\python\python.exe" "$env:LOCALAPPDATA\TheElderPythonScrolls\ai\server.py"
@@ -35,7 +36,7 @@ codex mcp add skyrim -- "$env:LOCALAPPDATA\TheElderPythonScrolls\ai\python\pytho
 
 **Cursor and other programs**
 
-Press **Copy the settings** and paste the block into the MCP settings file. For Cursor it is `.cursor\mcp.json` in your user folder. `NAME` will be the name of your folder:
+Press **Copy the settings for other programs** and paste the block into the MCP settings file. For Cursor it is `.cursor\mcp.json` in your user folder. `NAME` will be the name of your folder:
 
 ```json
 {
@@ -49,11 +50,13 @@ Press **Copy the settings** and paste the block into the MCP settings file. For 
 }
 ```
 
-Restart the AI program after connecting.
+</details>
 
 ### Step 3. Allow access
 
-Load a save and write to the AI: **"Look around in Skyrim"**. The game will ask whether to let it in. Press **Allow**. It will not ask again for this program.
+Load a save and write to the AI: **"Look around in Skyrim"**. The game will ask whether to let it in. Press **Allow**.
+
+**You do this once.** From then on the program connects by itself each time you play, in any save and after updates of the mod.
 
 ## What to ask for
 
@@ -62,10 +65,11 @@ Load a save and write to the AI: **"Look around in Skyrim"**. The game will ask 
 - "Sell what I do not need, but keep the weapons."
 - "Find out why this NPC stands still."
 - "Make a script: guards greet me when I pass by."
+- "Which scripts are on? Make the fine smaller in the settings."
 
 ## Who is in control
 
-- An icon is on the screen while the AI plays.
+- While the AI plays, the top of the screen tells what it does. All its actions are listed on the AI Assistant tab.
 - Press any movement key and control returns to you.
 - **Stop** on the AI Assistant tab ends everything at once.
 - The same tab revokes a program's access or turns the assistant off.
@@ -85,11 +89,12 @@ Start with **Test the connection** on the AI Assistant tab: it names the cause.
 | What you see | What to do |
 |---|---|
 | The AI knows nothing about Skyrim | restart the AI program. In Claude Code check with `claude mcp get skyrim` |
-| "The game is not running" | start Skyrim through SKSE. The framework does not work without it |
+| "Skyrim is not running" | start Skyrim through SKSE. The framework does not work without it |
 | "Waiting for the player's permission" | load a save: the question is not shown in the main menu |
 | There was no question | open the AI Assistant tab: the program waits there, with an Allow button next to it |
 | There is no extension file | start the game with SPF once, up to the main menu |
-| The install window of Claude Desktop closed by itself | update the program, or connect with **Copy the settings** |
+| The AI stops when I press a movement key | as intended. Turn it off with "My movement keys stop it" |
+| The install window of Claude Desktop closed by itself | update the program, or press **Copy the settings for other programs** and paste them into the settings file of Claude Desktop |
 | "Busy" | another AI already controls the game. Press **Stop** and try again |
 | The game barely answers while you are in another window | set `bAlwaysActive=1` in the `[General]` section of `Skyrim.ini` |
 
@@ -97,4 +102,4 @@ Still no luck? Attach `SkyrimPythonFramework.log` from `Documents\My Games\Skyri
 
 ## Disconnect
 
-Turn the assistant off on the AI Assistant tab and remove the connection: in Claude Desktop from the list of extensions, in Claude Code with `claude mcp remove skyrim`, in Codex by deleting the `[mcp_servers.skyrim]` section from `.codex\config.toml` in your user folder.
+Clear **Assistant on** on the AI Assistant tab. To remove the connection, press **Disconnect** there, or by hand: in Claude Desktop from the list of extensions, in Claude Code with `claude mcp remove skyrim`, in Codex by deleting the `[mcp_servers.skyrim]` section from `.codex\config.toml` in your user folder.

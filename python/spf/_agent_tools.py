@@ -53,7 +53,8 @@ def _news(limit: int = 8) -> str:
         with module_owner_context(OWNER):
             _World.news = player.watch(limit=60)
         return ""
-    fresh = _World.news.read()[-limit:]
+    # Open windows are told in full elsewhere
+    fresh = [h for h in _World.news.read() if h.kind != "window"][-limit:]
     return "\nMeanwhile: " + "; ".join(h.text for h in fresh) if fresh else ""
 
 
