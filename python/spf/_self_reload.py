@@ -47,6 +47,10 @@ def remember(scripts_dir: str, settings_dir: str) -> None:
         _loaded = _seen = _stamp(_folder)
 
 
+def library_folder() -> Path | None:
+    return _folder
+
+
 def library_changed() -> bool:
     """True once the files differ from the loaded ones and nobody writes them any more."""
     global _seen, _loaded

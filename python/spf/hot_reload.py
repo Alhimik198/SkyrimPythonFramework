@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import CodeType, ModuleType
 
-from spf import events, exports, guard, module_log, module_settings, sandbox
+from spf import _self_reload, events, exports, guard, module_log, module_settings, sandbox
 from spf._backend import get_backend, module_owner_context
 from spf.behaviors import behavior_manager
 from spf.events import bus
@@ -526,6 +526,21 @@ class ModuleManager:
             parent = self._real_parents[mod_id] = real.parent.parent
         return parent
 
+    def place_for_new(self) -> Path:
+        """Where a new script belongs. Mod Organizer 2 would put it into just any mod: rather next
+        to the player's own scripts, and next to those of the framework when there are no others."""
+        parents = [self._real_parent(i, s.module_dir) for i, s in self.modules.items()]
+        library = _self_reload.library_folder()
+        own = [p for p in parents if library is None or not library.is_relative_to(p.parent)]
+        found = max(own or parents, key=(own or parents).count, default=self.scripts_dir)
+        return found if found.is_dir() else self.scripts_dir
+
+    def add_new(self, folder: Path) -> bool:
+        """Load a script that was just written, without waiting for the folders to be looked at."""
+        if folder.parent != self.scripts_dir:
+            self._outside[folder] = self._stamp(folder)
+        return self.load_module(folder, self.read_manifest(folder / "spf_module.json"))
+
     @staticmethod
     def _stamp(folder: Path) -> _Stamp:
         found = []
@@ -678,7 +693,10 @@ class ModuleManager:
         mod_dir = state.module_dir
         manifest = mod_dir / "spf_module.json"
         try:
-            if mod_dir.resolve().parent != self.scripts_dir.resolve() or not manifest.is_file():
+            # Mod Organizer 2 may resolve a new folder to the mod that it has put it into.
+            homes = (self.scripts_dir, self.scripts_dir.resolve(), *self._real_parents.values())
+            ours = mod_dir.parent in homes or mod_dir.resolve().parent in homes
+            if not ours or not manifest.is_file():
                 return False, f"refusing to delete '{mod_dir}': not a module folder"
         except OSError as exc:
             return False, str(exc)

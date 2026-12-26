@@ -162,8 +162,15 @@ class Game:
 
 
 def _sections(text: str) -> list[tuple[str, str]]:
-    parts = re.split(r"(?m)^(#{1,4} .+)$", text)
-    return [(parts[i].strip("# "), parts[i + 1].strip()) for i in range(1, len(parts) - 1, 2)]
+    out: list[tuple[str, list[str]]] = []
+    code = False
+    for line in text.splitlines():
+        code ^= line.lstrip().startswith("```")  # a comment in an example is no heading
+        if not code and re.match(r"#{1,4} ", line):
+            out.append((line.strip("# "), []))
+        elif out:
+            out[-1][1].append(line)
+    return [(title, "\n".join(body).strip()) for title, body in out]
 
 
 def search_manual(query: str, section: str = "") -> str:

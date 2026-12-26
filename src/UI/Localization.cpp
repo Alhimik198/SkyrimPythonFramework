@@ -1,5 +1,6 @@
 #include "UI/Localization.h"
 #include "Core/Paths.h"
+#include "Core/StringUtils.h"
 
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -20,6 +21,25 @@ namespace SPF::UI
 		}
 	}
 
+	namespace
+	{
+		/// Until the player chooses: the language the game itself is in, if there is a file for it.
+		std::string LanguageOfGame()
+		{
+			static constexpr std::array<std::pair<std::string_view, std::string_view>, 11> kCodes{ {
+				{ "russian", "ru" }, { "german", "de" }, { "french", "fr" }, { "spanish", "es" }, { "italian", "it" }, { "polish", "pl" },
+				{ "czech", "cs" }, { "japanese", "ja" }, { "chinese", "zh" }, { "portuguese", "pt" }, { "ukrainian", "uk" }
+			} };
+			const auto* ini = RE::INISettingCollection::GetSingleton();
+			auto*       setting = ini ? const_cast<RE::INISettingCollection*>(ini)->GetSetting("sLanguage:General") : nullptr;
+			const auto* name = setting && setting->GetType() == RE::Setting::Type::kString ? setting->GetString() : nullptr;
+			if (!name) return "en";
+			const auto low = Core::ToLowerAscii(std::string_view(name));
+			const auto it = std::ranges::find(kCodes, std::string_view(low), &std::pair<std::string_view, std::string_view>::first);
+			return it == kCodes.end() ? "en" : std::string(it->second);
+		}
+	}
+
 	Localization& Localization::Get()
 	{
 		static Localization inst;
@@ -29,10 +49,10 @@ namespace SPF::UI
 	void Localization::Load()
 	{
 		const auto settings = ReadJson(SettingsPath());
-		if (settings.is_object()) {
-			code_ = settings.value("language", "en");
-		}
 		ScanLanguages();
+		code_ = settings.is_object() ? settings.value("language", "") : "";
+		if (code_.empty()) code_ = LanguageOfGame();
+		if (std::ranges::none_of(languages_, [&](const Language& l) { return l.code == code_; })) code_ = "en";
 		LoadStrings();
 	}
 

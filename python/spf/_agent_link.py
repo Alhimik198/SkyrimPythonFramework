@@ -204,7 +204,11 @@ class Link:
         if self.access.waiting() and not self._asking:
             self._asking = True
             task = task_runner.spawn(self._ask(), owner=OWNER, name="ai.ask", session_bound=False)
-            task.add_done_callback(lambda _: setattr(self, "_asking", False))
+            task.add_done_callback(
+                lambda _: scheduler.after(  # not at once: a failure must not repeat every frame
+                    2.0, lambda: setattr(self, "_asking", False), owner=OWNER, pause_in_menus=False
+                )
+            )
 
     async def _ask(self) -> None:
         from spf._player_ui import _LOADING, get_ui
@@ -449,7 +453,9 @@ def _say(english: str, russian: str) -> str:
         if not code:
             if not get_backend().get_session_info().get("in_game"):
                 return english  # the game answers questions only when a save is loaded
-            code = str(get_backend().get_ini_setting("sLanguage:General") or "")[:2]
+            from spf.facts import get_ini_setting
+
+            code = str(get_ini_setting("sLanguage:General") or "")[:2]
         _russian = code.casefold() == "ru"
     return russian if _russian else english
 

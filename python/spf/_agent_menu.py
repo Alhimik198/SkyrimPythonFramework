@@ -193,8 +193,8 @@ async def script(link: Link, args: dict[str, Any]) -> Reply:
         script_id = str(args["script"])
         if not _ID.fullmatch(script_id) or script_id in manager.modules:
             raise ValueError("`script` must be a new id of small Latin letters, digits and _")
-        folder, text = manager.scripts_dir / script_id, str(args["text"])
-        if folder.exists():
+        folder, text = manager.place_for_new() / script_id, str(args["text"])
+        if folder.exists() or (manager.scripts_dir / script_id).exists():
             raise ValueError(f"the folder {script_id} exists already")
         _check(Path("main.py"), text)
         folder.mkdir(parents=True)
@@ -210,7 +210,7 @@ async def script(link: Link, args: dict[str, Any]) -> Reply:
         (folder / "main.py").write_text(text, encoding="utf-8")
         path = folder / "spf_module.json"
         path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-        ok = manager.load_module(folder, manager.read_manifest(path))
+        ok = manager.add_new(folder)
         return await _outcome(manager, script_id, ok, f"Created in {_real(path).parent}")
     script_id = _known(str(args["script"]))
     folder = manager.modules[script_id].module_dir

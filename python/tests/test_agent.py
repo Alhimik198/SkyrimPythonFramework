@@ -450,3 +450,27 @@ def test_connects_cursor_and_keeps_its_settings(tmp_path, monkeypatch):
     path.write_text("{broken", encoding="utf-8")
     assert "Nothing was changed" in server.connect("cursor")
     assert path.read_text(encoding="utf-8") == "{broken"
+
+
+def test_manual_does_not_take_code_for_headings():
+    server = server_module()
+    found = server._sections("# One\ntext\n```python\n# not a heading\n```\n## Two\nmore")
+    assert [title for title, _ in found] == ["One", "Two"]
+
+
+def test_new_script_goes_to_the_players_own(scripts, tmp_path, monkeypatch):
+    from spf import _self_reload
+
+    manager = runtime_loop.get_module_manager()
+    own, theirs = tmp_path / "PyScr" / "PythonScripts", tmp_path / "SPF" / "PythonScripts"
+    own.mkdir(parents=True)
+    theirs.mkdir(parents=True)
+    scripts("spf_script", what="create", script="one", text="x = 1\n")
+    scripts("spf_script", what="create", script="two", text="x = 1\n")
+    manager._real_parents.update(one=theirs, two=own)
+    monkeypatch.setattr(_self_reload, "_folder", tmp_path / "SPF" / "SKSE" / "lib" / "spf")
+    assert manager.place_for_new() == own
+    made = scripts("spf_script", what="create", script="three", text="x = 1\n")
+    assert made["ok"] and (own / "three" / "main.py").is_file()
+    assert scripts("spf_script", what="delete", script="three")["ok"]
+    assert not (own / "three").exists()

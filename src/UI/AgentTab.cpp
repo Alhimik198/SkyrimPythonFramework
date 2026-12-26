@@ -112,8 +112,10 @@ namespace SPF::UI::AgentTab
 			}
 			G::TextWrapped("%s", T("Press a button once. After that the program connects by itself, each time you play."));
 			G::BeginDisabled(state.busy);
+			bool first = true;
 			for (const auto& app : state.apps) {
 				if (!app.found) continue;
+				if (!std::exchange(first, false)) G::SameLine(0.0f, 16.0f);
 				G::PushID(app.id.c_str());
 				if (app.id == "claude-desktop") {
 					if (G::Button("Claude Desktop")) setup->ShowExtension();
