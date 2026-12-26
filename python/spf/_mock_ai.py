@@ -27,6 +27,9 @@ class InMemoryAiMixin:
         self.recent_sounds: list[dict[str, Any]] = []
         self.nav_path: dict[str, Any] | None = None  # None = a straight way
         self.navmesh: list[float] = []
+        self.held_look = 0
+        self.ray_hit: dict[str, Any] = {}  # laid over a free way
+        self.marks: list[dict[str, Any]] = []
         self.hostility: dict[tuple[int, int], bool] = {}
         self.ui_state: dict[str, Any] = {
             "paused": False,
@@ -613,6 +616,21 @@ class InMemoryAiMixin:
 
     def player_look(self, yaw: float, pitch: float, glide: float) -> bool:
         return self._record_ai("player_look", yaw, pitch, glide)
+
+    def player_hold_look(self, ref_id: int, glide: float, seconds: float) -> bool:
+        self.held_look = int(ref_id)
+        return self._record_ai("player_hold_look", ref_id, glide, seconds)
+
+    def player_held_look(self) -> int:
+        return self.held_look
+
+    def cast_rays(self, rays: list[list[float]], layer: int) -> list[dict[str, Any]] | None:
+        self._record_ai("cast_rays", rays, layer)
+        free = {"hit": False, "distance": 0.0, "ref_id": 0, "layer": -1, "normal": {}}
+        return [{**free, "pos": dict(zip("xyz", r[3:], strict=True)), **self.ray_hit} for r in rays]
+
+    def player_marks(self, refs: list[int]) -> list[dict[str, Any]] | None:
+        return [dict(m) for m in self.marks if m["ref_id"] in refs]
 
     def player_view(self, first: bool) -> bool:
         return self._record_ai("player_view", first)

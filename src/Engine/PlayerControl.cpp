@@ -3,7 +3,6 @@
 #include "Engine/GameThreadDispatcher.h"
 #include "Engine/ObjectHandle.h"
 
-#include <numbers>
 #include <queue>
 #include <unordered_map>
 
@@ -222,99 +221,6 @@ namespace SPF::Engine::PlayerControl
 			const auto menu = OpenMenu(a_menu);
 			if (!menu || !menu->uiMovie) return false;
 			return menu->uiMovie->SetVariable(a_path.c_str(), ToGfx({ a_value }).front());
-		});
-	}
-
-	namespace
-	{
-		struct Glide  // touched on the main thread only
-		{
-			bool                                  on{ false };
-			float                                 yaw{ 0.0f }, pitch{ 0.0f }, time{ 0.0f };
-			float                                 yawSpeed{ 0.0f }, pitchSpeed{ 0.0f };
-			std::chrono::steady_clock::time_point last, began;
-		} g_glide;
-
-		bool Turn(float a_yaw, float a_pitch)
-		{
-			auto* player = RE::PlayerCharacter::GetSingleton();
-			auto* camera = RE::PlayerCamera::GetSingleton();
-			if (!player || !player->Is3DLoaded()) return false;
-			player->SetHeading(a_yaw);
-			player->SetLooking(std::clamp(a_pitch, -1.5f, 1.5f));
-			// With the weapon put away the camera turns around the player on its own.
-			if (camera && camera->currentState && camera->currentState->id == RE::CameraState::kThirdPerson) {
-				static_cast<RE::ThirdPersonState*>(camera->currentState.get())->freeRotation = {};
-			}
-			return true;
-		}
-
-		/// The part of the way left after a_dt for a critically damped spring; it starts and stops softly.
-		float Ease(float a_left, float& a_speed, float a_time, float a_dt)
-		{
-			const float w = 2.0f / a_time;
-			const float decay = std::exp(-w * a_dt);
-			const float drift = (a_speed + w * a_left) * a_dt;
-			const float left = (a_left + drift) * decay;
-			a_speed = (a_speed - w * drift) * decay;
-			return left;
-		}
-	}
-
-	bool Look(float a_yaw, float a_pitch, float a_glide)
-	{
-		if (!std::isfinite(a_yaw) || !std::isfinite(a_pitch) || !std::isfinite(a_glide)) return false;
-		return Try("PlayerLook", [=]() {
-			if (a_glide <= 0.0f) {
-				g_glide.on = false;
-				return Turn(a_yaw, a_pitch);
-			}
-			const auto* player = RE::PlayerCharacter::GetSingleton();
-			if (!player || !player->Is3DLoaded()) return false;
-			const auto now = std::chrono::steady_clock::now();
-			if (!g_glide.on) {
-				g_glide = {};
-				g_glide.on = true;
-				g_glide.last = now;
-			}
-			g_glide.began = now;
-			g_glide.yaw = a_yaw;
-			g_glide.pitch = std::clamp(a_pitch, -1.5f, 1.5f);
-			g_glide.time = std::clamp(a_glide, 0.02f, 2.0f);
-			return true;
-		});
-	}
-
-	void GlideOnFrame()
-	{
-		if (!g_glide.on) return;
-		const auto  now = std::chrono::steady_clock::now();
-		const float dt = std::min(std::chrono::duration<float>(now - g_glide.last).count(), 0.1f);
-		g_glide.last = now;
-		const auto* player = RE::PlayerCharacter::GetSingleton();
-		auto*       ui = RE::UI::GetSingleton();
-		if (!player || !player->Is3DLoaded() || now - g_glide.began > std::chrono::seconds(8)) {
-			g_glide.on = false;
-			return;
-		}
-		if (dt <= 0.0f || ui && ui->GameIsPaused()) return;
-		// How far the view still is from where it should look, the short way round.
-		const float yawLeft = std::remainder(player->GetAngleZ() - g_glide.yaw, 2.0f * std::numbers::pi_v<float>);
-		const float pitchLeft = player->GetAngleX() - g_glide.pitch;
-		const float yaw = Ease(yawLeft, g_glide.yawSpeed, g_glide.time, dt);
-		const float pitch = Ease(pitchLeft, g_glide.pitchSpeed, g_glide.time, dt);
-		Turn(g_glide.yaw + yaw, g_glide.pitch + pitch);
-		if (std::abs(yaw) < 0.002f && std::abs(pitch) < 0.002f) g_glide.on = false;
-	}
-
-	bool SetFirstPerson(bool a_first)
-	{
-		return Try("PlayerView", [a_first]() {
-			auto* camera = RE::PlayerCamera::GetSingleton();
-			if (!camera) return false;
-			if (a_first) camera->ForceFirstPerson();
-			else camera->ForceThirdPerson();
-			return true;
 		});
 	}
 

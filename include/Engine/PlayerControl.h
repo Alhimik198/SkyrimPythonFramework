@@ -8,7 +8,7 @@
 
 namespace SPF::Engine::PlayerControl
 {
-	// What the player sees and presses: open menus, message boxes, talks, item lists, the view.
+	// What the player sees and presses: open menus, message boxes, talks, item lists, game speed.
 	// Queries run on the game thread, which also works while a menu pauses the game.
 
 	struct Topic
@@ -69,11 +69,6 @@ namespace SPF::Engine::PlayerControl
 	Value GetMenuValue(std::string a_menu, std::string a_path);
 	bool  SetMenuValue(std::string a_menu, std::string a_path, Arg a_value);
 
-	/// Turns the player and the camera behind; radians, pitch down is positive. With a_glide the
-	/// view gets there smoothly, frame by frame, in about three times that many seconds.
-	bool Look(float a_yaw, float a_pitch, float a_glide);
-	void GlideOnFrame();  // on the main thread, once a frame
-	bool SetFirstPerson(bool a_first);
 	bool SetGameSpeed(float a_multiplier);
 
 	/// Load doors to pass, in order, to get from one reference to another; empty when both are in

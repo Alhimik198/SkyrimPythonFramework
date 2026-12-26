@@ -5,6 +5,7 @@
 #include "Engine/NpcControl.h"
 #include "Engine/Observe.h"
 #include "Engine/PlayerControl.h"
+#include "Engine/PlayerView.h"
 #include "Engine/Question.h"
 #include "Engine/StolenItems.h"
 #include "Engine/Subtitles.h"
@@ -634,8 +635,55 @@ namespace SPF::Runtime
 		a_m.def("ask_question", &SPF::Engine::Question::Show, Released());
 		a_m.def("player_open_container", &Pc::OpenContainer, Released());
 		a_m.def("player_open_barter", &Pc::OpenBarter, Released());
-		a_m.def("player_look", &Pc::Look, Released());
-		a_m.def("player_view", &Pc::SetFirstPerson, Released());
+		namespace View = SPF::Engine::PlayerView;
+		a_m.def("player_look", &View::Look, Released());
+		a_m.def("player_hold_look", &View::Hold, Released());
+		a_m.def("player_held_look", &View::Held);
+		a_m.def("player_view", &View::SetFirstPerson, Released());
+		a_m.def("cast_rays", [](const std::vector<std::array<float, 6>>& a_rays, int a_layer) -> py::object {
+			std::vector<View::Ray> rays;
+			for (const auto& r : a_rays) rays.push_back({ { r[0], r[1], r[2] }, { r[3], r[4], r[5] } });
+			std::optional<std::vector<View::Hit>> res;
+			{
+				SPF::Runtime::WorkerRelease release;
+				res = View::CastRays(std::move(rays), a_layer);
+			}
+			if (!res) return py::none();
+			py::list out;
+			for (const auto& h : *res) {
+				py::dict d;
+				d["hit"] = h.hit;
+				d["pos"] = PointToDict(h.pos);
+				d["normal"] = PointToDict(h.normal);
+				d["distance"] = h.distance;
+				d["ref_id"] = h.refId;
+				d["layer"] = h.layer;
+				out.append(d);
+			}
+			return out;
+		});
+		a_m.def("player_marks", [](std::vector<RE::FormID> a_refs) -> py::object {
+			std::optional<std::vector<View::Mark>> res;
+			{
+				SPF::Runtime::WorkerRelease release;
+				res = View::GetMarks(std::move(a_refs));
+			}
+			if (!res) return py::none();
+			py::list out;
+			for (const auto& m : *res) {
+				py::dict d;
+				d["ref_id"] = m.refId;
+				d["pos"] = PointToDict(m.pos);
+				d["x"] = m.x;
+				d["y"] = m.y;
+				d["distance"] = m.distance;
+				d["on_screen"] = m.onScreen;
+				d["visible"] = m.visible;
+				d["behind"] = m.behind;
+				out.append(d);
+			}
+			return out;
+		});
 		a_m.def("player_game_speed", &Pc::SetGameSpeed, Released());
 		a_m.def("player_control_key", &Pc::GetControlKey, Released());
 		a_m.def("find_door_route", [](std::uint32_t a_from, std::uint32_t a_to) -> py::object {

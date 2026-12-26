@@ -3,6 +3,8 @@
 
 ## Unreleased — The Elder Python Scrolls
 - **21 more events:** `furniture_use`, `player_cell`, `location_changed`, `weather_changed`, `open_close`, `object_grabbed`, `npc_line`, `tracked_stat`, `item_crafted` and others. Scripts need not ask again and again.
+- **The player sees better:** `player.keep_looking` / `focus` hold the view on a moving target, `ahead` tells what is in front, `marks` where things are on the screen, `until` waits for a condition. `attack` and `shoot` hold their target.
+- `spf.cast_ray` / `cast_rays`: what a straight way meets first, for sight, things or a walking body.
 - `skill_up` tells the skill by the name that functions take (`OneHanded`), and `name` in the language of the game.
 - `run_console` does not wait: commands that load a cell (`coc`) no longer look failed.
 - `spf.facts`: `get_relations` (family), `get_vendor` (shop and hours), `get_combat_allies`, `get_ground_height`, settings of the game and the INI, `save_game` / `load_game`, `run_console`.

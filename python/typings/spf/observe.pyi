@@ -57,4 +57,27 @@ def find_path(
 def get_navmesh(
     center: int | Sequence[float] | Vec3 = PLAYER_FORM_ID, radius: float = 1500.0
 ) -> list[tuple[Vec3, Vec3, Vec3]] | None: ...
+
+RAY_LAYERS = ...
+
+@dataclass(frozen=True, slots=True)
+class RayHit:
+    hit: bool
+    pos: Vec3
+    normal: Vec3
+    distance: float
+    ref_id: int
+    layer: int
+
+    def __bool__(self) -> bool: ...
+
+def cast_rays(
+    rays: Iterable[tuple[int | Sequence[float] | Vec3, int | Sequence[float] | Vec3]],
+    what: str | int = "sight",
+) -> list[RayHit] | None: ...
+def cast_ray(
+    start: int | Sequence[float] | Vec3,
+    end: int | Sequence[float] | Vec3,
+    what: str | int = "sight",
+) -> RayHit | None: ...
 async def take_screenshot(name: str = "", max_width: int = 1280) -> Path | None: ...

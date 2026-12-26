@@ -3,6 +3,7 @@
 #include "Engine/MoreEvents.h"
 #include "Engine/NpcControl.h"
 #include "Engine/PlayerControl.h"
+#include "Engine/PlayerView.h"
 #include "Engine/ProjectileWatcher.h"
 #include "Engine/Question.h"
 #include "Engine/Subtitles.h"
@@ -2424,7 +2425,7 @@ namespace SPF::UI
 		Engine::ProjectileWatcher::GetSingleton()->OnFrame();
 		Engine::NpcControl::GetSingleton()->OnFrame();
 		Engine::GameApi::OnFrame();
-		Engine::PlayerControl::GlideOnFrame();
+		Engine::PlayerView::OnFrame();
 		auto* self = GetSingleton();
 		self->MarkDirectInputAlive();
 		ScopedQueueHookGuard guard(self->inQueueHookDepth_);

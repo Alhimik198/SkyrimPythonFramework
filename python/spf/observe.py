@@ -165,6 +165,60 @@ def get_navmesh(
     return [(corners[i], corners[i + 1], corners[i + 2]) for i in range(0, len(corners), 3)]
 
 
+RAY_LAYERS = {"sight": 41, "item": 40, "body": 30, "camera": 39, "projectile": 6}
+"""What `cast_ray` can stand for: the numbers are collision layers of the game."""
+
+
+@dataclass(frozen=True, slots=True)
+class RayHit:
+    """Where a ray ended. Not `hit`: the way is free, `pos` is its end."""
+
+    hit: bool
+    pos: Vec3
+    normal: Vec3
+    distance: float
+    ref_id: int  # 0: the ground, or a thing that is no reference
+    layer: int  # collision layer of what was hit, -1 for none
+
+    def __bool__(self) -> bool:
+        return self.hit
+
+
+def cast_rays(
+    rays: Iterable[tuple[int | Sequence[float] | Vec3, int | Sequence[float] | Vec3]],
+    what: str | int = "sight",
+) -> list[RayHit] | None:
+    """What each straight way (start, end) meets first. All in one frame, so many cost as one.
+
+    `what` goes along the way: "sight", "item" (also meets people and small things), "body" (a
+    walking person), "camera", "projectile", or the number of a collision layer. The player is
+    passed through. A FormID stands for its position, which is on the ground: for people give a
+    point. None when the game did not answer or a reference is unknown.
+    """
+    layer = RAY_LAYERS[what] if isinstance(what, str) else int(what)
+    ways = []
+    for start, end in rays:
+        a, b = _point(start), _point(end)
+        if a is None or b is None:
+            return None
+        ways.append([*a, *b])
+    raw = get_backend().cast_rays(ways, layer)
+    if raw is None:
+        return None
+    points = ("pos", "normal")
+    return [RayHit(**{**r, **{key: Vec3.from_dict(r[key]) for key in points}}) for r in raw]
+
+
+def cast_ray(
+    start: int | Sequence[float] | Vec3,
+    end: int | Sequence[float] | Vec3,
+    what: str | int = "sight",
+) -> RayHit | None:
+    """What a straight way meets first; see `cast_rays`."""
+    found = cast_rays([(start, end)], what)
+    return found[0] if found else None
+
+
 async def take_screenshot(name: str = "", max_width: int = 1280) -> Path | None:
     """Save what is on the game's screen as a JPEG and return its path, or None when it failed.
 

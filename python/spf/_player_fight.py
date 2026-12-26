@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import time
+from contextlib import nullcontext
 
 from spf._player_keys import holding, key_of, press
 from spf._player_sight import Place, _flat, _spot, find, look_at
 from spf._player_ui import _wait, get_ui
+from spf._player_view import focus
 from spf._player_walk import go
 from spf.api import get_actor, get_actor_extended, get_player, get_references_in_range
 from spf.events import bus
@@ -68,11 +70,15 @@ async def attack(target: Place | None = None, *, times: int = 1, power: bool = F
         return False
     if isinstance(target, str):
         target = find(target)
-    with _Deeds(*_SWINGS) as deeds:
+    if target is not None and not await look_at(target):
+        return False
+    # A foe does not stand still: the view stays on it through the whole swing.
+    hold = focus(target) if isinstance(target, int) else nullcontext()
+    with hold, _Deeds(*_SWINGS) as deeds:
         for _ in range(max(1, times)):
             before = deeds.count
             for _ in range(3):  # a press while the last swing still ends is lost
-                if target is not None and not await look_at(target):
+                if target is not None and _spot(target) is None:
                     return False
                 await press("attack", 0.7 if power else 0.1)  # a tap of one frame does nothing
                 if await deeds.reach(before + 1, 0.9):
@@ -139,7 +145,8 @@ async def shoot(target: Place | None = None, *, draw_time: float = 1.6) -> bool:
         target = find(target)
     if not await _draw() or not (key := key_of("attack")):
         return False
-    with _Deeds("bow_release") as deeds:
+    hold = focus(target) if isinstance(target, int) else nullcontext()
+    with hold, _Deeds("bow_release") as deeds:
         with holding(key):
             await _wait(max(0.3, draw_time - 0.4))
             if target is not None:

@@ -517,6 +517,7 @@ file = await spf.take_screenshot("before")           # Path | None, in an async 
 - Do not make a seated NPC take an item with `activate_ref(item, npc)`: the game plays a standing pick-up move and throws the NPC off a bar stool, leaving it squeezed in the air. Hide the item with `set_disabled` and give it with `add_item`.
 - Several clips play at once and are blended. To see whether a dance goes on, look for its file name in `clip.animation`; loops never have `finished`.
 - `get_recent_sounds` starts listening with its first call, so that one returns almost nothing. It stops a minute after the last call. No music; `name` is often empty because the game does not keep editor IDs, `descriptor_id` remains.
+- `spf.cast_ray(start, end, "sight")`: what a straight way meets first: `ref_id`, `pos`, `distance`, `normal`; false when the way is free. Kinds: `"sight"`, `"item"` (also people and small things), `"body"` (a walking person), `"projectile"`. For many rays use `cast_rays`: they fit in one frame.
 - `find_path` checks the navmesh of the loaded area. It is a rough answer to "can the NPC get there": it sees neither locked doors nor moved objects, and the NPC may take another way. It is not free: do not call it every frame.
 - `get_navmesh(center, radius)` returns the walkable triangles, for your own maps.
 - Pictures go to `SPF_Screenshots` next to the SKSE logs; nothing deletes them. A repeated name replaces the picture. The picture is what the game shows, usually with the interface.
@@ -866,6 +867,10 @@ async def evening() -> None:
 - `await go_through(door)`: pass a door and wait for the loading. `await use(ref)`: walk up and activate.
 - `await look_at(target)`: turn the view to a face, a thing or a point. `look(yaw, pitch)`: the same in radians, at once; `glide=0.2` turns smoothly, in about three times that many seconds. `set_first_person(True)`: first person view.
 
+- `keep_looking(target)`: keep the view on a target while it and the player move; `stop_looking()` lets go. `with player.focus(target):` does so inside a block. `look`, `look_at` and `go` still turn the view, and half a second later it returns to the target. `attack` and `shoot` hold their target themselves.
+- `ahead(1000)`: what the middle of the screen looks at: `ref_id`, `distance`, `pos`; false when the way is free.
+- `marks()`: what is seen on the screen and where: `number`, `name`, `form_id`, `x` and `y` from 0 to 1 from the top left corner. Things behind a wall are left out, `hidden=True` adds them. With `spf.take_screenshot()` it tells what is on the picture.
+- `await until(condition, 5)`: wait until a function gives something true, e.g. `await player.until(lambda: "Crafting Menu" in player.get_ui().menus)`. Better than a pause of a guessed length.
 - `look_around(1500)`: what is nearby: people, doors, containers, seats, plants, items. Each entry has `name`, `form_id`, `kind`, `distance`, `side` (`ahead`, `left`, `behind right`...), `in_sight` and `note` (`locked`, `sitting`, `fighting`, `dead`). `print(...)` gives a readable list, `.of("door")` keeps one kind. `in_sight` is checked only for what lies ahead.
 
 - `go(…, shake_off=True)`: enemies on the way give up the chase. In a fight the AI leads the player at a crawl, six times slower. A long way is one order: `await go(door_in_another_town, timeout=600, shake_off=True)`.

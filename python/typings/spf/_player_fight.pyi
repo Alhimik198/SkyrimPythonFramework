@@ -2,9 +2,11 @@
 # ruff: noqa
 from __future__ import annotations
 import time
+from contextlib import nullcontext
 from spf._player_keys import holding, key_of, press
 from spf._player_sight import Place, _flat, _spot, find, look_at
 from spf._player_ui import _wait, get_ui
+from spf._player_view import focus
 from spf._player_walk import go
 from spf.api import get_actor, get_actor_extended, get_player, get_references_in_range
 from spf.events import bus
