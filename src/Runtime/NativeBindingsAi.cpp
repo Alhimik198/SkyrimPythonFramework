@@ -594,21 +594,36 @@ namespace SPF::Runtime
 			}
 			return out;
 		});
-		a_m.def("get_vendor", [](std::uint32_t a_actor) -> py::object {
+		const auto vendorToPy = [](const Facts::Vendor& a_vendor) {
+			py::dict d;
+			d["faction_form_id"] = a_vendor.factionId;
+			d["chest_id"] = a_vendor.chestId;
+			d["opens"] = a_vendor.opens;
+			d["closes"] = a_vendor.closes;
+			d["buys_stolen"] = a_vendor.buysStolen;
+			d["chest_cell_id"] = a_vendor.chestCellId;
+			return d;
+		};
+		a_m.def("get_vendor", [vendorToPy](std::uint32_t a_actor) -> py::object {
 			std::optional<Facts::Vendor> res;
 			{
 				SPF::Runtime::WorkerRelease release;
 				res = Facts::GetVendor(a_actor);
 			}
-			if (!res) return py::none();
-			py::dict d;
-			d["faction_form_id"] = res->factionId;
-			d["chest_id"] = res->chestId;
-			d["opens"] = res->opens;
-			d["closes"] = res->closes;
-			d["buys_stolen"] = res->buysStolen;
-			return d;
+			return res ? py::object(vendorToPy(*res)) : py::none();
 		});
+		a_m.def("list_vendors", [vendorToPy]() -> py::object {
+			std::optional<std::vector<Facts::Vendor>> res;
+			{
+				SPF::Runtime::WorkerRelease release;
+				res = Facts::ListVendors();
+			}
+			if (!res) return py::none();
+			py::list out;
+			for (const auto& one : *res) out.append(vendorToPy(one));
+			return out;
+		});
+		a_m.def("vendor_takes", &Facts::VendorTakes, Released());
 		a_m.def("get_combat_group", &Facts::GetCombatGroup, Released());
 		a_m.def("get_ground_height", &Facts::GetGroundHeight, Released());
 		a_m.def("get_setting", [](const std::string& a_name, bool a_ini) -> py::object {

@@ -22,8 +22,13 @@ namespace SPF::Engine::WorldFacts
 		RE::FormID    factionId{ 0 }, chestId{ 0 };
 		std::uint16_t opens{ 0 }, closes{ 0 };
 		bool          buysStolen{ false };
+		RE::FormID    chestCellId{ 0 };  // the place the goods are kept, the shop itself as a rule
 	};
 	std::optional<Vendor> GetVendor(RE::FormID a_actor);
+	/// Every merchant faction of the game that keeps its goods in a chest.
+	std::optional<std::vector<Vendor>> ListVendors();
+	/// Whether the merchants of this faction trade in such things.
+	std::optional<bool> VendorTakes(RE::FormID a_faction, RE::FormID a_item);
 
 	std::optional<std::vector<RE::FormID>> GetCombatGroup(RE::FormID a_actor);
 	std::optional<float>                   GetGroundHeight(float a_x, float a_y, float a_z);

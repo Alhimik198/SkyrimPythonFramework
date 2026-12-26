@@ -16,10 +16,12 @@ __all__ = [
     "get_ini_setting",
     "get_relations",
     "get_vendor",
+    "list_vendors",
     "load_game",
     "run_console",
     "save_game",
     "set_game_setting",
+    "vendor_takes",
 ]
 
 
@@ -46,6 +48,7 @@ class Vendor:
     opens: int
     closes: int
     buys_stolen: bool
+    chest_cell_id: int = 0  # where the goods are kept: the shop itself, as a rule
 
     def is_open(self, hour: float) -> bool:
         if self.opens == self.closes:
@@ -65,6 +68,16 @@ def get_vendor(actor_id: int) -> Vendor | None:
     """The shop of an NPC, or `None` when they do not trade."""
     raw = get_backend().get_vendor(int(actor_id))
     return None if raw is None else Vendor(**raw)
+
+
+def list_vendors() -> list[Vendor]:
+    """All shops of the game, loaded or not. Read it once: it goes through every faction."""
+    return [Vendor(**one) for one in get_backend().list_vendors() or ()]
+
+
+def vendor_takes(faction_form_id: int, item_id: int) -> bool:
+    """Whether a merchant of this faction trades in such things: a smith does not take potions."""
+    return bool(get_backend().vendor_takes(int(faction_form_id), int(item_id)))
 
 
 def get_combat_allies(actor_id: int) -> list[int]:

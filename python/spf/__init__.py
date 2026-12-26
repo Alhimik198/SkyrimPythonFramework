@@ -259,10 +259,12 @@ from spf.facts import (
     get_ini_setting,
     get_relations,
     get_vendor,
+    list_vendors,
     load_game,
     run_console,
     save_game,
     set_game_setting,
+    vendor_takes,
 )
 from spf.items import drop_item, move_item
 from spf.mechanics import (
@@ -517,6 +519,8 @@ __all__ = [
     "get_ini_setting",
     "get_relations",
     "get_vendor",
+    "list_vendors",
+    "vendor_takes",
     "load_game",
     "run_console",
     "save_game",

@@ -49,6 +49,7 @@ class InMemoryAiMixin:
         self.menu_items: dict[str, list[dict[str, Any]]] = {}
         self.relations: dict[int, list[dict[str, Any]]] = {}
         self.vendors: dict[int, dict[str, Any]] = {}
+        self.vendor_refuses: set[tuple[int, int]] = set()
         self.settings: dict[str, Any] = {}
         self.stolen_items: dict[int, list[dict[str, Any]]] = {}
         self.menu_values: dict[str, Any] = {}
@@ -626,6 +627,12 @@ class InMemoryAiMixin:
 
     def get_vendor(self, actor: int) -> dict[str, Any] | None:
         return self.vendors.get(actor)
+
+    def list_vendors(self) -> list[dict[str, Any]] | None:
+        return list({v["faction_form_id"]: v for v in self.vendors.values()}.values())
+
+    def vendor_takes(self, faction: int, item: int) -> bool | None:
+        return (faction, item) not in self.vendor_refuses
 
     def get_combat_group(self, actor: int) -> list[int] | None:
         return []

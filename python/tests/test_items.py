@@ -43,3 +43,17 @@ def test_player_drops(isolated_spf_runtime: Any) -> None:
     assert spf.player.drop(SWORD)
     assert not spf.player.drop(0x777)
     assert spf.move_item(spf.PLAYER_FORM_ID, CHEST, SWORD, 0) == 0
+
+
+def test_shops_and_what_they_take(isolated_spf_runtime: Any) -> None:
+    shop = {
+        "faction_form_id": 0x51,
+        "chest_id": 0x52,
+        "opens": 8,
+        "closes": 20,
+        "buys_stolen": False,
+    }
+    isolated_spf_runtime.vendors = {1: shop, 2: dict(shop)}
+    isolated_spf_runtime.vendor_refuses.add((0x51, KEY))
+    assert [(v.chest_id, v.chest_cell_id) for v in spf.list_vendors()] == [(0x52, 0)]
+    assert spf.vendor_takes(0x51, SWORD) and not spf.vendor_takes(0x51, KEY)

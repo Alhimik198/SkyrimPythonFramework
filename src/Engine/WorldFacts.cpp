@@ -68,16 +68,60 @@ namespace SPF::Engine::WorldFacts
 		});
 	}
 
+	namespace
+	{
+		Vendor Describe(const RE::TESFaction* a_faction)
+		{
+			const auto& data = a_faction->vendorData;
+			const auto* chest = data.merchantContainer;
+			const auto* cell = chest ? chest->GetParentCell() : nullptr;
+			if (chest && !cell) cell = const_cast<RE::TESObjectREFR*>(chest)->GetSaveParentCell();
+			return Vendor{ a_faction->GetFormID(), chest ? chest->GetFormID() : 0, data.vendorValues.startHour,
+				data.vendorValues.endHour, data.vendorValues.buysStolen, cell ? cell->GetFormID() : 0 };
+		}
+	}
+
 	std::optional<Vendor> GetVendor(RE::FormID a_actor)
 	{
 		return Ask<std::optional<Vendor>>("GetVendor", [a_actor]() -> std::optional<Vendor> {
 			auto*       actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actor);
 			const auto* faction = actor ? actor->GetVendorFaction() : nullptr;
 			if (!faction) return std::nullopt;
-			const auto& data = faction->vendorData;
-			return Vendor{ faction->GetFormID(), data.merchantContainer ? data.merchantContainer->GetFormID() : 0,
-				data.vendorValues.startHour, data.vendorValues.endHour, data.vendorValues.buysStolen };
+			return Describe(faction);
 		}).value_or(std::nullopt);
+	}
+
+	std::optional<std::vector<Vendor>> ListVendors()
+	{
+		return Ask<std::vector<Vendor>>("ListVendors", []() {
+			std::vector<Vendor> out;
+			auto*               data = RE::TESDataHandler::GetSingleton();
+			if (!data) return out;
+			for (const auto* faction : data->GetFormArray<RE::TESFaction>()) {
+				if (faction && faction->IsVendor() && faction->vendorData.merchantContainer) out.push_back(Describe(faction));
+			}
+			return out;
+		});
+	}
+
+	std::optional<bool> VendorTakes(RE::FormID a_faction, RE::FormID a_item)
+	{
+		return Ask<bool>("VendorTakes", [=]() {
+			auto*       form = ObjectHandle::ResolveFormByIdOnGameThread(a_faction);
+			auto*       item = ObjectHandle::ResolveFormByIdOnGameThread(a_item);
+			const auto* faction = form ? form->As<RE::TESFaction>() : nullptr;
+			if (!faction || !item || !faction->IsVendor()) return false;
+			auto* list = faction->vendorData.vendorSellBuyList;
+			if (!list) return true;
+			const auto* words = item->As<RE::BGSKeywordForm>();
+			bool        listed = false;
+			list->ForEachForm([&](RE::TESForm* a_entry) {
+				const auto* word = a_entry ? a_entry->As<RE::BGSKeyword>() : nullptr;
+				listed = a_entry == item || (word && words && words->HasKeyword(word));
+				return listed ? RE::BSContainer::ForEachResult::kStop : RE::BSContainer::ForEachResult::kContinue;
+			});
+			return listed != faction->vendorData.vendorValues.notBuySell;
+		});
 	}
 
 	std::optional<std::vector<RE::FormID>> GetCombatGroup(RE::FormID a_actor)
