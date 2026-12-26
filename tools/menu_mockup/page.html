@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><title>Макет меню The Elder Python Scrolls</title><style>
+%CSS%</style></head><body class="edit">
+<header><b>Макет меню</b><button class="ui" id="mode"></button><button class="ui" id="back">Назад</button>
+<button class="ui" id="undo">Отменить</button><button class="ui" id="redo">Повторить</button><button class="ui" id="zoom"></button>
+<span class="sp"></span><button class="ui" id="reset">Как в игре</button><button class="ui" id="open">Открыть файл</button>
+<button class="ui" id="diff">Что изменено</button><button class="ui main" id="save">Сохранить</button><input type="file" id="file" accept=".json" hidden></header>
+<aside><h2>Окна</h2><div id="wins"></div><h2>Добавить элемент</h2><div class="pal" id="pal"></div></aside>
+<main id="area"><div id="fit"><div id="stage"></div></div></main><aside id="props"></aside>
+<div id="mark"></div><div id="ghost"></div><div class="hd" id="hr"></div><div class="hd" id="hb"></div>
+<dialog id="dlg"><h2>Что изменено</h2><textarea id="list" readonly></textarea><form method="dialog" class="acts"><button type="button" class="ui main" id="copy">Скопировать</button><button class="ui">Закрыть</button></form></dialog>
+<script>
+const RU = %RU%;
+%MODEL%
+%EDITOR%</script></body></html>
