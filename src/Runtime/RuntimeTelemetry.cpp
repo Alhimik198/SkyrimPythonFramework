@@ -125,6 +125,7 @@ namespace SPF::Runtime
 					m.totalMs = item.value("total_ms", 0.0);
 					m.active = item.value("active", m.enabled && !m.quarantined);
 					m.category = item.value("category", "");
+					m.ownCategory = item.value("own_category", "");
 					m.description = item.value("description", "");
 					m.path = item.value("path", "");
 					m.entry = item.value("entry", "main.py");

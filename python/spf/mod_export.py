@@ -7,6 +7,7 @@ know the folder ``PythonScripts``; next to ``SKSE`` it takes the archive without
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import zipfile
@@ -68,8 +69,22 @@ def _free_place(folder: Path, name: str) -> Path:
     return place
 
 
-def save_as_mod(source: Path, manifest: ModuleManifest, folder: Path, name: str) -> Path:
-    """Pack the script folder ``source`` into ``<folder>/<name>.zip``; returns the archive."""
+def _with_category(path: Path, category: str) -> str:
+    """The text of the manifest ``path`` with another category; ``""`` is none."""
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    data.pop("category", None)
+    if category:
+        data["category"] = category
+    return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+
+
+def save_as_mod(
+    source: Path, manifest: ModuleManifest, folder: Path, name: str, category: str | None = None
+) -> Path:
+    """Pack the script folder ``source`` into ``<folder>/<name>.zip``; returns the archive.
+
+    ``category`` replaces the one of the manifest, in the archive only; ``None`` keeps it.
+    """
     name = name.strip()
     if not is_good_name(name):
         raise ExportError("bad_name", name)
@@ -79,7 +94,11 @@ def save_as_mod(source: Path, manifest: ModuleManifest, folder: Path, name: str)
         with zipfile.ZipFile(draft, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as archive:
             for path in _files(source):
                 inside = path.relative_to(source).as_posix()
-                archive.write(path, f"PythonScripts/{source.name}/{inside}")
+                place_in = f"PythonScripts/{source.name}/{inside}"
+                if inside == "spf_module.json" and category not in (None, manifest.category):
+                    archive.writestr(place_in, _with_category(path, category or ""))
+                else:
+                    archive.write(path, place_in)
             archive.writestr(f"{_ABOUT}/{source.name}.txt", _about(manifest, name))
         place = _free_place(folder, name)
         os.replace(draft, place)

@@ -50,7 +50,8 @@ namespace SPF::Runtime
 		double      maxUs{ 0.0 };
 		double      totalMs{ 0.0 };
 		bool        active{ false };
-		std::string category;
+		std::string category;       // where the player keeps the script
+		std::string ownCategory;    // what the script itself asks for
 		std::string description;
 		std::string path;   // module folder (UTF-8)
 		std::string entry;  // entry file name, e.g. main.py

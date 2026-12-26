@@ -83,7 +83,8 @@ def _handle_control_event(event: EventContext) -> bool:
     if event.name == "_spf_module_export":
         if _manager is not None:
             p = event.payload
-            _manager.save_as_mod(str(p["module_id"]), Path(str(p["folder"])), str(p["name"]))
+            group = str(p["category"]) if "category" in p else None
+            _manager.save_as_mod(str(p["module_id"]), Path(str(p["folder"])), str(p["name"]), group)
             _publish_state_snapshot()
         return True
 

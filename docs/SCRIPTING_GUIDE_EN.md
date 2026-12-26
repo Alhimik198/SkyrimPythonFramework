@@ -108,7 +108,7 @@ Manifest fields:
 | `reloadable` | no | `true` | Whether hot reload is allowed. |
 | `description` | no | | Description shown in the Control Center. |
 | `dependencies` | no | `[]` | List of module `id`s that must load first. |
-| `category` | no | | Default category in the Control Center (the user can reassign it). |
+| `category` | no | | Default group in the Control Center. It is created if the player has none of this name; the player's own choice wins. |
 | `uses_mods` | no | `[]` | Mods of other authors the script uses: `name`, `url`, `required`, `note`. Shown in the module's description in the Control Center. |
 
 **Mods of others.** Once you use an animation, a sound or an item of a mod, put the mod into `uses_mods`. When you publish, this list goes to the requirements on the mod page:
@@ -1672,7 +1672,7 @@ To the right of the tabs you see whether everything works. If a script has an er
 
 Lines are coloured by kind, and each kind can be hidden with its checkbox. There is a text filter, Pause, Follow (scroll with new lines), Clear and Copy (to the clipboard). The last 1000 lines per module are kept until the game is restarted. In SKSE Menu Framework this is the "Module Log" page.
 
-**Save as a mod** (a button on the card of a script). Type a name: `<name>.zip` appears beside the SKSE logs, in `Documents\My Games\Skyrim Special Edition\SKSE\SPF_Mods`. Mod Organizer 2 or Vortex installs it like any other mod, and it is good for sharing the script. Inside are `PythonScripts/<script>` with all its files (no caches) and `SKSE/Plugins/SkyrimPythonFramework/about/<script>.txt` with the description and what it needs. The script itself stays where it is; the settings and the group the player chose are not in the archive, nor are files outside its folder (`.esp`, `.pex`).
+**Save as a mod** (a button on the card of a script). Type a name and choose the group in which other players will see the script (the one of the manifest at first; your own list and the script do not change). `<name>.zip` appears beside the SKSE logs, in `Documents\My Games\Skyrim Special Edition\SKSE\SPF_Mods`. Mod Organizer 2 or Vortex installs it like any other mod, and it is good for sharing the script. Inside are `PythonScripts/<script>` with all its files (no caches) and `SKSE/Plugins/SkyrimPythonFramework/about/<script>.txt` with the description and what it needs. The script itself stays where it is; the settings the player chose are not in the archive, nor are files outside its folder (`.esp`, `.pex`).
 
 **Deleting a script** ("..." → "Delete the script", with a confirmation). The module is unloaded and its folder is moved to the Windows Recycle Bin, where it can be restored. Under MO2 the real folder inside the mod that holds the script is removed. The module's Control Center settings (enabled, category, remapped hotkeys) are forgotten too. Only a module folder directly inside `PythonScripts` can be deleted.
 
@@ -1686,7 +1686,7 @@ Without SMF, everything works as before via Shift+F5.
 
 Logging: `spf.log_debug` / `log_info` / `log_warn` / `log_error`. Messages go to `SkyrimPythonFramework.log` and Diagnostics. Threshold is controlled by `[Security] log_level`.
 
-**Module toggles and categories.** User choices are stored in `SKSE/Plugins/SkyrimPythonFramework/module_settings.json` and override the manifest's `enabled` field, so updating a module won't reset them. Toggling a module takes effect immediately without restarting the game. Categories are user-managed; `category` in the manifest is just a default hint.
+**Module toggles and categories.** User choices are stored in `SKSE/Plugins/SkyrimPythonFramework/module_settings.json` and override the manifest's `enabled` field, so updating a module won't reset them. Toggling a module takes effect immediately without restarting the game. Categories are user-managed; `category` in the manifest is just a default hint: a missing group is created. When the player renamed a group, scripts that ask for its old name go to the renamed one; a removed group does not come back until the player creates it again.
 
 Useful functions:
 - `spf.get_perf_snapshot()` — queue counters and drain timings;

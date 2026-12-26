@@ -88,3 +88,20 @@ def test_a_failed_archive_leaves_nothing(manager, tmp_path, monkeypatch) -> None
     out = tmp_path / "out"
     assert manager.save_as_mod("small_talk", out, "Mine") == ("failed", "disk full")
     assert list(out.iterdir()) == []
+
+
+@pytest.mark.parametrize(("chosen", "written"), [("Мои", "Мои"), ("", None), (None, "Immersion")])
+def test_the_archive_has_the_chosen_group(manager, tmp_path, chosen, written) -> None:
+    path = tmp_path / HOME / "spf_module.json"
+    data = json.loads(path.read_text(encoding="utf-8")) | {"category": "Immersion"}
+    path.write_text(json.dumps(data), encoding="utf-8")
+    before = path.read_bytes()
+    payload = {"module_id": "small_talk", "name": "Mine", "folder": str(tmp_path / "out")}
+    if chosen is not None:
+        payload["category"] = chosen
+    runtime_loop._handle_control_event(EventContext("_spf_module_export", "ui", 1, 1, payload))
+    with zipfile.ZipFile(tmp_path / "out" / "Mine.zip") as archive:
+        packed = json.loads(archive.read(f"{HOME}/spf_module.json"))
+    assert packed.pop("category", None) == written
+    assert packed == {k: v for k, v in data.items() if k != "category"}
+    assert path.read_bytes() == before

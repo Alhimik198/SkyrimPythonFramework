@@ -188,16 +188,37 @@ namespace SPF::UI
 		}
 	}
 
+	/// The group that the script will have at other players; the player's own list stays as it is.
+	static void ArchiveGroup(const Module& a_mod, std::string& a_group)
+	{
+		auto groups = Runtime::RuntimeTelemetry::GetSingleton()->GetCategories();
+		if (std::ranges::find(groups, a_mod.ownCategory) == groups.end()) groups.push_back(a_mod.ownCategory);
+		if (!a_mod.ownCategory.empty()) groups.emplace_back();
+		G::AlignTextToFramePadding();
+		Caption(T("Group"));
+		G::SameLine();
+		G::SetNextItemWidth(Em(12.0f));
+		if (G::BeginCombo("##archive_group", CategoryText(a_group).c_str(), ImGuiComboFlags_HeightLarge)) {
+			for (const auto& group : groups) {
+				if (G::Selectable(CategoryText(group).c_str(), group == a_group)) a_group = group;
+			}
+			G::EndCombo();
+		}
+		if (G::IsItemHovered()) G::SetTooltip("%s", T("Other players will find the script in this group. Nothing changes in your own list."));
+	}
+
 	/// On the card: a copy of the script as an archive that any mod manager installs.
 	static void SaveAsMod(const Module& a_mod)
 	{
 		static char name[128] = {};
+		static std::string group;
 		static bool typeName = false, asked = false;
 		if (G::Button(T("Save as a mod"))) {
 			std::snprintf(name, sizeof(name), "%s", a_mod.name.c_str());
 			for (char& c : name) {
 				if (c && std::strchr("<>:\"/\\|?*", c)) c = ' ';
 			}
+			group = a_mod.ownCategory;
 			typeName = true;
 			asked = false;
 			G::OpenPopup("spf_export");
@@ -208,13 +229,14 @@ namespace SPF::UI
 		if (std::exchange(typeName, false)) G::SetKeyboardFocusHere();
 		G::SetNextItemWidth(Em(18.0f));
 		const bool enter = G::InputTextWithHint("##mod", T("Name of the mod"), name, sizeof(name), ImGuiInputTextFlags_EnterReturnsTrue);
+		ArchiveGroup(a_mod, group);
 		G::SameLine();
 		G::BeginDisabled(!name[0]);
 		const bool save = G::Button(T("Save"));
 		G::EndDisabled();
 		if (const auto logs = SKSE::log::log_directory(); (save || enter) && name[0] && logs) {
 			const auto folder = (*logs / "SPF_Mods").u8string();
-			Emit("_spf_module_export", { { "module_id", a_mod.id }, { "name", std::string(name) }, { "folder", std::string(folder.begin(), folder.end()) } });
+			Emit("_spf_module_export", { { "module_id", a_mod.id }, { "name", std::string(name) }, { "category", group }, { "folder", std::string(folder.begin(), folder.end()) } });
 			asked = true;
 		}
 		G::PushTextWrapPos(Em(26.0f));

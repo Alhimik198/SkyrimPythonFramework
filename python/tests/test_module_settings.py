@@ -124,3 +124,59 @@ def test_legacy_manifest_category_maps_to_english(tmp_path):
     st.apply(man)
     assert "Геймплей" not in st.categories
     assert st.category_of(man) == "Gameplay"
+
+
+def _settings(tmp_path):
+    from spf.module_settings import ModuleSettings
+
+    return ModuleSettings(tmp_path / "module_settings.json")
+
+
+def _suggesting(mod_id: str, category: str):
+    from spf.types import ModuleManifest
+
+    return ModuleManifest.from_dict({"id": mod_id, "category": category})
+
+
+def test_a_renamed_category_stays_renamed(tmp_path):
+    st, old = _settings(tmp_path), _suggesting("old", "Immersion")
+    st.apply(old)
+    assert st.rename_category("Immersion", "Живой мир")
+    assert st.category_of(old) == "Живой мир"
+    st, fresh = _settings(tmp_path), _suggesting("fresh", "Immersion")
+    for man in (old, fresh):
+        st.apply(man)
+        assert st.category_of(man) == "Живой мир"
+    assert "Immersion" not in st.categories
+
+    st.rename_category("Живой мир", "Жизнь")  # one more name in between changes nothing
+    assert st.category_of(old) == "Жизнь"
+    st.rename_category("Жизнь", "Immersion")
+    assert st.category_of(old) == "Immersion"
+    st.rename_category("Immersion", "Жизнь")
+    assert st.category_of(old) == "Жизнь"
+
+    st.add_category("Immersion")  # a new one of the user takes nobody away
+    assert st.category_of(old) == "Жизнь"
+    st.remove_category("Immersion")
+    assert _settings(tmp_path).category_of(old) == "Жизнь"
+
+
+def test_a_removed_category_stays_removed_until_the_user_wants_it(tmp_path):
+    st, man = _settings(tmp_path), _suggesting("m", "Immersion")
+    st.apply(man)
+    st.rename_category("Immersion", "Life")
+    st.remove_category("Life")
+    st = _settings(tmp_path)
+    st.apply(man)
+    assert st.category_of(man) == "" and "Immersion" not in st.categories
+    st.add_category("Immersion")
+    assert _settings(tmp_path).category_of(man) == "Immersion"
+
+
+def test_a_russian_name_that_the_user_gave_is_kept(tmp_path):
+    st, man = _settings(tmp_path), _suggesting("m", "Gameplay")
+    st.rename_category("Gameplay", "Геймплей")
+    st = _settings(tmp_path)
+    st.apply(man)
+    assert st.category_of(man) == "Геймплей" and "Gameplay" not in st.categories

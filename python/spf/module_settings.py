@@ -6,11 +6,13 @@ so updating a module never resets the user's choice)::
     {
       "version": 1,
       "categories": ["Gameplay", "Tests & debug"],
-      "modules": {"arena_trial": {"enabled": true, "category": "Gameplay"}}
+      "modules": {"arena_trial": {"enabled": true, "category": "Gameplay"}},
+      "renamed": {"Immersion": "Living world", "Old": ""}
     }
 
 A manifest may suggest a ``"category"``; the user's assignment wins. Unknown categories named
-by manifests are added to the list automatically.
+by manifests are added to the list automatically. ``"renamed"`` leads from the name a manifest
+gives to the user's name for that category, or to ``""`` when the user removed it.
 """
 
 from __future__ import annotations
@@ -35,6 +37,7 @@ class ModuleSettings:
         self.path = Path(path)
         self.categories: list[str] = []
         self.modules: dict[str, dict[str, Any]] = {}
+        self.renamed: dict[str, str] = {}
         self.load()
 
     # -- persistence -------------------------------------------------------------------
@@ -60,9 +63,16 @@ class ModuleSettings:
             if isinstance(mods, dict)
             else {}
         )
+        renamed = data.get("renamed")
+        self.renamed = (
+            {str(k): v for k, v in renamed.items() if isinstance(v, str)}
+            if isinstance(renamed, dict)
+            else {}
+        )
         migrated = False
         for old, new in _LEGACY_NAMES.items():
-            if old in self.categories:
+            # A file with "renamed" is newer: there the user chose the Russian name.
+            if old in self.categories and not isinstance(renamed, dict):
                 migrated = True
                 if new in self.categories:
                     self.categories.remove(old)
@@ -75,7 +85,12 @@ class ModuleSettings:
             self.save()
 
     def save(self) -> None:
-        payload = {"version": 1, "categories": self.categories, "modules": self.modules}
+        payload = {
+            "version": 1,
+            "categories": self.categories,
+            "modules": self.modules,
+            "renamed": self.renamed,
+        }
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".json.tmp")
@@ -85,9 +100,14 @@ class ModuleSettings:
             get_backend().log_warn(f"[Modules] cannot write {self.path}: {exc}")
 
     # -- queries -----------------------------------------------------------------------
+    def _suggested(self, manifest: ModuleManifest) -> str:
+        """The category the manifest asks for, under the name the user gave it."""
+        name = _LEGACY_NAMES.get(manifest.category, manifest.category)
+        return self.renamed.get(name, name)
+
     def apply(self, manifest: ModuleManifest) -> ModuleManifest:
         """Manifest with the user's enabled override applied; registers manifest categories."""
-        suggested = _LEGACY_NAMES.get(manifest.category, manifest.category)
+        suggested = self._suggested(manifest)
         if suggested and suggested not in self.categories:
             self.categories.append(suggested)
             self.save()
@@ -100,7 +120,7 @@ class ModuleSettings:
         cat = self.modules.get(manifest.id, {}).get("category")
         if isinstance(cat, str):
             return cat if cat in self.categories else UNCATEGORIZED
-        suggested = _LEGACY_NAMES.get(manifest.category, manifest.category)
+        suggested = self._suggested(manifest)
         return suggested if suggested in self.categories else UNCATEGORIZED
 
     def is_overridden(self, mod_id: str) -> bool:
@@ -150,14 +170,31 @@ class ModuleSettings:
         if not name or name in self.categories:
             return False
         self.categories.append(name)
+        self._wanted_again(name)
         self.save()
         return True
+
+    def _lead(self, old: str, new: str) -> None:
+        """Manifests that led to ``old`` lead to ``new`` from now on."""
+        for name, now in list(self.renamed.items()):
+            if now == old:
+                self.renamed[name] = new
+        # A name given away earlier keeps leading there, also when a new category took it.
+        self.renamed.setdefault(old, new)
+        if self.renamed.get(new) == new:
+            del self.renamed[new]
+
+    def _wanted_again(self, name: str) -> None:
+        if self.renamed.get(name) == UNCATEGORIZED:
+            del self.renamed[name]
 
     def rename_category(self, old: str, new: str) -> bool:
         new = new.strip()[:_MAX_NAME]
         if old not in self.categories or not new or new in self.categories:
             return False
         self.categories[self.categories.index(old)] = new
+        self._wanted_again(new)
+        self._lead(old, new)
         for entry in self.modules.values():
             if entry.get("category") == old:
                 entry["category"] = new
@@ -168,6 +205,7 @@ class ModuleSettings:
         if name not in self.categories:
             return False
         self.categories.remove(name)
+        self._lead(name, UNCATEGORIZED)
         for entry in self.modules.values():
             if entry.get("category") == name:
                 entry["category"] = UNCATEGORIZED

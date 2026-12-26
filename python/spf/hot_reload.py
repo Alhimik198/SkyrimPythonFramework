@@ -649,6 +649,7 @@ class ModuleManager:
                 "enabled": st.manifest.enabled,
                 "active": st.py_module is not None,
                 "category": self.settings.category_of(st.manifest),
+                "own_category": st.manifest.category,
                 "description": _description(st.manifest),
                 "quarantined": st.quarantined,
                 "last_error": st.last_error or "",
@@ -697,9 +698,12 @@ class ModuleManager:
         get_backend().log_info(f"Module '{mod_id}' disabled from Control Center")
         return True
 
-    def save_as_mod(self, mod_id: str, folder: Path, name: str) -> tuple[str, str]:
+    def save_as_mod(
+        self, mod_id: str, folder: Path, name: str, category: str | None = None
+    ) -> tuple[str, str]:
         """Control Center "Save as a mod": an archive with the script for a mod manager.
 
+        ``category`` is the one written into the archive; ``None`` keeps that of the script.
         Returns ``("ok", archive)`` or the code of a :class:`mod_export.ExportError` with a detail.
         """
         state = self.modules.get(mod_id)
@@ -708,7 +712,7 @@ class ModuleManager:
         backend = get_backend()
         try:
             manifest = ModuleManifest.from_file(state.module_dir / "spf_module.json")
-            archive = mod_export.save_as_mod(state.module_dir, manifest, folder, name)
+            archive = mod_export.save_as_mod(state.module_dir, manifest, folder, name, category)
         except mod_export.ExportError as exc:
             result = exc.code, exc.detail
         except Exception as exc:  # noqa: BLE001
