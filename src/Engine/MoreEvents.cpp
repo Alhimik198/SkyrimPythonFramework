@@ -132,7 +132,11 @@ namespace SPF::Engine::MoreEvents
 		void Tell(const RE::SkillIncrease::Event& a)
 		{
 			if (!Wanted(kSkill)) return;
-			Emit(kSkill, { { "skill", Text(RE::ActorValueList::GetActorValueName(a.actorValue)) }, { "skill_code", static_cast<int>(a.actorValue) } });
+			// GetActorValueName() is in the language of the game: scripts need the name all functions take
+			const auto* list = RE::ActorValueList::GetSingleton();
+			const auto  code = static_cast<std::int32_t>(a.actorValue);
+			const auto* info = list && code >= 0 && code < std::to_underlying(RE::ActorValue::kTotal) ? list->actorValues[code] : nullptr;
+			Emit(kSkill, { { "skill", info ? Text(info->enumName) : "" }, { "name", info ? Text(info->GetFullName()) : "" }, { "skill_code", code } });
 		}
 
 		void Tell(const RE::LocationDiscovery::Event& a)

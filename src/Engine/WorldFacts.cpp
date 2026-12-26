@@ -146,14 +146,14 @@ namespace SPF::Engine::WorldFacts
 	bool RunConsole(std::string a_command, RE::FormID a_target)
 	{
 		if (a_command.empty()) return false;
-		return Ask<bool>("RunConsole", [=]() {
+		// Nobody waits: a command may load a cell or a save ("coc"), and that takes seconds
+		return GameThreadDispatcher::GetSingleton()->PostMutation("RunConsole", [=]() {
 			auto* factory = RE::IFormFactory::GetConcreteFormFactoryByType<RE::Script>();
 			auto* script = factory ? factory->Create() : nullptr;
-			if (!script) return false;
+			if (!script) return;
 			script->SetCommand(a_command);
 			script->CompileAndRun(a_target ? ObjectHandle::ResolveRefrByIdOnGameThread(a_target) : nullptr);
 			delete script;
-			return true;
-		}).value_or(false);
+		});
 	}
 }

@@ -1758,12 +1758,12 @@ my_module._ouch(ev)
 | `player_cell` | игрок вошёл в ячейку или вышел: `cell_id`, `entered` |
 | `weather_changed` | `weather_id`, `old_weather_id`, `kind` (`snow`, `rain`, `cloudy`, `clear`) |
 | `open_close` | дверь или сундук: `ref_id`, `actor_id`, `opened`, `actor_is_player` |
-| `object_grabbed` | игрок схватил предмет или отпустил: `ref_id`, `grabbed` |
+| `object_grabbed` | игрок схватил предмет или отпустил: `ref_id`, `grabbed`. Предмет, застрявший в самом персонаже, даёт пары «схватил-отпустил» много раз в секунду |
 | `npc_line` | NPC рядом начал или закончил реплику игры: `actor_id`, `info_id`, `started` |
 | `sleep_end`, `wait_end` | `interrupted` |
 | `bleedout` | упал на колено: `actor_id`, `actor_is_player` |
 | `tracked_stat` | статистика игры изменилась, например «Items Stolen», «Locks Picked»: `stat`, `value` |
-| `level_up`, `skill_up` | `level`; `skill`, `skill_code` |
+| `level_up`, `skill_up` | `level` (приходит, когда открылось меню нового уровня, а не от консольной `advlevel`); `skill` (`OneHanded`, одинаково на всех языках), `name` (на языке игры), `skill_code`; за раз может прийти много |
 | `location_discovered` | место открыто на карте: `name`, `world` |
 | `item_crafted`, `item_harvested` | `item_id`; `item_id`, `actor_id`, `actor_is_player` |
 | `book_read`, `player_shout` | `book_id`, `teaches`; `shout_id` |

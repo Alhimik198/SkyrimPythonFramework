@@ -1758,12 +1758,12 @@ Fields common to many events: `*_id` — FormID (0 if none); `*_is_player` — b
 | `player_cell` | the player entered a cell or left it: `cell_id`, `entered` |
 | `weather_changed` | `weather_id`, `old_weather_id`, `kind` (`snow`, `rain`, `cloudy`, `clear`) |
 | `open_close` | a door or a chest: `ref_id`, `actor_id`, `opened`, `actor_is_player` |
-| `object_grabbed` | the player grabbed a thing or let go: `ref_id`, `grabbed` |
+| `object_grabbed` | the player grabbed a thing or let go: `ref_id`, `grabbed`. A thing stuck inside the character gives "grabbed, let go" many times a second |
 | `npc_line` | an NPC near by began or ended a line of the game: `actor_id`, `info_id`, `started` |
 | `sleep_end`, `wait_end` | `interrupted` |
 | `bleedout` | fell on a knee: `actor_id`, `actor_is_player` |
 | `tracked_stat` | a statistic of the game changed, like "Items Stolen", "Locks Picked": `stat`, `value` |
-| `level_up`, `skill_up` | `level`; `skill`, `skill_code` |
+| `level_up`, `skill_up` | `level` (comes when the menu of the new level opens, not from the console `advlevel`); `skill` (`OneHanded`, the same in every language), `name` (in the language of the game), `skill_code`; many may come at once |
 | `location_discovered` | a place was found on the map: `name`, `world` |
 | `item_crafted`, `item_harvested` | `item_id`; `item_id`, `actor_id`, `actor_is_player` |
 | `book_read`, `player_shout` | `book_id`, `teaches`; `shout_id` |

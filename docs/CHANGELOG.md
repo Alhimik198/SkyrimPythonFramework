@@ -3,6 +3,8 @@
 
 ## Unreleased — The Elder Python Scrolls
 - **21 more events:** `furniture_use`, `player_cell`, `location_changed`, `weather_changed`, `open_close`, `object_grabbed`, `npc_line`, `tracked_stat`, `item_crafted` and others. Scripts need not ask again and again.
+- `skill_up` tells the skill by the name that functions take (`OneHanded`), and `name` in the language of the game.
+- `run_console` does not wait: commands that load a cell (`coc`) no longer look failed.
 - `spf.facts`: `get_relations` (family), `get_vendor` (shop and hours), `get_combat_allies`, `get_ground_height`, settings of the game and the INI, `save_game` / `load_game`, `run_console`.
 - `spf.extenders`: the best of the Papyrus extenders: `set_can_detect`, `set_can_be_detected`, `launch_arrow`, `launch_spell`, `conditions_met`, `choose`, `ask_text`.
 - `ActorExtendedSnapshot.is_in_water`, `is_swimming`.
