@@ -3,6 +3,8 @@
 
 ## Unreleased — The Elder Python Scrolls
 - **AI Assistant: senses.** `spf_film` shows several moments on one picture: the last seconds, or the coming ones with the view held on somebody. An attack or somebody who speaks to the player ends a walk and a wait, and is told first in the next answer. `spf_news` tells what is heard, from whom and from which side; `spf_status` what the body is against. `spf_look` with `windows` also shows what other mods draw over the game.
+- `move_item` carries things between people, bodies and chests with their enchantment, tempering and name; `drop_item` lets anybody drop them, and `player.drop` works again.
+- `list_vendors` and `vendor_takes`: every shop of the game and what it trades in. `InventoryItem` tells `value`, `is_quest` and `is_favorite`; `FormDetailsSnapshot` tells `armor_slots`.
 - `spf.take_film`, `spf.keep_film`, `take_screenshot(window=True)`, `player.listen`, `player.touching`; `player.watch` notices blows aimed at the player and small things that are gone or new, `Happening.urgent`, `Watch.alarm`.
 - Groups of scripts: a renamed or removed group no longer comes back after a restart. "Save as a mod" lets you choose the group that other players will see.
 - **Saves are safer.** Clones of one save never take the place of things in another, and clones of armor no longer vanish when a save is loaded over another one. What a script changed on an NPC is put back even when the script was unloaded while the NPC was far away, and never on another NPC that got the same id.

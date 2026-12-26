@@ -530,7 +530,7 @@ film = await spf.take_film("dance", 3, 9, ahead=True)  # 9 moments of the next 3
 
 ```python
 for item in spf.get_inventory(spf.PLAYER_FORM_ID) or []:
-    print(item.name, item.count, item.worn)
+    print(item.name, item.count, item.worn, item.value, item.is_quest, item.is_favorite)
 spf.has_perk(0x14, perk_id)
 spf.has_spell(0x14, spell_id)
 spf.has_keyword(actor_id, "ActorTypeNPC")      # actor keyword (EditorID)
@@ -556,6 +556,9 @@ See [API_REFERENCE.md](API_REFERENCE.md) (`spf.api`, `spf.actor_ai` and `spf.npc
 spf.add_item(spf.PLAYER_FORM_ID, 0xF, 100)                  # 100 gold
 spf.remove_item(spf.PLAYER_FORM_ID, item_id, 1, silent=True)
 spf.equip_item(spf.PLAYER_FORM_ID, item_id)
+spf.move_item(npc_id, chest_id, item_id, 1)                 # hand to hand, into a chest, off a body
+ref = spf.drop_item(item_id)                                # the player drops it; FormID of what lies there
+spf.activate_ref(ref, npc_id)                               # an NPC picks it up, or gathers a plant
 
 # actor values
 spf.restore_actor_value(0x14, "Health", 50)
@@ -587,6 +590,8 @@ spf.force_weather(weather_id)
 spf.show_notification("Corner HUD text")
 spf.print_console("Line in the game console")
 ```
+
+**A thing that is tempered, enchanted or named** goes only through `move_item`: `remove_item` with `add_item` gives a plain one instead. It returns how many went. Special ones go first, worn ones are taken off and go last, quest items stay. An NPC does not put the old clothes on again by itself: remember them and use `equip_item`.
 
 To reiterate the main point: mutations are queued and executed on an upcoming frame on the game thread.
 
@@ -640,6 +645,9 @@ for r in spf.get_relations(npc_id) or []:        # family, friends, foes
     print(hex(r.base_form_id), r.kind, r.is_family, r.rank)
 shop = spf.get_vendor(npc_id)                     # chest with the goods and hours; None: does not trade
 if shop and not shop.is_open(spf.get_world().game_hour): ...
+if shop and spf.vendor_takes(shop.faction_form_id, item_id):  # do they trade in such things
+    spf.move_item(npc_id, shop.chest_id, item_id)              # it is for sale in the shop now
+shops = spf.list_vendors()                        # every shop of the game; chest_cell_id: where the goods are. Read it once
 allies = spf.get_combat_allies(npc_id)            # who fights on their side
 z = spf.get_ground_height(x, y)                   # height of the land, None indoors
 old = spf.get_game_setting("fJumpHeightMin")      # set_game_setting changes it while the module is loaded

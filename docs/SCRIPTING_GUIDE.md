@@ -530,7 +530,7 @@ film = await spf.take_film("dance", 3, 9, ahead=True)  # 9 моментов сл
 
 ```python
 for item in spf.get_inventory(spf.PLAYER_FORM_ID) or []:
-    print(item.name, item.count, item.worn)
+    print(item.name, item.count, item.worn, item.value, item.is_quest, item.is_favorite)
 spf.has_perk(0x14, perk_id)
 spf.has_spell(0x14, spell_id)
 spf.has_keyword(actor_id, "ActorTypeNPC")      # ключевое слово у актёра (EditorID)
@@ -556,6 +556,9 @@ spf.get_global_value(global_id)
 spf.add_item(spf.PLAYER_FORM_ID, 0xF, 100)                  # 100 золота
 spf.remove_item(spf.PLAYER_FORM_ID, item_id, 1, silent=True)
 spf.equip_item(spf.PLAYER_FORM_ID, item_id)
+spf.move_item(npc_id, chest_id, item_id, 1)                 # из рук в руки, в сундук, с тела
+ref = spf.drop_item(item_id)                                # игрок бросил на землю; FormID лежащей вещи
+spf.activate_ref(ref, npc_id)                               # NPC поднял вещь или собрал растение
 
 # характеристики
 spf.restore_actor_value(0x14, "Health", 50)
@@ -587,6 +590,8 @@ spf.force_weather(weather_id)
 spf.show_notification("Текст в углу экрана")
 spf.print_console("Строка в консоль игры")
 ```
+
+**Вещь с закалкой, зачарованием или своим именем** передавайте только через `move_item`: `remove_item` и `add_item` дадут взамен обычную. Она возвращает, сколько ушло. Сначала идут особые экземпляры, надетое снимается и идёт последним, квестовое не отдаётся. Прежнюю одежду NPC сам снова не наденет: запомните её и верните через `equip_item`.
 
 Повторим главное: изменения ставятся в очередь и выполняются в ближайшем кадре игрового потока.
 
@@ -640,6 +645,9 @@ for r in spf.get_relations(npc_id) or []:        # семья, друзья, в�
     print(hex(r.base_form_id), r.kind, r.is_family, r.rank)
 shop = spf.get_vendor(npc_id)                     # сундук с товаром и часы работы, None — не торгует
 if shop and not shop.is_open(spf.get_world().game_hour): ...
+if shop and spf.vendor_takes(shop.faction_form_id, item_id):  # берёт ли такой товар
+    spf.move_item(npc_id, shop.chest_id, item_id)              # теперь вещь продаётся в лавке
+shops = spf.list_vendors()                        # все лавки игры; chest_cell_id — где стоит сундук. Читайте один раз
 allies = spf.get_combat_allies(npc_id)            # кто дерётся на его стороне
 z = spf.get_ground_height(x, y)                   # высота земли, None — в помещении
 old = spf.get_game_setting("fJumpHeightMin")      # настройка игры; set_game_setting меняет, пока модуль загружен

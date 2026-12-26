@@ -170,7 +170,7 @@ GameThreadDispatcher ──► игровой поток: окна, диалог
 
 ## 9. Предметы и торговля
 
-Прямо, без окон: `use_item` (`equip_item`), `drop` (Papyrus `DropObject`), а также `add_item`, `remove_item`, `get_inventory`.
+Прямо, без окон: `use_item` (`equip_item`), `drop` (`spf.drop_item`), а также `add_item`, `remove_item`, `get_inventory`.
 
 Через окна, чтобы сработали цены, деньги торговца и правила игры:
 
