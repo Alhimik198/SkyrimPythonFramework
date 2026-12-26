@@ -1,6 +1,7 @@
 #include "Runtime/NativeBindings.h"
 
 #include "Engine/ArmReach.h"
+#include "Engine/Film.h"
 #include "Engine/GameApi.h"
 #include "Engine/NpcControl.h"
 #include "Engine/Observe.h"
@@ -474,11 +475,15 @@ namespace SPF::Runtime
 			}
 			return res ? py::cast(*res) : py::object(py::none());
 		}, py::arg("center"), py::arg("radius"));
-		a_m.def("request_screenshot", [](std::string a_name, std::uint32_t a_maxWidth, const std::vector<std::tuple<float, float, std::string, std::uint32_t>>& a_labels) {
+		a_m.def("request_screenshot", [](std::string a_name, std::uint32_t a_maxWidth, const std::vector<std::tuple<float, float, std::string, std::uint32_t>>& a_labels, bool a_window) {
 			std::vector<SPF::Engine::Observe::Label> labels;
 			for (const auto& [x, y, digits, color] : a_labels) labels.push_back({ x, y, digits, color });
-			return SPF::Engine::Observe::RequestScreenshot(std::move(a_name), a_maxWidth, std::move(labels));
-		}, py::arg("name"), py::arg("max_width"), py::arg("labels") = py::list());
+			return SPF::Engine::Observe::RequestScreenshot(std::move(a_name), a_maxWidth, std::move(labels), a_window);
+		}, py::arg("name"), py::arg("max_width"), py::arg("labels") = py::list(), py::arg("window") = false);
+		a_m.def("keep_film", &SPF::Engine::Film::Keep, py::arg("seconds"));
+		a_m.def("request_film", [](std::string a_name, double a_seconds, std::uint32_t a_frames, bool a_ahead, float a_zoom, std::uint32_t a_maxWidth) {
+			return SPF::Engine::Film::Request({ std::move(a_name), a_seconds, a_frames, a_maxWidth, a_ahead, a_zoom });
+		}, py::arg("name"), py::arg("seconds"), py::arg("frames"), py::arg("ahead"), py::arg("zoom"), py::arg("max_width"));
 		a_m.def("player_own_move_ago", &SPF::Engine::PlayerControl::OwnMoveAgo);
 		a_m.def("publish_module_texts", [](const std::string& a_json) { SPF::Runtime::RuntimeTelemetry::GetSingleton()->SetModuleTexts(a_json); });
 		a_m.def("publish_agent_state", &SPF::UI::AgentTab::Publish);

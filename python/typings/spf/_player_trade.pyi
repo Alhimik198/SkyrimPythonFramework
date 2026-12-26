@@ -15,7 +15,7 @@ from spf._player_ui import (
     set_menu_value,
 )
 from spf._player_walk import use
-from spf.api import equip_item, get_inventory
+from spf.api import equip_item
 from spf.items import drop_item
 from spf.plugins import invoke_plugin_command
 from spf.types import PLAYER_FORM_ID

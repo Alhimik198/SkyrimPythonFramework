@@ -3,6 +3,7 @@
 #include "Engine/CombatRuleEngine.h"
 #include "Engine/ArmIk.h"
 #include "Engine/PathLine.h"
+#include "Engine/Picture.h"
 #include "Engine/SaveRules.h"
 #include "Runtime/PluginRegistry.h"
 #include "UI/CustomUiManager.h"
@@ -483,8 +484,38 @@ namespace
 	}
 }
 
+namespace
+{
+	void TestPicture()
+	{
+		using namespace SPF::Engine;
+		using Picked = std::vector<std::size_t>;
+		const std::vector<double> times{ 0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0 };
+		SPF_CHECK((PickFrames(times, 0.0, 1.0, 3) == Picked{ 0, 5, 10 }));
+		SPF_CHECK((PickFrames(times, 0.5, 9.0, 2) == Picked{ 5, 10 }));
+		SPF_CHECK((PickFrames(times, 0.8, 1.0, 6) == Picked{ 8, 9, 10 }));  // each one once
+		SPF_CHECK((PickFrames(times, 0.0, 1.0, 1) == Picked{ 10 }));
+		SPF_CHECK(PickFrames(times, 2.0, 3.0, 4).empty() && PickFrames({}, 0.0, 1.0, 4).empty());
+		SPF_CHECK(HalvesFor(1920, 400) == 2 && HalvesFor(3840, 400) == 3 && HalvesFor(960, 400) == 1 && HalvesFor(300, 400) == 0);
+		SPF_CHECK(ColumnsFor(1) == 1 && ColumnsFor(4) == 2 && ColumnsFor(6) == 3 && ColumnsFor(12) == 4);
+
+		const std::uint8_t ten[4] = { 0xFF, 0x03, 0x00, 0x00 };  // red alone
+		const auto         red = ToBgr(ten, 4, 1, 1, Pixels::kTen);
+		SPF_CHECK(red.bgr[0] == 0 && red.bgr[1] == 0 && red.bgr[2] == 255);
+
+		const auto sheet = Sheet({ Picture(160, 100, 10), Picture(160, 100, 20), Picture(160, 100, 30), Picture(160, 100, 200) }, { "-1.5", "-1.0", "-0.5", "0.0" });
+		SPF_CHECK(sheet.width == 324 && sheet.height == 204);
+		const auto dot = [&](std::uint32_t a_x, std::uint32_t a_y) { return static_cast<int>(sheet.bgr[(static_cast<std::size_t>(a_y) * sheet.width + a_x) * 3]); };
+		SPF_CHECK(dot(150, 90) == 10 && dot(320, 90) == 20 && dot(150, 200) == 30 && dot(323, 203) == 200);
+		SPF_CHECK(dot(161, 50) == 40 && dot(4, 4) == 255);  // between the frames; the box of the number
+		Picture tiny(8, 8);
+		DrawNumber(tiny, -5, -5, 3, "12.5", 0xFFFFFF);  // over the edge: nothing breaks
+	}
+}
+
 int main()
 {
+	TestPicture();
 	TestNumberFormat();
 	TestSaveRules();
 	TestStringUtils();
@@ -495,6 +526,6 @@ int main()
 	TestHotkeyInput();
 	TestArmIk();
 	TestPathLine();
-	std::cout << "[SPF] All C++ offline unit tests passed (10 suites).\n";
+	std::cout << "[SPF] All C++ offline unit tests passed (11 suites).\n";
 	return 0;
 }

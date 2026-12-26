@@ -119,8 +119,18 @@ class InMemoryAiMixin:
     def control_center_state(self) -> tuple[bool, str, str]:
         return (*self.control_center, self.menu_language)
 
-    def request_screenshot(self, name: str, max_width: int, labels: Any = ()) -> bool:
-        return bool(name) and self._record_ai("request_screenshot", name, max_width)
+    def request_screenshot(
+        self, name: str, max_width: int, labels: Any = (), window: bool = False
+    ) -> bool:
+        return bool(name) and self._record_ai("request_screenshot", name, max_width, window)
+
+    def keep_film(self, seconds: float) -> None:
+        self._record_ai("keep_film", seconds)
+
+    def request_film(
+        self, name: str, seconds: float, frames: int, ahead: bool, zoom: float, max_width: int
+    ) -> bool:
+        return bool(name) and self._record_ai("request_film", name, seconds, frames, ahead, zoom)
 
     def is_hostile_to_actor(self, actor_id: int, target_id: int) -> bool | None:
         if actor_id == 0 or target_id == 0:

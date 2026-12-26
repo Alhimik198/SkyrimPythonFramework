@@ -256,6 +256,7 @@ from spf.facts import (
     save_game,
     set_game_setting,
 )
+from spf.items import drop_item, move_item
 from spf.mechanics import (
     Mechanic,
     MechanicRegistry,
@@ -308,6 +309,8 @@ from spf.observe import (
     get_navmesh,
     get_node_positions,
     get_recent_sounds,
+    keep_film,
+    take_film,
     take_screenshot,
 )
 from spf.plugins import (
@@ -317,7 +320,6 @@ from spf.plugins import (
     probe_optional_skyrim_plugins,
 )
 from spf.question import ask
-from spf.items import drop_item, move_item
 from spf.stolen import StolenItem, get_stolen_items, give_back_stolen
 from spf.storage import ScopedStorage, get_global_storage, get_save_storage
 from spf.subtitles import show_subtitle
@@ -687,6 +689,8 @@ __all__ = [
     "get_navmesh",
     "get_node_positions",
     "get_recent_sounds",
+    "keep_film",
+    "take_film",
     "take_screenshot",
     "use_magic",
     "use_weapon",

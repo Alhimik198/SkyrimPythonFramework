@@ -55,7 +55,7 @@ def test_screenshot(isolated_spf_runtime) -> None:
 
     good = spf.spawn_task(spf.take_screenshot("one", 640))
     bad = spf.spawn_task(spf.take_screenshot("two"))
-    assert ("request_screenshot", ("one", 640)) in isolated_spf_runtime.mutations
+    assert ("request_screenshot", ("one", 640, False)) in isolated_spf_runtime.mutations
     saved("two", False)
     saved("one", True)
     assert good.done and good.result is not None and good.result.name == "one.jpg"

@@ -11,6 +11,7 @@ from spf._player_body import blocked
 from spf._player_fight import attack, block, fight, jump, shoot, shout, sneak
 from spf._player_keys import KEYS, holding, key_of, press
 from spf._player_place import appear, free_spots
+from spf._player_senses import Heard, Touch, listen, touching
 from spf._player_sight import (
     Around,
     Me,
@@ -66,6 +67,7 @@ from spf._player_watch import Happening, Watch, watch
 __all__ = [
     "Around",
     "Happening",
+    "Heard",
     "KEYS",
     "Mark",
     "Me",
@@ -73,6 +75,7 @@ __all__ = [
     "Seen",
     "Talk",
     "Topic",
+    "Touch",
     "UiState",
     "Walk",
     "Watch",
@@ -102,6 +105,7 @@ __all__ = [
     "jump",
     "keep_looking",
     "key_of",
+    "listen",
     "look",
     "look_around",
     "look_at",
@@ -124,6 +128,7 @@ __all__ = [
     "stop_looking",
     "take",
     "talk_to",
+    "touching",
     "until",
     "use",
     "use_item",

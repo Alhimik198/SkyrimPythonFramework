@@ -219,22 +219,68 @@ def cast_ray(
     return found[0] if found else None
 
 
-async def take_screenshot(name: str = "", max_width: int = 1280) -> Path | None:
+def _picture_name(name: str) -> str:
+    now = time.time()
+    stamp = time.strftime("%Y%m%d_%H%M%S", time.localtime(now))
+    return str(name) or f"{stamp}_{int(now * 1000) % 1000:03d}"
+
+
+async def _saved(name: str, timeout: float) -> Path | None:
+    ev = await wait_for_event(
+        "screenshot_saved",
+        predicate=lambda e: e.payload.get("name") == name,
+        timeout=timeout,
+        pause_in_menus=False,
+    )
+    return Path(ev.payload["path"]) if ev is not None and ev.payload.get("ok") else None
+
+
+async def take_screenshot(
+    name: str = "", max_width: int = 1280, *, window: bool = False
+) -> Path | None:
     """Save what is on the game's screen as a JPEG and return its path, or None when it failed.
 
     The file goes to `SPF_Screenshots` next to the SKSE logs. `name` (Latin letters, digits, `_`,
     `-`) replaces an earlier picture of that name; without it the time is the name. `max_width=0`
     keeps the full size.
+
+    The game's own menus are on it. `window=True` takes the window as the desktop shows it, also
+    with what other plugins draw over the game; not in exclusive full screen.
     """
-    now = time.time()
-    stamp = time.strftime("%Y%m%d_%H%M%S", time.localtime(now))
-    name = str(name) or f"{stamp}_{int(now * 1000) % 1000:03d}"
-    if not get_backend().request_screenshot(name, max(0, int(max_width))):
+    name = _picture_name(name)
+    if not get_backend().request_screenshot(name, max(0, int(max_width)), [], bool(window)):
         return None
-    ev = await wait_for_event(
-        "screenshot_saved",
-        predicate=lambda e: e.payload.get("name") == name,
-        timeout=10.0,
-        pause_in_menus=False,
-    )
-    return Path(ev.payload["path"]) if ev is not None and ev.payload.get("ok") else None
+    return await _saved(name, 10.0)
+
+
+def keep_film(seconds: float = 60.0) -> None:
+    """Record the game for so many seconds from now (600 at most), so that `take_film` can look
+    back. 0 stops it. While the AI assistant works, it records by itself.
+    """
+    get_backend().keep_film(float(seconds))
+
+
+async def take_film(
+    name: str = "",
+    seconds: float = 5.0,
+    frames: int = 6,
+    *,
+    ahead: bool = False,
+    zoom: float = 1.0,
+    max_width: int = 1440,
+) -> Path | None:
+    """Several moments of the game on one JPEG, each with its time in seconds; None when it failed.
+
+    What has just happened (6 seconds back at most, and only what `keep_film` has recorded), with
+    times before 0. With `ahead` the `seconds` that come now (30 at most), from 0 on: that needs no
+    `keep_film`. `frames` from 1 to 12, left to right and down.
+
+    `zoom` (with `ahead`) shows the middle of the screen that many times larger. To judge an
+    animation, hold the view on the actor with `player.focus` meanwhile.
+    """
+    name = _picture_name(name)
+    if not get_backend().request_film(
+        name, float(seconds), int(frames), bool(ahead), float(zoom), int(max_width)
+    ):
+        return None
+    return await _saved(name, 10.0 + (float(seconds) if ahead else 0.0))

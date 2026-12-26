@@ -86,6 +86,10 @@ def _flat(a: Vec3, b: Vec3) -> float:
     return math.hypot(a.x - b.x, a.y - b.y)
 
 
+def _apart(a: Vec3, b: Vec3) -> float:
+    return math.dist((a.x, a.y, a.z), (b.x, b.y, b.z))
+
+
 async def look_at(target: Place) -> bool:
     """Turn the view to a reference (its face, if it has one) or a point."""
     if isinstance(target, str):

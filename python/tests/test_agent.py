@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from spf import _agent_link, _agent_menu, _agent_tools, runtime_loop
+from spf import _agent_link, _agent_menu, _agent_senses, _agent_tools, runtime_loop
 from spf._agent_link import OWNER, Reply
 from spf._backend import get_backend
 from spf.timers import scheduler
@@ -384,7 +384,7 @@ def test_older_programs_shake_hands(mcp):
     assert hello["protocolVersion"] == "2025-06-18" and "spf_look" in hello["instructions"]
     assert "resultType" not in hello
     mcp.send(method="notifications/initialized")
-    assert len(mcp.ask(2, "tools/list")["result"]["tools"]) == 17
+    assert len(mcp.ask(2, "tools/list")["result"]["tools"]) == 18
     assert mcp.ask(3, "ping")["result"] == {}
     assert mcp.ask(4, "resources/list")["error"]["code"] == -32601
     unknown = mcp.ask(5, "initialize", protocolVersion="1999-01-01")["result"]
@@ -486,9 +486,9 @@ def test_new_script_goes_to_the_players_own(scripts, tmp_path, monkeypatch):
 
 def test_listens_to_the_world_only_while_somebody_asks(link, caller):
     caller("spf_status")
-    assert _agent_tools._World.news is not None
+    assert _agent_senses.News.watch is not None
     link._last_call -= 1000.0
     run(0.1)
-    assert _agent_tools._World.news is None
+    assert _agent_senses.News.watch is None
     assert caller("spf_status")["ok"]
-    assert _agent_tools._World.news is not None
+    assert _agent_senses.News.watch is not None

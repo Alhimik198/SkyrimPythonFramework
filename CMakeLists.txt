@@ -68,6 +68,7 @@ set(CORE_SOURCES
     src/Engine/CombatHook.cpp
     src/Engine/CombatRuleEngine.cpp
     src/Engine/EventBridge.cpp
+    src/Engine/Film.cpp
     src/Engine/FormJournal.cpp
     src/Engine/GameApi.cpp
     src/Engine/GameApiAi.cpp
@@ -84,6 +85,7 @@ set(CORE_SOURCES
     src/Engine/PackageFactory.cpp
     src/Engine/ObjectHandle.cpp
     src/Engine/Observe.cpp
+    src/Engine/PictureFile.cpp
     src/Engine/PlayerControl.cpp
     src/Engine/PlayerView.cpp
     src/Engine/Question.cpp
@@ -93,6 +95,7 @@ set(CORE_SOURCES
     src/Engine/StolenItems.cpp
     src/Engine/ItemMoves.cpp
     src/Engine/Subtitles.cpp
+    src/Engine/WindowShot.cpp
     src/Engine/WorldFacts.cpp
     src/Papyrus/PapyrusBridge.cpp
     src/Papyrus/PapyrusEventHook.cpp

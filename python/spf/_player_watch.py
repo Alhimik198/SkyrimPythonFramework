@@ -6,27 +6,33 @@ import time
 from collections import deque
 from dataclasses import dataclass
 
-from spf._player_sight import _form_name
+from spf._player_sight import _apart, _form_name
 from spf._player_ui import _BACKDROP, _LOADING, _wait, get_ui
 from spf.actor_ai import get_ref_details
-from spf.api import get_quest, get_references_in_range, get_world
+from spf.api import get_player, get_quest, get_references_in_range, get_world
 from spf.events import bus
+from spf.npc_control import get_npc_ai_state
 from spf.tasks import spawn_task
-from spf.types import PLAYER_FORM_ID, EventContext
+from spf.types import PLAYER_FORM_ID, EventContext, Vec3
+
+_BLOWS = ("weapon_swing", "bow_release", "spell_fire", "voice_fire")
+_THINGS_NEAR = 600.0
+_SMALL_THINGS = (23, 26, 27, 30, 32, 41, 42, 45, 46, 52)
 
 
 @dataclass(frozen=True, slots=True)
 class Happening:
     """One thing that happened near the player. `form_id` is who or what it is about.
 
-    `kind`: "said", "came", "place", "hit", "fight", "death", "item", "quest",
-    "talk" or "window".
+    `kind`: "said", "came", "place", "hit", "fight", "swing", "death", "item", "thing", "quest",
+    "talk" or "window". `urgent`: it is aimed at the player and calls for a decision.
     """
 
     seconds: float
     kind: str
     text: str
     form_id: int = 0
+    urgent: bool = False
 
     def __str__(self) -> str:
         return f"{self.seconds:.0f}s {self.text}"
@@ -40,7 +46,9 @@ class Watch:
         self._news: deque[Happening] = deque(maxlen=max(1, limit))
         self._began = time.monotonic()
         self._names: dict[int, str] = {PLAYER_FORM_ID: "you"}
+        self._alarm: Happening | None = None
         self._handlers = [
+            bus.subscribe("actor_action", self._on_action),
             bus.subscribe("actor_hit", self._on_hit),
             bus.subscribe("combat_state", self._on_combat),
             bus.subscribe("actor_death", self._on_death),
@@ -49,6 +57,8 @@ class Watch:
             bus.subscribe("game_pre_load", self._on_load),
         ]
         self._items: dict[int, str] = {}
+        self._swings: dict[int, float] = {}
+        self._things: tuple[Vec3, dict[int, tuple[str, Vec3]]] | None = None
         self._task = spawn_task(self._look(), name="player.watch", session_bound=False)
 
     def read(self) -> list[Happening]:
@@ -56,6 +66,12 @@ class Watch:
         news = list(self._news)
         self._news.clear()
         return news
+
+    def alarm(self, since: float = 0.0) -> Happening | None:
+        """The last urgent thing that came later than `since` (`time.monotonic()`), or None.
+        It stays in the news too."""
+        alarm = self._alarm
+        return alarm if alarm is not None and self._began + alarm.seconds > since else None
 
     def stop(self) -> None:
         for handler in self._handlers:
@@ -69,14 +85,33 @@ class Watch:
     def __exit__(self, *_: object) -> None:
         self.stop()
 
-    def _add(self, kind: str, text: str, form_id: int = 0) -> None:
+    def _add(self, kind: str, text: str, form_id: int = 0, *, urgent: bool = False) -> None:
+        new = Happening(time.monotonic() - self._began, kind, text, form_id, urgent)
+        if urgent:
+            self._alarm = new
         if not any(n.text == text for n in list(self._news)[-5:]):
-            self._news.append(Happening(time.monotonic() - self._began, kind, text, form_id))
+            self._news.append(new)
+
+    def _on_action(self, event: EventContext) -> None:
+        at = event.payload
+        if at["actor_is_player"] or at["action_name"] not in _BLOWS:
+            return
+        who, now = int(at["actor_id"]), time.monotonic()
+        if now - self._swings.get(who, 0.0) < 3.0:  # the question costs a frame
+            return
+        self._swings[who] = now
+        mind = get_npc_ai_state(who)
+        if mind is not None and mind.combat_target_id == PLAYER_FORM_ID:
+            did = "strikes at" if at["action_name"] == "weapon_swing" else "shoots or casts at"
+            self._add("swing", f"{self._name(who)} {did} you", who, urgent=True)
 
     def _on_load(self, _event: EventContext) -> None:
         """Another save gives the same ids to others."""
         self._names = {PLAYER_FORM_ID: "you"}
         self._items.clear()
+        self._swings.clear()
+        self._things = None
+        self._alarm = None
 
     def _name(self, actor: int) -> str:
         if len(self._names) > 512:
@@ -92,12 +127,18 @@ class Watch:
         by, whom = int(event.payload["cause_id"]), int(event.payload["target_id"])
         if PLAYER_FORM_ID in (by, whom):
             other = whom if by == PLAYER_FORM_ID else by
-            self._add("hit", f"{self._name(by)} hit {self._name(whom)}", other)
+            self._add(
+                "hit",
+                f"{self._name(by)} hit {self._name(whom)}",
+                other,
+                urgent=whom == PLAYER_FORM_ID,
+            )
 
     def _on_combat(self, event: EventContext) -> None:
         who, whom = int(event.payload["actor_id"]), int(event.payload["target_id"])
         if event.payload["state"] == "combat":
-            self._add("fight", f"{self._name(who)} fights {self._name(whom)}", who)
+            at_me = whom == PLAYER_FORM_ID
+            self._add("fight", f"{self._name(who)} fights {self._name(whom)}", who, urgent=at_me)
         elif event.payload["state"] == "none":
             self._add("fight", f"{self._name(who)} stopped fighting", who)
 
@@ -137,7 +178,7 @@ class Watch:
                 said = lines
                 if ui.talking_to and ui.talking_to != talking:
                     name = self._name(ui.talking_to)
-                    self._add("talk", f"a talk with {name} began", ui.talking_to)
+                    self._add("talk", f"a talk with {name} began", ui.talking_to, urgent=True)
                 talking = ui.talking_to
                 if not ui.is_paused:
                     calm = frozenset(ui.menus)
@@ -163,8 +204,31 @@ class Watch:
                             self._names[ref.form_id] = ref.name or "somebody"
                             self._add("came", f"{self._names[ref.form_id]} is near", ref.form_id)
                 near = now
+            if turn % 5 == 0 and not still:
+                self._look_at_things()
             turn += 1
             await _wait(0.4)
+
+    def _look_at_things(self) -> None:
+        """Small things that are gone or new while the player stays about where they were."""
+        me = get_player()
+        raw = get_references_in_range(
+            PLAYER_FORM_ID, _THINGS_NEAR, 200, base_form_types=list(_SMALL_THINGS)
+        )
+        if me is None or raw is None:
+            return
+        now = {r.form_id: (r.name, r.pos) for r in raw if r.name and not r.is_disabled}
+        before, self._things = self._things, (me.pos, now)
+        if before is None or _apart(before[0], me.pos) > 150.0 or len(raw) >= 200:
+            return
+        inside = _THINGS_NEAR - 150.0  # what the player has only walked away from is no news
+        for ids, word in ((before[1].keys() - now.keys(), "gone"), (now.keys() - before[1], "new")):
+            for ref in list(ids)[:4]:
+                name, pos = (before[1] if word == "gone" else now)[ref]
+                if word == "gone" and name in self._items.values():
+                    continue  # taken by the player, that is told already
+                if _apart(pos, me.pos) < inside:
+                    self._add("thing", f"{name} is {word} here", ref)
 
 
 def watch(near: float = 350.0, *, limit: int = 200) -> Watch:

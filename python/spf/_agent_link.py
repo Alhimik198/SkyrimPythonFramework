@@ -270,6 +270,7 @@ class Link:
                 self.access.later(client)
 
     def _run(self, call: dict[str, Any], client: dict[str, Any]) -> None:
+        from spf._agent_senses import record
         from spf._agent_tools import ACTIONS, ALONE
 
         self._last_call, self._last_client, self._awake = time.monotonic(), client["title"], True
@@ -280,6 +281,7 @@ class Link:
                 job.answered = True
                 self.stop(job, "cancelled")
             return
+        record()
         action = ACTIONS.get(tool)
         if action is None:
             return self.answer(call["id"], Reply(f"No such action: {tool}", False))
@@ -359,12 +361,22 @@ class Link:
         scheduler.after(_BUSY, self.poll, owner=OWNER, pause_in_menus=False)
 
     def _look_after(self) -> None:
+        from spf._agent_senses import News
+        from spf._agent_tools import HEEDFUL
+
         now = time.monotonic()
         ago = float(get_backend().player_own_move_ago())
         for job in list(self.jobs.values()):
             taken = 0.0 <= ago < min(0.6, job.seconds)
             if job.alone and taken and self.access.options["interrupt"]:
                 self.stop(job, "the player took the movement keys. Ask before you go on")
+            elif (
+                job.tool in HEEDFUL
+                and not job.args.get("heedless")
+                and job.args.get("job") is None
+                and (why := News.alarm(job.start))
+            ):
+                self.stop(job, why)
             elif not job.answered and now >= job.answer_by:
                 job.answered = True
                 text = (
@@ -480,6 +492,7 @@ def _brief(args: dict[str, Any]) -> str:
 _DOING = {
     "spf_look": ("looks around", "осматривается"),
     "spf_status": ("looks around", "осматривается"),
+    "spf_film": ("watches", "присматривается:"),
     "spf_go": ("walks to", "идёт:"),
     "spf_use": ("uses", "использует:"),
     "spf_talk": ("talks", "разговаривает:"),

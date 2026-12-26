@@ -58,7 +58,8 @@ namespace SPF::Engine::Observe
 		std::string   digits;
 		std::uint32_t color{ 0xFFFFFF };     // 0xRRGGBB
 	};
-	bool RequestScreenshot(std::string a_name, std::uint32_t a_maxWidth, std::vector<Label> a_labels = {});
+	/// a_window: the window as the desktop shows it, with what other plugins draw over the frame.
+	bool RequestScreenshot(std::string a_name, std::uint32_t a_maxWidth, std::vector<Label> a_labels = {}, bool a_window = false);
 	/// Render thread, just before the frame is shown.
 	void OnFrameReady() noexcept;
 }

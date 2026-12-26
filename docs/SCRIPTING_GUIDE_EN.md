@@ -513,6 +513,7 @@ if path and not path.reachable:
     path.note, path.points[-1]                       # why, and how far one can get
 
 file = await spf.take_screenshot("before")           # Path | None, in an async function
+film = await spf.take_film("dance", 3, 9, ahead=True)  # 9 moments of the next 3 seconds on one picture
 ```
 
 - `play_animation` returning `True` means "accepted", not "played": an NPC that has just stopped walking may drop the animation at once. If it matters, check `get_active_clips` 0.3–0.5 s later and play it again.
@@ -522,7 +523,8 @@ file = await spf.take_screenshot("before")           # Path | None, in an async 
 - `spf.cast_ray(start, end, "sight")`: what a straight way meets first: `ref_id`, `pos`, `distance`, `normal`; false when the way is free. Kinds: `"sight"`, `"item"` (also people and small things), `"body"` (a walking person), `"projectile"`. For many rays use `cast_rays`: they fit in one frame.
 - `find_path` checks the navmesh of the loaded area. It is a rough answer to "can the NPC get there": it sees neither locked doors nor moved objects, and the NPC may take another way. It is not free: do not call it every frame.
 - `get_navmesh(center, radius)` returns the walkable triangles, for your own maps.
-- Pictures go to `SPF_Screenshots` next to the SKSE logs; nothing deletes them. A repeated name replaces the picture. The picture is what the game shows, usually with the interface.
+- Pictures go to `SPF_Screenshots` next to the SKSE logs; nothing deletes them. A repeated name replaces the picture. The picture is what the game shows, with its menus. To get the windows of other mods too, add `window=True`: it takes the window as the desktop shows it (not in exclusive full screen).
+- `take_film(name, seconds, frames)`: several moments on one picture, each with its time in seconds. Without `ahead` it is what has already happened, up to 6 seconds back and only while `keep_film(60)` records. With `ahead=True` it takes the coming seconds (30 at most) and needs nothing turned on. `zoom=2` enlarges the middle of the screen; hold the view on an actor with `player.focus` to see an animation well. The video card makes the frames small; while nothing records, it costs nothing.
 
 ### Inventory, Perks, Spells, Factions
 
@@ -881,7 +883,9 @@ async def evening() -> None:
 - `go(…, shake_off=True)`: enemies on the way give up the chase. In a fight the AI leads the player at a crawl, six times slower. A long way is one order: `await go(door_in_another_town, timeout=600, shake_off=True)`.
 - A name works in place of a FormID: `await go("Hulda")`, `await talk_to("Hulda")`, `await loot("Barrel")`. `find("Hulda")` returns the FormID of the nearest thing with that name or a part of it, `0` when there is none nearby.
 - `about_me()`: where the character is, the hour, health, gold, what is in the hands, and states (`fighting`, `sneaking`, `overloaded`, `trespassing`...). `print(about_me())` gives one line.
-- `watch()`: remembers what happens around while the script is busy: who said what, came near, struck, died, began a talk, what was taken or given, where you got to. `read()` returns what is new since the last time; `stop()` or leaving the `with` block ends it.
+- `listen()`: what is heard around: `kind` (`"voice"`, `"steps"` or the game's own sort of sound), `source` and `source_id` (who stands there, a guess), `side`, `distance`, `ago`, `text` for a line being spoken. The player's own sounds are left out. The first call only begins to listen.
+- `touching()`: what the player stands on and is against ahead, behind and at the sides; a low obstacle is said to be one to jump over.
+- `watch()`: remembers what happens around while the script is busy: who said what, came near, struck, died, began a talk, what was taken or given, which thing nearby is gone or new, where you got to. What is aimed at the player (a swing, a hit, a fight, a talk) has `urgent` set; `alarm(since)` gives the last of these without touching `read()`. `read()` returns what is new since the last time; `stop()` or leaving the `with` block ends it.
 
 ```python
 with player.watch() as news:
@@ -1797,7 +1801,7 @@ Fields common to many events: `*_id` — FormID (0 if none); `*_is_player` — b
 | `book_read`, `player_shout` | `book_id`, `teaches`; `shout_id` |
 | `critical_hit`, `disarmed`, `soul_trapped` | `actor_id`, `weapon_id`, `sneak`; `actor_id`, `target_id` |
 | `question_answered` | the player pressed a button in the box of `spf.ask`: `question_id`, `button` |
-| `screenshot_saved` | a picture is ready or failed: `name`, `ok`, `path`, `width`, `height`, `error` (easier: `await spf.take_screenshot()`) |
+| `screenshot_saved` | a picture is ready or failed: `name`, `ok`, `path`, `width`, `height`, `error`, for a film also `times` (easier: `await spf.take_screenshot()`) |
 | `projectile_expired` | a projectile vanished without any impact; same fields without `impact_*` |
 | `pre_health_damage` | `target_id`, `attacker_id`, `target_is_player`, `attacker_is_player`, `original_damage`, `final_damage`, `cancelled`, `matched_rules` |
 | `key_down` | `vk`, `scan_code`, `key`, `shift`, `ctrl`, `alt` |

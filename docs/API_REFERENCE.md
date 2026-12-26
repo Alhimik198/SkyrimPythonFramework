@@ -422,7 +422,9 @@
 - `get_navmesh(center: 'int | Sequence[float] | Vec3' = 20, radius: 'float' = 1500.0) -> 'list[tuple[Vec3, Vec3, Vec3]] | None'` — Walkable triangles of the loaded area around a reference or a point (6000 at most).
 - `get_node_positions(ref_id: 'int', names: 'Iterable[str] | None' = None) -> 'dict[str, Vec3] | None'` — World positions of parts of a loaded model, or None when it is not loaded.
 - `get_recent_sounds(seconds: 'float' = 5.0, radius: 'float' = 0.0) -> 'list[SoundSnapshot] | None'` — Sounds of the world that play now or started in the last `seconds`, oldest first.
-- `take_screenshot(name: 'str' = '', max_width: 'int' = 1280) -> 'Path | None'` — Save what is on the game's screen as a JPEG and return its path, or None when it failed.
+- `keep_film(seconds: 'float' = 60.0) -> 'None'` — Record the game for so many seconds from now (600 at most), so that `take_film` can look back. 0 stops it. While the AI assistant works, it records by itself.
+- `take_film(name: 'str' = '', seconds: 'float' = 5.0, frames: 'int' = 6, *, ahead: 'bool' = False, zoom: 'float' = 1.0, max_width: 'int' = 1440) -> 'Path | None'` — Several moments of the game on one JPEG, each with its time in seconds; None when it failed.
+- `take_screenshot(name: 'str' = '', max_width: 'int' = 1280, *, window: 'bool' = False) -> 'Path | None'` — Save what is on the game's screen as a JPEG and return its path, or None when it failed.
 
 ## `spf.papyrus`
 
@@ -453,6 +455,7 @@
 - **class `Around`** — What `look_around` found, nearest first. `print` it to read it.
   - `of(self, kind: 'str') -> 'list[Seen]'` — Only one kind: "person", "door", "container", "seat", "plant", "item", "other".
 - **class `Happening`** — One thing that happened near the player. `form_id` is who or what it is about.
+- **class `Heard`** — A sound, from `listen`. `source_id` is who stands where it sounds, 0 when nobody does.
 - `KEYS = {'forward': 'Forward', 'back': 'Back', 'left': 'Strafe Left', 'right': 'Strafe Right', 'jump': 'Jump', 'sprint': 'Sprint', 'sneak': 'Sneak', 'activate': 'Activate', 'attack': 'Right Attack/Block', 'block': 'Left Attack/Block', 'shout': 'Shout', 'draw': 'Ready Weapon'}`
 - **class `Mark`** — A thing on the player's screen. `x` and `y` go from 0 to 1 from the top left corner.
 - **class `Me`** — The player's own state, from `about_me`. `print` it to read it.
@@ -463,10 +466,12 @@
   - `listen(self, *, skip: 'bool' = False, timeout: 'float' = 60.0) -> 'list[str]'` — Wait until the NPC has finished, and return what it said. `skip` cuts it short.
   - `say(self, topic: 'int | str', *, skip: 'bool' = False) -> 'list[str] | None'` — Say a line and return the answer, or None when there is no such line.
 - **class `Topic`** — A line the player may say. `index` is its place in the list.
+- **class `Touch`** — What the player's body is against, from `touching`. `print` it to read it.
 - **class `UiState`** — Windows of the game now. `message` is None when no message box waits for an answer.
   - `is_open(self, menu: 'str') -> 'bool'`
 - **class `Walk`** — How a walk ended. True when the player arrived.
 - **class `Watch`** — Remembers what happens around the player, from `watch`.
+  - `alarm(self, since: 'float' = 0.0) -> 'Happening | None'` — The last urgent thing that came later than `since` (`time.monotonic()`), or None.
   - `read(self) -> 'list[Happening]'` — What happened since the last `read`, oldest first.
   - `stop(self) -> 'None'`
 - `about_me() -> 'Me | None'` — Where the player is, how it feels and what it holds.
@@ -495,6 +500,7 @@
 - `jump() -> 'bool'`
 - `keep_looking(target: 'int | str', seconds: 'float' = 0.0, *, glide: 'float' = 0.1) -> 'bool'` — Keep the view on a reference while it and the player move, for `seconds` (0 = until `stop_looking`, ten minutes at most). It lets go when the target is unloaded.
 - `key_of(control: 'str | int') -> 'int'` — Code of the key bound to a control now (`KEYS` or the game's own name), or 0.
+- `listen(seconds: 'float' = 5.0, radius: 'float' = 2500.0) -> 'list[Heard] | None'` — What was heard around the player in the last `seconds`: the sort of sound, who makes it and on which side. Nearest first; the player's own sounds are left out.
 - `look(yaw: 'float', pitch: 'float' = 0.0, *, glide: 'float' = 0.0) -> 'bool'` — Turn the player and the view; radians, `pitch` > 0 looks down.
 - `look_around(radius: 'float' = 1500.0, *, limit: 'int' = 12) -> 'Around | None'` — What a person would notice: people, doors, containers, seats, plants and things nearby.
 - `look_at(target: 'Place') -> 'bool'` — Turn the view to a reference (its face, if it has one) or a point.
@@ -517,6 +523,7 @@
 - `stop_looking() -> 'None'` — Let go of what `keep_looking` holds. The view stays where it is.
 - `take(item: 'int | str', count: 'int' = 1) -> 'bool'` — Take an item out of the open container, by FormID or by a part of its name.
 - `talk_to(npc: 'int | str', *, skip: 'bool' = False, timeout: 'float' = 60.0) -> 'Talk | None'` — Walk to an NPC and start a talk. None when it did not begin: an NPC may only greet.
+- `touching(reach: 'float' = 45.0) -> 'Touch | None'` — What the player stands on and what is within `reach` ahead, behind and at the sides.
 - `until(condition: 'Callable[[], Any]', timeout: 'float' = 5.0, *, every: 'float' = 0.05) -> 'Any'` — Wait until `condition()` gives something true and return it; the last value on `timeout`.
 - `use(ref: 'int | str', *, timeout: 'float' = 60.0) -> 'Walk'` — Walk to a thing and activate it: a lever, a chair, a book, an item lying around.
 - `use_item(item_id: 'int') -> 'bool'` — Eat, drink, read or put on an item the player carries.

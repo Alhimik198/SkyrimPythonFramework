@@ -64,12 +64,15 @@ Load a save and write to the AI: **"Look around in Skyrim"**. The game will ask 
 - "Walk to Hulda and ask about a room."
 - "Sell what I do not need, but keep the weapons."
 - "Find out why this NPC stands still."
+- "What has just happened? Watch the last seconds."
+- "Watch Hulda and tell me whether her walk jerks."
 - "Make a script: guards greet me when I pass by."
 - "Which scripts are on? Make the fine smaller in the settings."
 
 ## Who is in control
 
 - While the AI plays, the top of the screen tells what it does. All its actions are listed on the AI Assistant tab.
+- When somebody attacks or speaks to you, the AI breaks off its walk or wait and deals with that first.
 - Press any movement key and control returns to you.
 - **Stop** on the AI Assistant tab ends everything at once.
 - The same tab revokes a program's access or turns the assistant off.
@@ -77,6 +80,8 @@ Load a save and write to the AI: **"Look around in Skyrim"**. The game will ask 
 Save the game before a long session with an AI: it can make mistakes, spend gold or get into a fight.
 
 ## What leaves the game
+
+While the AI works, SPF keeps the last 6 seconds of the game in memory as small frames. They reach the disk and the AI only when it asks to see them; three minutes after its last command the recording ends.
 
 Screenshots, names, lines and the state of your character go to the AI you connected, under the rules of its developer. SPF sends them nowhere else.
 

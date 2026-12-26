@@ -14,9 +14,10 @@ from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
 import spf
+from spf import _agent_senses as senses
 from spf import player
 from spf._agent_link import OWNER, Reply
-from spf._backend import get_backend, module_owner_context
+from spf._backend import get_backend
 from spf.tasks import sleep, task_runner, wait_for_event
 from spf.types import PLAYER_FORM_ID, Vec3
 
@@ -44,18 +45,6 @@ class _World:
 
     marks: dict[int, int] = {}  # number on the last picture -> FormID
     talk: player.Talk | None = None
-    news: player.Watch | None = None
-
-
-def _news(limit: int = 8) -> str:
-    """What happened since the last answer. Starts to listen with the first call."""
-    if _World.news is None:
-        with module_owner_context(OWNER):
-            _World.news = player.watch(limit=60)
-        return ""
-    # Open windows are told in full elsewhere
-    fresh = [h for h in _World.news.read() if h.kind != "window"][-limit:]
-    return "\nMeanwhile: " + "; ".join(h.text for h in fresh) if fresh else ""
 
 
 def _windows() -> str:
@@ -75,8 +64,12 @@ def _windows() -> str:
     return lines
 
 
-def _done(text: str, ok: bool = True) -> Reply:
-    return Reply(text + _windows() + _news(), ok)
+def _done(text: str, ok: bool = True, expected: tuple[str, ...] = ()) -> Reply:
+    """The answer of an action, with what else has happened. `expected`: kinds of happenings that
+    the action itself brings about, so they are no alarm."""
+    urgent, rest = senses.News.read(expected=expected)
+    first = f"ATTENTION: {urgent}\n" if urgent else ""
+    return Reply(first + text + _windows() + (f"\nMeanwhile: {rest}" if rest else ""), ok)
 
 
 def _in_game() -> Reply | None:
@@ -123,10 +116,10 @@ def _name(ref: int) -> str:
 async def status(link: Link, args: Args) -> Reply:
     if (no := _in_game()) is not None:
         return Reply(no.text + " The SPF menu and scripts work already (spf_menu, spf_script).")
-    lines = [str(player.about_me())]
+    lines = [str(player.about_me()), senses.touch()]
     others = [j for j in link.jobs.values() if j.tool not in ("spf_status", "spf_wait")]
     lines += [f'Running: {j.tool}, {j.seconds:.0f} s, job "{j.id}"' for j in others]
-    return _done("\n".join(lines))
+    return _done("\n".join(line for line in lines if line))
 
 
 def _spread(found: list[player.Mark]) -> list[tuple[float, float, str, int]]:
@@ -162,7 +155,7 @@ async def look(link: Link, args: Args) -> Reply:
             lines.append(f"  {s.kind} {s.name} 0x{s.form_id:X}, {s.distance:.0f} {s.side}{note}")
     image = ""
     if args.get("picture", True):
-        image = await _picture(_spread(found))
+        image = await _picture(_spread(found), bool(args.get("windows")))
         if not image:
             lines.append("The game made no picture.")
     reply = _done("\n".join(lines))
@@ -170,9 +163,11 @@ async def look(link: Link, args: Args) -> Reply:
     return reply
 
 
-async def _picture(labels: list[tuple[float, float, str, int]] | None = None) -> str:
+async def _picture(
+    labels: list[tuple[float, float, str, int]] | None = None, windows: bool = False
+) -> str:
     name = f"ai_{int(time.time()) % 4}"  # a few files in turn, not a growing heap
-    if not get_backend().request_screenshot(name, 1280, labels or []):
+    if not get_backend().request_screenshot(name, 1280, labels or [], windows):
         return ""
     event = await wait_for_event(
         "screenshot_saved",
@@ -186,8 +181,10 @@ async def _picture(labels: list[tuple[float, float, str, int]] | None = None) ->
 async def news(link: Link, args: Args) -> Reply:
     if (no := _in_game()) is not None:
         return no
-    text = _news(40).removeprefix("\nMeanwhile: ").replace("; ", "\n")
-    return Reply((text or "Nothing new.") + _windows())
+    urgent, rest = senses.News.read(40)
+    lines = [f"ATTENTION: {urgent}"] if urgent else []
+    lines += [rest.replace("; ", "\n") or ("" if urgent else "Nothing new."), senses.sounds()]
+    return Reply("\n".join(line for line in lines if line) + _windows())
 
 
 # -- Doing -----------------------------------------------------------------------------------
@@ -217,7 +214,8 @@ async def go(link: Link, args: Args) -> Reply:
         return _done(f"{text} in {seconds:.0f} s.")
     why = _WALK_ENDS.get(walk.reason, walk.reason)
     left = f", {walk.distance:.0f} left" if walk.distance > 0 else ""
-    return _done(f"Did not come to {name}{left}: {why}.", False)
+    felt = f" {senses.touch()}" if walk.reason in ("stuck", "timeout") else ""
+    return _done(f"Did not come to {name}{left}: {why}.{felt}", False)
 
 
 async def use(link: Link, args: Args) -> Reply:
@@ -230,7 +228,7 @@ async def use(link: Link, args: Args) -> Reply:
         why = _WALK_ENDS.get(walk.reason, walk.reason)
         return _done(f"Did not get to {name}: {why}.", False)
     await sleep(0.8, pause_in_menus=False)
-    return _done(f"Used {name}.")
+    return _done(f"Used {name}.", expected=("talk",))
 
 
 async def talk(link: Link, args: Args) -> Reply:
@@ -266,7 +264,7 @@ async def talk(link: Link, args: Args) -> Reply:
     if not _World.talk.is_open:
         _World.talk = None
         said += "\nThe talk is over."
-    return _done(said)
+    return _done(said, expected=("talk",))
 
 
 async def fight(link: Link, args: Args) -> Reply:
@@ -321,7 +319,7 @@ async def fight(link: Link, args: Args) -> Reply:
     me = player.about_me()
     if me is not None:
         lines.append(f"Your health {me.health:.0%}.")
-    return _done(" ".join(lines), ok)
+    return _done(" ".join(lines), ok, expected=("hit", "swing", "fight"))
 
 
 async def move(link: Link, args: Args) -> Reply:
@@ -536,6 +534,7 @@ from spf import _agent_menu as _menu  # noqa: E402 - it uses what is above
 ACTIONS: dict[str, Action] = {
     "spf_status": status,
     "spf_look": look,
+    "spf_film": senses.film,
     "spf_go": go,
     "spf_use": use,
     "spf_talk": talk,
@@ -551,13 +550,14 @@ ACTIONS: dict[str, Action] = {
     "spf_script": _menu.script,
     "spf_run_python": run_python,
 }
+HEEDFUL = {"spf_go", "spf_wait"}
+"""Actions that end when something urgent happens to the player, unless told not to."""
 ALONE = {"spf_go", "spf_use", "spf_talk", "spf_fight", "spf_move"}
 """Actions that hold the keys: a new one replaces the one before it."""
 
 
 def forget() -> None:
     """The runtime stops: nothing may stay subscribed."""
-    if _World.news is not None:
-        _World.news.stop()
-    _World.news = _World.talk = None
+    senses.forget()
+    _World.talk = None
     _World.marks = {}

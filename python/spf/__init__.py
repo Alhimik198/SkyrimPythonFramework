@@ -317,6 +317,8 @@ from spf.observe import (
     get_navmesh,
     get_node_positions,
     get_recent_sounds,
+    keep_film,
+    take_film,
     take_screenshot,
 )
 from spf.plugins import (
@@ -696,6 +698,8 @@ __all__ = [
     "get_navmesh",
     "get_node_positions",
     "get_recent_sounds",
+    "keep_film",
+    "take_film",
     "take_screenshot",
     "use_magic",
     "use_weapon",
