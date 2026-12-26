@@ -80,7 +80,6 @@ def test_an_attack_ends_a_walk(link, caller, world, monkeypatch, tool):  # noqa:
         await spf.sleep(60.0, pause_in_menus=False)
 
     monkeypatch.setitem(_agent_tools.ACTIONS, "spf_go", walk)
-    caller("spf_wait", seconds=0)
     call = caller.send(tool, target="a", seconds=30)
     run(until=lambda: link.jobs)
     happen("actor_hit", cause_id=HULDA, target_id=WOLF)  # not our quarrel

@@ -14,6 +14,8 @@ from spf.observe import SoundSnapshot, cast_rays, get_recent_sounds
 from spf.types import PLAYER_FORM_ID, ActorSnapshot, Vec3
 
 _NEAR_SOURCE = 170.0  # a sound comes from the feet, the mouth or the hands of somebody
+_WALK_ON = 120.0  # who made it has gone on since, so many units a second
+_RUN_ON = 400.0  # the player runs
 _REACH = 45.0
 _KNEE, _HEAD = 32.0, 110.0
 
@@ -61,6 +63,8 @@ def _kind(sound: SoundSnapshot) -> str:
     low = f"{sort} {sound.name}".casefold()
     if "foot" in low or "шаг" in low:
         return "steps"
+    if low.startswith("audiocategory"):  # a rule of the mixer, not a sort of sound
+        return sound.name or "sound"
     return sort or sound.name or "sound"
 
 
@@ -78,17 +82,25 @@ def listen(seconds: float = 5.0, radius: float = 2500.0) -> list[Heard] | None:
     people = [p for p in people if p.form_id != PLAYER_FORM_ID]
     ui = get_ui()
     lines = dict(ui.subtitles) if ui else {}
-    groups: dict[tuple[str, int, str], tuple[SoundSnapshot, str, int]] = {}
+    groups: dict[tuple[str, int, str], tuple[SoundSnapshot, str, str, int]] = {}
     for sound in sounds:
         by = min(people, key=lambda p, sound=sound: _apart(p.pos, sound.pos), default=None)
-        if by is not None and _apart(by.pos, sound.pos) > _NEAR_SOURCE:
+        kind = _kind(sound)
+        near = _NEAR_SOURCE + (min(sound.age, 5.0) * _WALK_ON if kind == "steps" else 0.0)
+        if "ambien" in kind.casefold():  # wind and water, whoever stands there
+            near = 0.0
+        if by is not None and _apart(by.pos, sound.pos) > near:
             by = None
         own = _apart(me.pos, sound.pos)
-        if own < _NEAR_SOURCE and (by is None or _apart(by.pos, sound.pos) > own):
+        if "player" in sound.category.casefold():
             continue
-        key = (_kind(sound), by.form_id if by else 0, _side(me, sound.pos))
-        times = groups[key][2] if key in groups else 0
-        groups[key] = (sound, by.name if by else "", times + 1)  # the latest one counts
+        mine = _NEAR_SOURCE + (sound.age * _RUN_ON if kind == "steps" else 0.0)
+        if own < mine and (by is None or _apart(by.pos, sound.pos) > own):
+            continue
+        side = _side(me, sound.pos)
+        key = (kind, by.form_id if by else 0, "" if by else side)
+        times = groups[key][3] if key in groups else 0
+        groups[key] = (sound, by.name if by else "", side, times + 1)  # the latest one counts
     heard = [
         Heard(
             kind,
@@ -100,7 +112,7 @@ def listen(seconds: float = 5.0, radius: float = 2500.0) -> list[Heard] | None:
             times,
             lines.get(who, "") if kind == "voice" and sound.is_playing else "",
         )
-        for (kind, who, side), (sound, name, times) in groups.items()
+        for (kind, who, _), (sound, name, side, times) in groups.items()
     ]
     return sorted(heard, key=lambda h: h.distance)
 

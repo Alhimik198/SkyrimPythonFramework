@@ -24,13 +24,17 @@ class News:
     watch: player.Watch | None = None
 
     @classmethod
-    def read(cls, limit: int = 8, expected: tuple[str, ...] = ()) -> tuple[str, str]:
-        """What came since the last answer: what is urgent, and the rest. Starts with the first
-        call. `expected`: kinds that the action itself brings about."""
+    def begin(cls) -> None:
         if cls.watch is None:
             with module_owner_context(OWNER):
                 cls.watch = player.watch(limit=60)
             player.listen(1.0)  # begins to listen
+
+    @classmethod
+    def read(cls, limit: int = 8, expected: tuple[str, ...] = ()) -> tuple[str, str]:
+        """What came since the last answer: what is urgent, and the rest. `expected`: kinds that
+        the action itself brings about."""
+        if cls.watch is None:
             return "", ""
         # Open windows are told in full elsewhere
         fresh = [h for h in cls.watch.read() if h.kind != "window"]
@@ -99,17 +103,21 @@ async def film(link: Link, args: Args) -> Reply:
         return _done(text if not ahead else "The film did not work out.", False)
     whom = f" of {_name(ref)}" if ref else ""
     when = "from the call on" if ahead else "before the call"
-    times = ", ".join(f"{t:.1f}" for t in shown)
+    times = ", ".join(f"{round(t, 1) + 0.0:.1f}" for t in shown)
     reply = _done(
         f"Film{whom}, left to right and down. The number in the corner is seconds {when}: {times}."
     )
+    if ref and spf.has_line_of_sight(0x14, ref) is False:
+        reply.text = f"Something stands between you and {_name(ref)}.\n{reply.text}"
     reply.image = str(path)
     return reply
 
 
-def record() -> None:
-    """The film runs while an assistant works, so that it can look back."""
+def attend() -> None:
+    """Before every action: the film runs and the news are noted while an assistant works."""
     get_backend().keep_film(180.0)
+    if get_backend().get_session_info().get("in_game"):
+        News.begin()
 
 
 def forget() -> None:

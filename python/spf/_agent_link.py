@@ -270,7 +270,7 @@ class Link:
                 self.access.later(client)
 
     def _run(self, call: dict[str, Any], client: dict[str, Any]) -> None:
-        from spf._agent_senses import record
+        from spf._agent_senses import attend
         from spf._agent_tools import ACTIONS, ALONE
 
         self._last_call, self._last_client, self._awake = time.monotonic(), client["title"], True
@@ -281,7 +281,7 @@ class Link:
                 job.answered = True
                 self.stop(job, "cancelled")
             return
-        record()
+        attend()
         action = ACTIONS.get(tool)
         if action is None:
             return self.answer(call["id"], Reply(f"No such action: {tool}", False))
