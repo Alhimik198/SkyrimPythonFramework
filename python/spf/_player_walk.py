@@ -21,7 +21,7 @@ from spf.observe import find_path
 from spf.types import PLAYER_FORM_ID, SIT_SLEEP_SITTING, EventContext, RefDetailsSnapshot, Vec3
 
 _STEP = 0.1
-_IDLE = 2.5  # seconds the AI may stand before the keys take over
+_IDLE = 1.6  # seconds the AI may stand before the keys take over
 _WALL = 1.2  # seconds without progress before stepping aside
 _SPRINT_FROM = 700.0
 _LONG_WAY, _TRIES = 4000.0, 12
