@@ -296,6 +296,10 @@ async def fight(link: Link, args: Args) -> Reply:
             ok = await player.shoot(ref)
         elif how in ("strike", "power"):
             times = int(args.get("times", 1))
+            came = await player.go(ref, reach=100.0, timeout=30.0)
+            if not came:
+                why = _WALK_ENDS.get(came.reason, came.reason)
+                return _done(f"Did not get to {name}: {why}.", False)
             ok = await player.attack(ref, times=times, power=how == "power")
         else:
             raise ValueError(f"how={how!r}")

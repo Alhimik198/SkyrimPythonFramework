@@ -481,3 +481,13 @@ def test_new_script_goes_to_the_players_own(scripts, tmp_path, monkeypatch):
     assert made["ok"] and (own / "three" / "main.py").is_file()
     assert scripts("spf_script", what="delete", script="three")["ok"]
     assert not (own / "three").exists()
+
+
+def test_listens_to_the_world_only_while_somebody_asks(link, caller):
+    caller("spf_status")
+    assert _agent_tools._World.news is not None
+    link._last_call -= 1000.0
+    run(0.1)
+    assert _agent_tools._World.news is None
+    assert caller("spf_status")["ok"]
+    assert _agent_tools._World.news is not None

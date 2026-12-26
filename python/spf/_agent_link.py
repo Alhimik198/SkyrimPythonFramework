@@ -35,7 +35,7 @@ OWNER = "spf_ai"
 _IDLE, _BUSY = 0.25, 0.05  # seconds between two looks into the folder
 _ANSWER_BY = 45.0  # Codex gives a tool 60 s: what lasts longer answers "still running"
 _ASK_FOR = 40.0  # how long a call waits for the player to allow its program
-_ONLINE = 60.0
+_ASLEEP = 180.0  # after so long without a call the assistant only looks for the next one
 
 
 @dataclass(slots=True)
@@ -85,6 +85,7 @@ class Link:
         self.done = self.failed = 0
         self._last_call = float("-inf")
         self._last_client = ""
+        self._awake = False
         self._status = ""
         self._beat = float("-inf")
         self._published = ""
@@ -135,7 +136,13 @@ class Link:
             self._publish()
         except Exception:  # noqa: BLE001 - the assistant must not stop for one bad file
             get_backend().log_error(f"[ai] {traceback.format_exc()}")
-        busy = self.jobs or time.monotonic() - self._last_call < 20.0
+        quiet = time.monotonic() - self._last_call
+        if quiet > _ASLEEP and self._awake and not self.jobs:
+            from spf import _agent_tools
+
+            self._awake = False
+            _agent_tools.forget()  # listening to the world costs time: not while nobody asks
+        busy = self.jobs or quiet < 20.0
         scheduler.after(_BUSY if busy else _IDLE, self.poll, owner=OWNER, pause_in_menus=False)
 
     def _take(self, path: Path) -> None:
@@ -239,7 +246,7 @@ class Link:
     def _run(self, call: dict[str, Any], client: dict[str, Any]) -> None:
         from spf._agent_tools import ACTIONS, ALONE
 
-        self._last_call, self._last_client = time.monotonic(), client["title"]
+        self._last_call, self._last_client, self._awake = time.monotonic(), client["title"], True
         tool, args = call["tool"], call["args"]
         if tool == "_cancel":  # the AI program gave up on a call
             job = self.jobs.get(str(args.get("id")))
