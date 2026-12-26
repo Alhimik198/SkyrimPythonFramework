@@ -188,7 +188,25 @@ namespace SPF::Engine::PlayerView
 			return { v[0], v[1], v[2] };
 		}
 
-		Hit Cast(RE::bhkWorld* a_world, const RE::PlayerCharacter* a_player, const Ray& a_ray, RE::COL_LAYER a_layer)
+		/// Areas of the game that nobody sees or feels: triggers, sound rooms, zones.
+		bool Unseen(RE::COL_LAYER a_what, RE::COL_LAYER a_layer)
+		{
+			using enum RE::COL_LAYER;
+			switch (a_what) {
+			case kTrigger:
+			case kPortal:
+			case kAcousticSpace:
+			case kActorZone:
+			case kProjectileZone:
+				return true;
+			case kInvisibleWall:
+				return a_layer != kCharController;  // stops a walking body only
+			default:
+				return false;
+			}
+		}
+
+		Hit Cast(RE::bhkWorld* a_world, RE::PlayerCharacter* a_player, const Ray& a_ray, RE::COL_LAYER a_layer)
 		{
 			const float scale = RE::bhkWorld::GetWorldScale();
 			const auto  way = a_ray.to - a_ray.from;
@@ -197,18 +215,22 @@ namespace SPF::Engine::PlayerView
 			out.pos = a_ray.to;
 			out.distance = length;
 			if (length < 0.01f) return out;
+			RE::CFilter own{};
+			a_player->GetCollisionFilterInfo(own);  // things of one group do not meet: the ray passes the player
 			float passed = 0.0f;
-			for (int tries = 0; tries < 4 && passed < length; ++tries) {  // again from behind the player's own body
+			for (int tries = 0; passed < length; ++tries) {  // again from behind what does not count
 				const auto      from = a_ray.from + way * (passed / length);
 				RE::bhkPickData pick;
 				pick.rayInput.from = RE::hkVector4(from * scale);
 				pick.rayInput.to = RE::hkVector4(a_ray.to * scale);
+				pick.rayInput.filterInfo.SetSystemGroup(own.GetSystemGroup());
 				pick.rayInput.filterInfo.SetCollisionLayer(a_layer);
 				a_world->PickObject(pick);
 				if (!pick.rayOutput.HasHit()) return out;
 				const float at = passed + (length - passed) * pick.rayOutput.hitFraction;
 				const auto* ref = RE::TESHavokUtilities::FindCollidableRef(*pick.rayOutput.rootCollidable);
-				if (ref == a_player) {
+				const auto  layer = pick.rayOutput.rootCollidable->GetCollisionLayer();
+				if (tries < 12 && (ref == a_player || Unseen(layer, a_layer))) {  // then rather a doubtful hit than a false "free"
 					passed = at + 5.0f;
 					continue;
 				}
@@ -217,13 +239,13 @@ namespace SPF::Engine::PlayerView
 				out.pos = a_ray.from + way * (at / length);
 				out.normal = ToPoint(pick.rayOutput.normal);
 				out.refId = ref ? ref->GetFormID() : 0;
-				out.layer = static_cast<int>(pick.rayOutput.rootCollidable->GetCollisionLayer());
+				out.layer = static_cast<int>(layer);
 				return out;
 			}
 			return out;
 		}
 
-		RE::bhkWorld* World(const RE::PlayerCharacter* a_player)
+		RE::bhkWorld* World(RE::PlayerCharacter* a_player)
 		{
 			const auto* cell = a_player && a_player->Is3DLoaded() ? a_player->GetParentCell() : nullptr;
 			return cell ? cell->GetbhkWorld() : nullptr;
@@ -234,7 +256,7 @@ namespace SPF::Engine::PlayerView
 	{
 		if (a_layer < 0 || a_layer >= static_cast<int>(RE::COL_LAYER::kInvalid)) return std::nullopt;
 		auto res = Ask<std::optional<std::vector<Hit>>>("PlayerCastRays", [rays = std::move(a_rays), a_layer]() -> std::optional<std::vector<Hit>> {
-			const auto* player = RE::PlayerCharacter::GetSingleton();
+			auto*       player = RE::PlayerCharacter::GetSingleton();
 			auto*       world = World(player);
 			if (!world) return std::nullopt;
 			std::vector<Hit>    out;
@@ -248,7 +270,7 @@ namespace SPF::Engine::PlayerView
 	std::optional<std::vector<Mark>> GetMarks(std::vector<RE::FormID> a_refs)
 	{
 		auto res = Ask<std::optional<std::vector<Mark>>>("PlayerMarks", [refs = std::move(a_refs)]() -> std::optional<std::vector<Mark>> {
-			const auto* player = RE::PlayerCharacter::GetSingleton();
+			auto*       player = RE::PlayerCharacter::GetSingleton();
 			auto*       world = World(player);
 			auto*       camera = RE::Main::WorldRootCamera();
 			if (!world || !camera) return std::nullopt;
