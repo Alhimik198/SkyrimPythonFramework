@@ -32,6 +32,7 @@ await actor.SetExpressionModifier(0, 1.0)
 ```
 
 - Вызов занимает несколько кадров. Для разового действия это незаметно, для каждого тика и циклов по толпе не годится.
+- Передавайте все аргументы, даже необязательные. Значения по умолчанию SPF берёт из исходника `.psc`, а его у игрока может не быть. В примерах ниже хвост аргументов бывает опущен для краткости, полный список покажет `--find`.
 - Без мода `await` бросит `RuntimeError`. Впишите мод в `uses_mods` манифеста.
 - Изменения через Papyrus не возвращаются сами, когда модуль выгружают: в отличие от `spf.npc_control`, отменять их должен скрипт.
 
@@ -43,14 +44,15 @@ await actor.SetExpressionModifier(0, 1.0)
 |---|---|---|---|
 | `PreventActorDetecting` ✔ | NPC слеп и глух | `spf.papyrus.script("PO3_SKSEFunctions").PreventActorDetecting(npc)` | `set_can_detect` |
 | `PreventActorDetection` ✔ | актёра не замечает никто | `spf.papyrus.script("PO3_SKSEFunctions").PreventActorDetection(npc)` | `set_can_be_detected` |
+| `IsDetectedByAnyone` | замечает ли актёра хоть кто-нибудь | `spf.papyrus.script("PO3_SKSEFunctions").IsDetectedByAnyone(npc)` | по одному: `get_detection_level` |
 | `ForceActorDetecting` | NPC всегда замечает свои цели. Отмена: `ResetActorDetecting` | `spf.papyrus.script("PO3_SKSEFunctions").ForceActorDetecting(npc)` | нет |
 | `LaunchArrow` ✔ | выстрел без лука и жеста | `spf.papyrus.script("PO3_SKSEFunctions").LaunchArrow(npc, ammo, bow)` | `launch_arrow` |
-| `IsActorInScene`, `GetActorsInScene` | кто занят в сцене игры | `spf.papyrus.script("PO3_SKSEFunctions").IsActorInScene(scene, npc)` | нет |
+| `IsActorInScene`, `GetActorsInScene` | кто занят в сцене игры | `spf.papyrus.script("PO3_SKSEFunctions").IsActorInScene(scene, npc)` | частично: `get_npc_ai_state(npc).scene_id` |
 | `IsVIP` | NPC нужен заданию: не трогать | `spf.papyrus.script("PO3_SKSEFunctions").IsVIP(npc)` | нет |
 | `GetRefAliases` | в каких ролях заданий занят NPC | `spf.papyrus.script("PO3_SKSEFunctions").GetRefAliases(npc)` | нет |
 | `GetPlayerFollowers` | все, кто сейчас идёт за игроком | `spf.papyrus.script("PO3_SKSEFunctions").GetPlayerFollowers()` | частично: `get_actor(npc).is_player_teammate` |
 | `SetLinkedRef` | привязывает NPC к объекту, как в Creation Kit. Пакеты с такой связью поведут его туда; `None` отвязывает | `spf.papyrus.script("PO3_SKSEFunctions").SetLinkedRef(npc, chair, keyword)` | нет, только чтение: `get_ref_details` |
-| `GetPackageIdles`, `AddPackageIdle` | какие жесты делает пакет, и добавить свой. Меняется сам пакет, то есть все, у кого он есть | `spf.papyrus.script("PO3_SKSEFunctions").GetPackageIdles(package)` | нет |
+| `GetPackageIdles`, `AddPackageIdle` | какие жесты делает пакет, и добавить свой; убрать обратно: `RemovePackageIdle`. Меняется сам пакет, то есть все, у кого он есть | `spf.papyrus.script("PO3_SKSEFunctions").GetPackageIdles(package)` | нет |
 | `FreezeActor` | `0`: замереть на месте, `1`: упасть окоченевшим | `spf.papyrus.script("PO3_SKSEFunctions").FreezeActor(npc, 0, True)` | частично: `enable_ai`, `knock_paralyze` |
 | `GetSurfaceMaterialType` | из чего земля в точке: снег, трава, камень | `spf.papyrus.script("PO3_SKSEFunctions").GetSurfaceMaterialType(x, y, z)` | нет |
 | `GetWindSpeedAsInt` | сила ветра погоды, 0–255 | `spf.papyrus.script("PO3_SKSEFunctions").GetWindSpeedAsInt(weather)` | нет |
@@ -70,7 +72,7 @@ await actor.SetExpressionModifier(0, 1.0)
 | `Actor.SetExpressionModifier` | брови, веки, взгляд, прищур, а также наклон и поворот головы (14–16). Номер части 0–16, сила 0–1 | `spf.papyrus.bind(npc, "Actor").SetExpressionModifier(12, 0.8)` | нет: `set_expression` меняет настроение целиком |
 | `Actor.SetExpressionPhoneme` | форма рта, 16 звуков | `spf.papyrus.bind(npc, "Actor").SetExpressionPhoneme(1, 0.6)` | нет |
 | `Actor.ResetExpressionOverrides` | вернуть лицо в покой | `spf.papyrus.bind(npc, "Actor").ResetExpressionOverrides()` | частично: `clear_expression_override` |
-| `ObjectReference.GetCurrentScene` | сцена, в которой занят NPC, или `None` | `spf.papyrus.bind(npc, "ObjectReference").GetCurrentScene()` | нет |
+| `ObjectReference.GetCurrentScene` | сцена, в которой занят NPC, или `None` | `spf.papyrus.bind(npc, "ObjectReference").GetCurrentScene()` | `get_npc_ai_state(npc).scene_id` |
 | `ObjectReference.IsFurnitureInUse` | занято ли место; без аргумента считает и тех, кто к нему ещё идёт | `spf.papyrus.bind(chair, "ObjectReference").IsFurnitureInUse(False)` | частично: `get_actor_extended(npc).occupied_furniture_ref_id` |
 | `ObjectReference.PlaySyncedAnimationSS` | одна анимация на двоих: объятия, рукопожатие | `spf.papyrus.bind(npc, "ObjectReference").PlaySyncedAnimationSS(event1, other, event2)` | частично: `play_idle(npc, idle, target)` |
 | `ObjectReference.GetOpenState`, `SetOpen` | дверь открыта (1) или закрыта (3); открыть без NPC | `spf.papyrus.bind(door, "ObjectReference").SetOpen(True)` | частично: событие `open_close`, `activate_ref` |
@@ -82,7 +84,7 @@ await actor.SetExpressionModifier(0, 1.0)
 | `Game.FadeOutGame` | затемнение для перехода в сцене | `spf.papyrus.script("Game").FadeOutGame(True, True, 0.0, 1.0)` | нет |
 | `NetImmerse.SetNodeScale` | размер части тела или предмета | `spf.papyrus.script("NetImmerse").SetNodeScale(npc, "NPC Head [Head]", 1.2, False)` | нет |
 
-`Actor.PathToReference` держит вызов до конца пути: берите `travel_to`. `Input.TapKey` заменяет `player.press`, а чтение и запись меню через `UI` заменяют `player.get_menu_value` и `set_menu_value`.
+`Actor.PathToReference` держит вызов до конца пути: берите `travel_to`. Вместо `Input.TapKey` берите `player.press`, вместо чтения и записи меню через `UI` — `player.get_menu_value` и `set_menu_value`.
 
 ## PapyrusUtil
 
@@ -207,10 +209,10 @@ picked = await wheel.GetResultInt()
 
 | Что | Зачем | Чем заменить сейчас |
 |---|---|---|
-| **Занят ли NPC**: сцена, роль в задании | проверка перед каждым `borrow_npcs`, чтобы не сорвать сцену задания | `GetCurrentScene`, `IsVIP` |
+| **Нужен ли NPC заданию**: его роли | проверка перед каждым `borrow_npcs`. Сцену он уже проверяет сам (`scene_id`), роль в задании — нет | `IsVIP`, `GetRefAliases` |
 | **Мимика по частям**: брови, веки, рот | меняется по нескольку раз в секунду: прищур, моргание, речь | `SetExpressionModifier`, `SetExpressionPhoneme` |
 | **Занято ли место** | выбор стула перебирает всю мебель зала | `IsFurnitureInUse` |
 | **Освещённость и тепло одежды** | `cold_folk` и сцены в темноте опрашивают всех вокруг | `GetLightLevel`, `GetWarmthRating` |
 | **Земля под точкой и ветер** | следы, шаги, реакция на непогоду | `GetSurfaceMaterialType`, `GetWindSpeedAsInt` |
 
-Первыми стоит взять занятость NPC и мимику: первая бережёт задания игрока, вторая видна в каждой сцене.
+Первыми стоит взять роли в заданиях и мимику: первая бережёт задания игрока, вторая видна в каждой сцене.
