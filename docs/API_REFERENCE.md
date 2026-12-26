@@ -315,8 +315,8 @@
 ## `spf.extenders`
 
 - `ask_text(text: 'str' = '') -> 'str | None'` — Let the player type a line; `text` stands there already. None for Esc or an empty line.
-- `choose(options: 'Sequence[str]') -> 'int | None'` — Pick from a scrolling list of any length. Returns the number from 0, or None for Esc.
-- `conditions_met(form_id: 'int', subject_id: 'int', target_id: 'int') -> 'bool | None'` — Do the conditions of a form (an idle, a spell, a line of a dialogue) hold for these two now?
+- `choose(options: 'Sequence[str]') -> 'int | None'` — Pick from a scrolling list. Returns the number from 0, or None for Esc.
+- `conditions_met(form_id: 'int', subject_id: 'int', target_id: 'int') -> 'bool | None'` — Do the conditions of a spell, potion, enchantment or magic effect hold for these two now?
 - `launch_arrow(actor_id: 'int', ammo_id: 'int', weapon_id: 'int', target_id: 'int' = 0, *, node: 'str' = '') -> 'bool'` — Let an arrow fly from an actor at once, without a bow in hand and without the gesture.
 - `launch_spell(actor_id: 'int', spell_id: 'int', source: 'int' = 2) -> 'bool'` — Let the projectile of a spell fly. `source`: 0 left hand, 1 right hand, 2 neither.
 - `set_can_be_detected(actor_id: 'int', can: 'bool' = True) -> 'bool'` — Whether others notice this actor, the player too. Off: nobody does, whatever they do.

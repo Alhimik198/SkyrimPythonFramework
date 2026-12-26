@@ -7,6 +7,7 @@ takes a few frames, so these are for single acts, not for every tick.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from typing import Any
 
@@ -26,6 +27,7 @@ __all__ = [
 
 _PO3 = "PO3_SKSEFunctions"
 _UI = "UIExtensions"
+_ROWS = 128  # the list of UIExtensions has room for no more
 
 
 async def _po3(function: str, *args: Any) -> tuple[bool, Any]:
@@ -77,9 +79,10 @@ async def launch_spell(actor_id: int, spell_id: int, source: int = 2) -> bool:
 
 
 async def conditions_met(form_id: int, subject_id: int, target_id: int) -> bool | None:
-    """Do the conditions of a form (an idle, a spell, a line of a dialogue) hold for these two now?
+    """Do the conditions of a spell, potion, enchantment or magic effect hold for these two now?
 
-    Needs powerofthree's Papyrus Extender.
+    The mod promises nothing for other forms. An idle was tried once and gave False, which proves
+    nothing: do not rely on it there. Needs powerofthree's Papyrus Extender.
     """
     forms = (papyrus_form(int(i)) for i in (form_id, subject_id, target_id))
     ok, result = await _po3("EvaluateConditionList", *forms)
@@ -100,19 +103,41 @@ async def _menu(name: str) -> Any | None:
     return bind(form_id, name)
 
 
-async def choose(options: Sequence[str]) -> int | None:
-    """Pick from a scrolling list of any length. Returns the number from 0, or None for Esc.
-
-    For a short question use `spf.ask`, which needs no mod. Needs UIExtensions.
-    """
+async def _pick(rows: Sequence[str]) -> int | None:
     menu = await _menu("UIListMenu")
-    if menu is None or not options:
+    if menu is None:
         return None
-    for option in options:
-        await menu.AddEntryItem(str(option), -1, -1, False)
+    for row in rows:
+        # The menu glues the parts of a row together with ";;"
+        await menu.AddEntryItem(row.replace(";;", "; ;"), -1, -1, False)
     await menu.OpenMenu(None, None)
     index = await menu.GetResultInt()
-    return int(index) if index is not None and 0 <= int(index) < len(options) else None
+    return int(index) if index is not None and 0 <= int(index) < len(rows) else None
+
+
+async def choose(options: Sequence[str]) -> int | None:
+    """Pick from a scrolling list. Returns the number from 0, or None for Esc.
+
+    More than 128 options come in pages, with rows "<<< 1/3" and ">>> 3/3" to turn them. For a
+    short question use `spf.ask`, which needs no mod. Needs UIExtensions.
+    """
+    rows = [str(option) for option in options]
+    if len(rows) <= _ROWS:
+        return await _pick(rows) if rows else None
+    size = _ROWS - 2
+    pages, page = math.ceil(len(rows) / size), 0
+    while True:
+        start = page * size
+        back = [f"<<< {page}/{pages}"] if page else []
+        onward = [f">>> {page + 2}/{pages}"] if page + 1 < pages else []
+        shown = rows[start : start + size]
+        picked = await _pick([*back, *shown, *onward])
+        if picked is None:
+            return None
+        picked -= len(back)
+        if 0 <= picked < len(shown):
+            return start + picked
+        page += 1 if picked >= 0 else -1
 
 
 async def ask_text(text: str = "") -> str | None:

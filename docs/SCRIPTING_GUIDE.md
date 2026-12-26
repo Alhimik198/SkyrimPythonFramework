@@ -652,8 +652,8 @@ spf.run_console("tcl")
 | `set_can_detect(npc, False)` | powerofthree's Papyrus Extender | NPC никого не замечает, пока не вернёте `True` |
 | `set_can_be_detected(actor, False)` | он же | актёра, в том числе игрока, не замечает никто |
 | `launch_arrow`, `launch_spell` | он же | стрела или заклинание летит сразу, без лука и жеста |
-| `conditions_met(form, кто, с кем)` | он же | выполняются ли условия формы: анимации, заклинания, реплики |
-| `choose(список)` | UIExtensions | список любой длины с прокруткой; номер или `None` |
+| `conditions_met(form, кто, с кем)` | он же | выполняются ли условия заклинания, зелья, зачарования или эффекта. Для анимаций (idle) и реплик не подтверждено |
+| `choose(список)` | UIExtensions | список с прокруткой; номер или `None`. Больше 128 строк делятся на страницы |
 | `ask_text("начало")` | UIExtensions | игрок вводит строку |
 
 Остальное вызывается напрямую: `spf.papyrus.script("PO3_SKSEFunctions")`. Что установлено, скажет `spf.papyrus.available_extensions()`. Лучшие функции каждого мода и поиск по всем собраны в [PAPYRUS_EXTENDERS.md](PAPYRUS_EXTENDERS.md). Вызов идёт через Papyrus и занимает несколько кадров: для разовых действий, не для каждого тика.

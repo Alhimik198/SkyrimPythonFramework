@@ -652,8 +652,8 @@ The mod in the second column becomes a requirement: put it into `uses_mods` with
 | `set_can_detect(npc, False)` | powerofthree's Papyrus Extender | the NPC notices nobody until you give `True` |
 | `set_can_be_detected(actor, False)` | the same | nobody notices the actor, the player too |
 | `launch_arrow`, `launch_spell` | the same | an arrow or a spell flies at once, without a bow or a gesture |
-| `conditions_met(form, who, with_whom)` | the same | do the conditions of a form hold: of an idle, a spell, a line |
-| `choose(options)` | UIExtensions | a scrolling list of any length; the number or `None` |
+| `conditions_met(form, who, with_whom)` | the same | do the conditions of a spell, potion, enchantment or effect hold. Not confirmed for idles and lines |
+| `choose(options)` | UIExtensions | a scrolling list; the number or `None`. More than 128 rows come in pages |
 | `ask_text("start")` | UIExtensions | the player types a line |
 
 Everything else is called directly: `spf.papyrus.script("PO3_SKSEFunctions")`. `spf.papyrus.available_extensions()` tells what is installed. The best functions of each mod are in [PAPYRUS_EXTENDERS.md](PAPYRUS_EXTENDERS.md) (Russian), and `python -m tools.gen_papyrus_index --find "words"` searches them all. A call goes through Papyrus and takes a few frames: for single acts, not for every tick.

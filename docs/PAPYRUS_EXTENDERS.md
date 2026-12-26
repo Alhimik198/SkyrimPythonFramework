@@ -144,7 +144,7 @@ picked = await wheel.GetResultInt()
 
 | Окно | Что даёт | В SPF уже есть |
 |---|---|---|
-| `UIListMenu` ✔ | список с прокруткой, место в нём на 128 строк | `choose` |
+| `UIListMenu` ✔ | список с прокруткой, место в нём на 128 строк. `choose` делит длинный список на страницы | `choose` |
 | `UITextEntryMenu` ✔ | строка ввода | `ask_text` |
 | `UIWheelMenu` | колесо быстрых приказов, до 8 | нет |
 | `UISelectionMenu` | выбор актёров из списка | нет |
