@@ -1669,6 +1669,8 @@ To the right of the tabs you see whether everything works. If a script has an er
 
 Lines are coloured by kind, and each kind can be hidden with its checkbox. There is a text filter, Pause, Follow (scroll with new lines), Clear and Copy (to the clipboard). The last 1000 lines per module are kept until the game is restarted. In SKSE Menu Framework this is the "Module Log" page.
 
+**Save as a mod** (a button on the card of a script). Type a name: `<name>.zip` appears beside the SKSE logs, in `Documents\My Games\Skyrim Special Edition\SKSE\SPF_Mods`. Mod Organizer 2 or Vortex installs it like any other mod, and it is good for sharing the script. Inside are `PythonScripts/<script>` with all its files (no caches) and `SKSE/Plugins/SkyrimPythonFramework/about/<script>.txt` with the description and what it needs. The script itself stays where it is; the settings and the group the player chose are not in the archive, nor are files outside its folder (`.esp`, `.pex`).
+
 **Deleting a script** ("..." → "Delete the script", with a confirmation). The module is unloaded and its folder is moved to the Windows Recycle Bin, where it can be restored. Under MO2 the real folder inside the mod that holds the script is removed. The module's Control Center settings (enabled, category, remapped hotkeys) are forgotten too. Only a module folder directly inside `PythonScripts` can be deleted.
 
 **SKSE Menu Framework.** If SKSE Menu Framework is installed, all of these tabs also appear inside its menu under the **Python Scrolls** section. Your `McmPage` pages show up there automatically ("Scripts" page)—no extra registration required. Differences:

@@ -128,6 +128,8 @@ namespace SPF::Runtime
 					m.description = item.value("description", "");
 					m.path = item.value("path", "");
 					m.entry = item.value("entry", "main.py");
+					m.exportCode = item.value("export_code", "");
+					m.exportDetail = item.value("export_detail", "");
 					if (const auto it = item.find("hotkeys"); it != item.end() && it->is_array()) {
 						for (const auto& h : *it) {
 							if (!h.is_object()) continue;

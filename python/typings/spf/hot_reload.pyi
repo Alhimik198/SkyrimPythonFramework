@@ -9,7 +9,16 @@ import traceback
 from dataclasses import dataclass
 from pathlib import Path
 from types import CodeType, ModuleType
-from spf import _self_reload, events, exports, guard, module_log, module_settings, sandbox
+from spf import (
+    _self_reload,
+    events,
+    exports,
+    guard,
+    mod_export,
+    module_log,
+    module_settings,
+    sandbox,
+)
 from spf.behaviors import behavior_manager
 from spf.events import bus
 from spf.mechanics import registry
@@ -80,5 +89,6 @@ class ModuleManager:
     def summarize_states(self) -> list[dict[str, object]]: ...
     def set_module_hotkey(self, mod_id: str, orig: str, new: str | None) -> bool: ...
     def set_module_enabled(self, mod_id: str, enabled: bool) -> bool: ...
+    def save_as_mod(self, mod_id: str, folder: Path, name: str) -> tuple[str, str]: ...
     def delete_module(self, mod_id: str) -> tuple[bool, str]: ...
     def shutdown(self) -> None: ...

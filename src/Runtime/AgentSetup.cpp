@@ -219,9 +219,11 @@ namespace SPF::Runtime
 		});
 	}
 
-	void AgentSetup::ShowExtension()
+	void AgentSetup::ShowExtension() { ShowFile(Extension()); }
+
+	void AgentSetup::ShowFile(const fs::path& a_file)
 	{
-		const auto args = L"/select,\"" + Extension().wstring() + L"\"";
+		const auto args = L"/select,\"" + a_file.wstring() + L"\"";
 		::ShellExecuteW(nullptr, L"open", L"explorer.exe", args.c_str(), nullptr, SW_SHOWNORMAL);
 	}
 }

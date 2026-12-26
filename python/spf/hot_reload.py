@@ -11,7 +11,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import CodeType, ModuleType
 
-from spf import _self_reload, events, exports, guard, module_log, module_settings, sandbox
+from spf import (
+    _self_reload,
+    events,
+    exports,
+    guard,
+    mod_export,
+    module_log,
+    module_settings,
+    sandbox,
+)
 from spf._backend import get_backend, module_owner_context
 from spf.behaviors import behavior_manager
 from spf.events import bus
@@ -59,6 +68,7 @@ class ModuleManager:
         # Folders deleted from the Control Center this session: MO2's virtual file system may
         # still list them for a while, so discovery skips them.
         self.deleted: set[str] = set()
+        self.exported: dict[str, tuple[str, str]] = {}  # module id -> how saving as a mod ended
         self._real_parents: dict[str, Path] = {}  # module id -> folder its real folder lies in
         self._outside: dict[Path, _Stamp] = {}  # module folders that scripts_dir does not list
         self._outside_changed: set[Path] = set()
@@ -640,6 +650,8 @@ class ModuleManager:
                 "hotkeys": events.module_hotkeys(st.manifest.id),
                 "path": str(st.module_dir),
                 "entry": st.manifest.entry,
+                "export_code": self.exported.get(st.manifest.id, ("", ""))[0],
+                "export_detail": self.exported.get(st.manifest.id, ("", ""))[1],
             }
             for st in self.modules.values()
         ]
@@ -679,6 +691,29 @@ class ModuleManager:
         self._record_disabled_state(state.module_dir, manifest)
         get_backend().log_info(f"Module '{mod_id}' disabled from Control Center")
         return True
+
+    def save_as_mod(self, mod_id: str, folder: Path, name: str) -> tuple[str, str]:
+        """Control Center "Save as a mod": an archive with the script for a mod manager.
+
+        Returns ``("ok", archive)`` or the code of a :class:`mod_export.ExportError` with a detail.
+        """
+        state = self.modules.get(mod_id)
+        if state is None:
+            return "failed", "unknown module"
+        backend = get_backend()
+        try:
+            manifest = ModuleManifest.from_file(state.module_dir / "spf_module.json")
+            archive = mod_export.save_as_mod(state.module_dir, manifest, folder, name)
+        except mod_export.ExportError as exc:
+            result = exc.code, exc.detail
+        except Exception as exc:  # noqa: BLE001
+            result = "failed", str(exc)
+        else:
+            result = "ok", str(archive)
+        self.exported[mod_id] = result
+        text = f"[Modules] '{mod_id}' as the mod '{name}': {result[0]} {result[1]}"
+        (backend.log_info if result[0] == "ok" else backend.log_error)(text)
+        return result
 
     def delete_module(self, mod_id: str) -> tuple[bool, str]:
         """Control Center "Delete": unload the module and move its folder to the Recycle Bin.

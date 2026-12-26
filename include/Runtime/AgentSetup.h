@@ -37,6 +37,7 @@ namespace SPF::Runtime
 		void Refresh();                                   // which programs are connected; now and then
 		void Check();                                     // the way an AI program goes: out and back
 		void ShowExtension();                             // the .mcpb file in the file manager
+		static void ShowFile(const std::filesystem::path& a_file);  // selected in the Explorer
 
 		static std::filesystem::path Folder();
 		static std::filesystem::path LinkFolder();  // requests and answers, next to the SKSE logs

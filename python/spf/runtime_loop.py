@@ -77,6 +77,13 @@ def _handle_control_event(event: EventContext) -> bool:
             _publish_state_snapshot()
         return True
 
+    if event.name == "_spf_module_export":
+        if _manager is not None:
+            p = event.payload
+            _manager.save_as_mod(str(p["module_id"]), Path(str(p["folder"])), str(p["name"]))
+            _publish_state_snapshot()
+        return True
+
     if event.name == "_spf_module_hotkey":
         if _manager is not None:
             p = event.payload

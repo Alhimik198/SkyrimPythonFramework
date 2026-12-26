@@ -2,6 +2,7 @@
 #include "Core/Config.h"
 #include "Core/StringUtils.h"
 #include "Engine/EventBridge.h"
+#include "Runtime/AgentSetup.h"
 #include "Runtime/PythonRuntime.h"
 #include "Runtime/RuntimeTelemetry.h"
 #include "UI/ControlCenter.h"
@@ -187,6 +188,59 @@ namespace SPF::UI
 		}
 	}
 
+	/// On the card: a copy of the script as an archive that any mod manager installs.
+	static void SaveAsMod(const Module& a_mod)
+	{
+		static char name[128] = {};
+		static bool typeName = false, asked = false;
+		if (G::Button(T("Save as a mod"))) {
+			std::snprintf(name, sizeof(name), "%s", a_mod.name.c_str());
+			for (char& c : name) {
+				if (c && std::strchr("<>:\"/\\|?*", c)) c = ' ';
+			}
+			typeName = true;
+			asked = false;
+			G::OpenPopup("spf_export");
+		}
+		if (G::IsItemHovered()) G::SetTooltip("%s", T("Makes an archive with this script. Mod Organizer 2 or Vortex installs it as a separate mod."));
+		if (!G::BeginPopup("spf_export")) return;
+		G::Text(T("Save \"%s\" as a separate mod"), NameOf(a_mod).c_str());
+		if (std::exchange(typeName, false)) G::SetKeyboardFocusHere();
+		G::SetNextItemWidth(Em(18.0f));
+		const bool enter = G::InputTextWithHint("##mod", T("Name of the mod"), name, sizeof(name), ImGuiInputTextFlags_EnterReturnsTrue);
+		G::SameLine();
+		G::BeginDisabled(!name[0]);
+		const bool save = G::Button(T("Save"));
+		G::EndDisabled();
+		if (const auto logs = SKSE::log::log_directory(); (save || enter) && name[0] && logs) {
+			const auto folder = (*logs / "SPF_Mods").u8string();
+			Emit("_spf_module_export", { { "module_id", a_mod.id }, { "name", std::string(name) }, { "folder", std::string(folder.begin(), folder.end()) } });
+			asked = true;
+		}
+		G::PushTextWrapPos(Em(26.0f));
+		if (asked && a_mod.exportCode == "ok") {
+			G::PushStyleColor(ImGuiCol_Text, kGood);
+			G::TextWrapped("%s", T("Saved. Install this archive in your mod manager like any other mod."));
+			G::PopStyleColor();
+			G::TextWrapped("%s", a_mod.exportDetail.c_str());
+			if (G::Button(T("Show in the folder"))) {
+				Runtime::AgentSetup::ShowFile(std::u8string(a_mod.exportDetail.begin(), a_mod.exportDetail.end()));
+			}
+		} else if (asked && !a_mod.exportCode.empty()) {
+			const char* why = a_mod.exportCode == "bad_name" ? T("A mod cannot have this name. Do without the signs < > : \" / \\ | ? * and a dot at the end.") : T("It did not work:");
+			G::PushStyleColor(ImGuiCol_Text, kWarn);
+			G::TextWrapped("%s", why);
+			G::PopStyleColor();
+			if (a_mod.exportCode == "failed") G::TextWrapped("%s", a_mod.exportDetail.c_str());
+		} else {
+			G::PushStyleColor(ImGuiCol_Text, kSoft);
+			G::TextWrapped("%s", T("The script itself stays where it is. In Mod Organizer 2: the button \"Install a new mod from an archive\"."));
+			G::PopStyleColor();
+		}
+		G::PopTextWrapPos();
+		G::EndPopup();
+	}
+
 	void ControlCenter::DrawScriptMenu(const Module& a_mod)
 	{
 		static bool askDelete = false;
@@ -244,6 +298,9 @@ namespace SPF::UI
 		}
 		G::Spacing();
 		GroupChoice(a_mod);
+		const auto version = std::format("{} {}", T("Version"), a_mod.version);
+		G::SameLine(G::GetWindowContentRegionMaxX() - TextWidth(version.c_str()));
+		G::TextDisabled("%s", version.c_str());
 		G::Spacing();
 		G::Separator();
 		G::Spacing();
@@ -276,13 +333,11 @@ namespace SPF::UI
 				ScriptEditor::Get().Open(a_mod.id, a_mod.path, a_mod.entry);
 				if (G::InFramework()) SetOpen(true);  // the editor lives in our own window
 			}
-			G::SameLine();
+			Flow(BoxWidth(T("Save as a mod")));
+			SaveAsMod(a_mod);
+			Flow(Em(2.5f));
 		}
 		DrawScriptMenu(a_mod);
-		const auto version = std::format("{} {}", T("Version"), a_mod.version);
-		G::SameLine(G::GetWindowContentRegionMaxX() - TextWidth(version.c_str()));
-		G::AlignTextToFramePadding();
-		G::TextDisabled("%s", version.c_str());
 		G::PopID();
 	}
 

@@ -54,6 +54,8 @@ namespace SPF::Runtime
 		std::string description;
 		std::string path;   // module folder (UTF-8)
 		std::string entry;  // entry file name, e.g. main.py
+		std::string exportCode;    // how "Save as a mod" ended: ok, bad_name, failed; empty before it
+		std::string exportDetail;  // the archive, or the error
 		std::vector<RuntimeModuleHotkey> hotkeys;
 	};
 
