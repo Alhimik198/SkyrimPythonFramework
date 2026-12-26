@@ -867,7 +867,16 @@ namespace SPF::UI
 		style = ImGuiStyle();
 		ImGui::StyleColorsDark();
 		ApplyDarkOrangeTheme(style);
+		const ImGuiStyle plain = style;
 		style.ScaleAllSizes(scale);
+		// It rounds down, so below 100 % everything one pixel thick would vanish: borders, the text caret,
+		// the cross of the window, and the mouse pointer itself.
+		for (const auto line : { &ImGuiStyle::MouseCursorScale, &ImGuiStyle::_MainScale, &ImGuiStyle::WindowBorderSize, &ImGuiStyle::ChildBorderSize,
+				 &ImGuiStyle::PopupBorderSize, &ImGuiStyle::FrameBorderSize, &ImGuiStyle::ImageBorderSize, &ImGuiStyle::TabBorderSize,
+				 &ImGuiStyle::TabBarBorderSize, &ImGuiStyle::TabBarOverlineSize, &ImGuiStyle::TreeLinesSize, &ImGuiStyle::DragDropTargetBorderSize,
+				 &ImGuiStyle::InputTextCursorSize, &ImGuiStyle::SeparatorSize, &ImGuiStyle::SeparatorTextBorderSize }) {
+			style.*line = std::max(style.*line, plain.*line);
+		}
 		style.FontSizeBase = base;
 		style.FontScaleMain = scale;
 	}
@@ -1123,6 +1132,16 @@ namespace SPF::UI
 	void ControlCenter::DrawTabInMenuFramework(MenuTab a_tab)
 	{
 		G::ScopedFramework fw;
+		if (IsOpen()) {  // both menus hear the mouse: a click in our window must not press what is under it
+			G::TextWrapped("%s", T("The separate window is open. Close it to go on here."));
+			return;
+		}
+		if (a_tab == MenuTab::kScripts && logInFramework_) {
+			if (G::Button(T("Back"))) logInFramework_ = false;
+			G::Spacing();
+			DrawModuleLogBody();
+			return;
+		}
 		DrawTab(a_tab);
 	}
 
@@ -1320,9 +1339,7 @@ namespace SPF::UI
 			moduleLogFrozen_.clear();
 			moduleLogFollow_ = true;
 		}
-		moduleLogOpen_ = true;
-		// From SKSE Menu Framework, the window lives in our overlay: open it there.
-		if (G::InFramework()) SetOpen(true);
+		(G::InFramework() ? logInFramework_ : moduleLogOpen_) = true;
 	}
 
 	void ControlCenter::DrawModuleLogBody()

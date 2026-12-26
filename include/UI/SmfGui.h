@@ -3,6 +3,7 @@
 #include <imgui.h>
 
 #include <cstddef>
+#include <string>
 
 // Widgets used by the settings panel. Each call goes either to our own Dear ImGui (the Ctrl+F10 window)
 // or, while drawing inside SKSE Menu Framework, to the framework's ImGui through its exported C API
@@ -94,5 +95,18 @@ namespace SPF::UI::SmfGui
     float  GetScrollMaxY();
     void   SetScrollHereY(float a_ratio = 0.5f);
     void   SetClipboardText(const char* a_text);
+    float  GetFontSize();
+    ImVec2 CalcTextSize(const char* a_text);  // what follows ## does not count
+    void   SetWindowFontScale(float a_scale);
+    ImVec2 GetCursorScreenPos();
+
+    // ---- drawing over the last item, in the window's own list
+    void DrawDot(const ImVec2& a_center, float a_radius, const ImVec4& a_col);
+    void DrawLabel(const ImVec2& a_at, const ImVec2& a_end, const ImVec4& a_col, const char* a_text);  // cut at a_end
+
+    // ---- drag and drop of a line of text
+    void        DragSource(const char* a_kind, const std::string& a_what, const char* a_label);  // after the item
+    std::string DropTarget(const char* a_kind);  // after the item; what was dropped on it, or empty
+
     void   ProgressBar(float a_frac, const ImVec2& a_size = ImVec2(-FLT_MIN, 0), const char* a_overlay = nullptr);
 }

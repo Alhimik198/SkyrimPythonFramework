@@ -94,12 +94,28 @@ namespace SPF::UI::SmfGui
             void (*SetScrollHereY)(float){};
             void (*SetClipboardText)(const char*){};
             void (*ProgressBar)(float, Vec2, const char*){};
+            float (*GetFontSize)(){};
+            void (*CalcTextSize)(Vec2*, const char*, const char*, bool, float){};
+            void (*SetWindowFontScale)(float){};
+            void (*GetCursorScreenPos)(Vec2*){};
+            void* (*GetWindowDrawList)(){};
+            void (*AddCircleFilled)(void*, Vec2, float, ImU32, int){};
+            void (*AddText)(void*, Vec2, ImU32, const char*, const char*){};
+            void (*PushClipRect)(void*, Vec2, Vec2, bool){};
+            void (*PopClipRect)(void*){};
+            bool (*BeginDragDropSource)(int){};
+            bool (*SetDragDropPayload)(const char*, const void*, std::size_t, int){};
+            void (*EndDragDropSource)(){};
+            bool (*BeginDragDropTarget)(){};
+            const ImGuiPayload* (*AcceptDragDropPayload)(const char*, int){};
+            void (*EndDragDropTarget)(){};
         };
 
         Api               g_api{};
         bool              g_tried = false;
         bool              g_ok = false;
         bool              g_colorShift = false;  // their ImGuiCol has no CheckboxSelectedBg
+        bool              g_oldInputFlags = false;  // before 1.90.8
         thread_local int  g_depth = 0;
         std::atomic<long long> g_shownAt{ 0 };
 
@@ -120,14 +136,12 @@ namespace SPF::UI::SmfGui
             return g_colorShift && a_idx > ImGuiCol_CheckMark ? a_idx - 1 : a_idx;
         }
 
-        // ImGui 1.91 inserted CharsScientific and AllowTabInput moved: EnterReturnsTrue is 1<<6 here, 1<<5 in 1.90.
-        // Only the flags this plugin passes are translated; anything else is dropped rather than misread.
+        // ImGui 1.90.8 reordered these flags: EnterReturnsTrue was 1<<5, then 1<<6 as here. A wrong one
+        // makes a field answer to every letter. In older versions nothing else that is passed here is known.
         int MapInputFlags(ImGuiInputTextFlags a_flags) noexcept
         {
-            if (!g_colorShift) return a_flags;  // same "1.90-1.92" detection as the colour shift
-            int out = 0;
-            if (a_flags & ImGuiInputTextFlags_EnterReturnsTrue) out |= 1 << 5;
-            return out;
+            if (!g_oldInputFlags) return a_flags;
+            return a_flags & ImGuiInputTextFlags_EnterReturnsTrue ? 1 << 5 : 0;
         }
 
         long long NowMs() noexcept
@@ -229,12 +243,29 @@ namespace SPF::UI::SmfGui
         ok &= Resolve(m, a.SetScrollHereY, "igSetScrollHereY");
         ok &= Resolve(m, a.SetClipboardText, "igSetClipboardText");
         ok &= Resolve(m, a.ProgressBar, "igProgressBar");
+        ok &= Resolve(m, a.GetFontSize, "igGetFontSize");
+        ok &= Resolve(m, a.CalcTextSize, "igCalcTextSize");
+        ok &= Resolve(m, a.SetWindowFontScale, "igSetWindowFontScale");
+        ok &= Resolve(m, a.GetCursorScreenPos, "igGetCursorScreenPos");
+        ok &= Resolve(m, a.GetWindowDrawList, "igGetWindowDrawList");
+        ok &= Resolve(m, a.AddCircleFilled, "ImDrawList_AddCircleFilled");
+        ok &= Resolve(m, a.AddText, "ImDrawList_AddText_Vec2");
+        ok &= Resolve(m, a.PushClipRect, "ImDrawList_PushClipRect");
+        ok &= Resolve(m, a.PopClipRect, "ImDrawList_PopClipRect");
+        ok &= Resolve(m, a.BeginDragDropSource, "igBeginDragDropSource");
+        ok &= Resolve(m, a.SetDragDropPayload, "igSetDragDropPayload");
+        ok &= Resolve(m, a.EndDragDropSource, "igEndDragDropSource");
+        ok &= Resolve(m, a.BeginDragDropTarget, "igBeginDragDropTarget");
+        ok &= Resolve(m, a.AcceptDragDropPayload, "igAcceptDragDropPayload");
+        ok &= Resolve(m, a.EndDragDropTarget, "igEndDragDropTarget");
         if (!ok) {
             SKSE::log::warn("[MenuFramework] found, but some exports are missing: using our own window only");
             return false;
         }
         const char* ver = a.GetVersion();
         // CheckboxSelectedBg was added to ImGuiCol in our (newer) ImGui; older ones are one slot lower after CheckMark
+        int major = 0, minor = 0, patch = 0;
+        g_oldInputFlags = ver && std::sscanf(ver, "%d.%d.%d", &major, &minor, &patch) == 3 && major * 10000 + minor * 100 + patch < 19008;
         g_colorShift = ver && std::strncmp(ver, "1.9", 3) == 0 && ver[3] >= '0' && ver[3] <= '2' && ver[4] == '.';
         SKSE::log::info("[MenuFramework] found (ImGui {}), ours {}{}", ver ? ver : "?", IMGUI_VERSION, g_colorShift ? ", color ids remapped" : "");
         g_ok = true;
@@ -434,6 +465,74 @@ namespace SPF::UI::SmfGui
     float GetScrollMaxY() { return Fw() ? g_api.GetScrollMaxY() : ImGui::GetScrollMaxY(); }
     void SetScrollHereY(float a_ratio) { Fw() ? g_api.SetScrollHereY(a_ratio) : ImGui::SetScrollHereY(a_ratio); }
     void SetClipboardText(const char* a_text) { Fw() ? g_api.SetClipboardText(a_text) : ImGui::SetClipboardText(a_text); }
+    float GetFontSize() { return Fw() ? g_api.GetFontSize() : ImGui::GetFontSize(); }
+    ImVec2 CalcTextSize(const char* a_text)
+    {
+        if (!Fw()) return ImGui::CalcTextSize(a_text, nullptr, true);
+        ImVec2 v{};
+        g_api.CalcTextSize(&v, a_text, nullptr, true, -1.0f);
+        return v;
+    }
+    void SetWindowFontScale(float a_scale) { Fw() ? g_api.SetWindowFontScale(a_scale) : ImGui::SetWindowFontScale(a_scale); }
+    ImVec2 GetCursorScreenPos()
+    {
+        if (!Fw()) return ImGui::GetCursorScreenPos();
+        ImVec2 v{};
+        g_api.GetCursorScreenPos(&v);
+        return v;
+    }
+
+    void DrawDot(const ImVec2& a_center, float a_radius, const ImVec4& a_col)
+    {
+        const auto color = ImGui::ColorConvertFloat4ToU32(a_col);
+        if (Fw()) {
+            g_api.AddCircleFilled(g_api.GetWindowDrawList(), a_center, a_radius, color, 0);
+        } else {
+            ImGui::GetWindowDrawList()->AddCircleFilled(a_center, a_radius, color);
+        }
+    }
+
+    void DrawLabel(const ImVec2& a_at, const ImVec2& a_end, const ImVec4& a_col, const char* a_text)
+    {
+        const auto  color = ImGui::ColorConvertFloat4ToU32(a_col);
+        const char* stop = std::strchr(a_text, '\n');
+        if (Fw()) {
+            auto* list = g_api.GetWindowDrawList();
+            g_api.PushClipRect(list, a_at, a_end, true);
+            g_api.AddText(list, a_at, color, a_text, stop);
+            g_api.PopClipRect(list);
+        } else {
+            auto* list = ImGui::GetWindowDrawList();
+            list->PushClipRect(a_at, a_end, true);
+            list->AddText(a_at, color, a_text, stop);
+            list->PopClipRect();
+        }
+    }
+
+    void DragSource(const char* a_kind, const std::string& a_what, const char* a_label)
+    {
+        if (!(Fw() ? g_api.BeginDragDropSource(0) : ImGui::BeginDragDropSource())) return;
+        if (Fw()) {
+            g_api.SetDragDropPayload(a_kind, a_what.data(), a_what.size(), 0);
+        } else {
+            ImGui::SetDragDropPayload(a_kind, a_what.data(), a_what.size());
+        }
+        TextUnformatted(a_label);
+        Fw() ? g_api.EndDragDropSource() : ImGui::EndDragDropSource();
+    }
+
+    std::string DropTarget(const char* a_kind)
+    {
+        if (!(Fw() ? g_api.BeginDragDropTarget() : ImGui::BeginDragDropTarget())) return {};
+        std::string out;
+        // Data and DataSize open the struct in every version of Dear ImGui
+        if (const auto* load = Fw() ? g_api.AcceptDragDropPayload(a_kind, 0) : ImGui::AcceptDragDropPayload(a_kind)) {
+            out.assign(static_cast<const char*>(load->Data), static_cast<std::size_t>(load->DataSize));
+        }
+        Fw() ? g_api.EndDragDropTarget() : ImGui::EndDragDropTarget();
+        return out;
+    }
+
     void ProgressBar(float a_frac, const ImVec2& a_size, const char* a_overlay)
     {
         Fw() ? g_api.ProgressBar(a_frac, a_size, a_overlay) : ImGui::ProgressBar(a_frac, a_size, a_overlay);

@@ -140,6 +140,53 @@ namespace SPF::UI
 		}
 	}
 
+	/// A name for a new group; a_script goes there at once. True when it was made.
+	static bool NewGroup(const std::string& a_script)
+	{
+		static char fresh[48] = {};
+		G::SetNextItemWidth(Em(12.0f));
+		const bool enter = G::InputTextWithHint("##new", T("Name of the group"), fresh, sizeof(fresh), ImGuiInputTextFlags_EnterReturnsTrue);
+		const auto groups = Runtime::RuntimeTelemetry::GetSingleton()->GetCategories();
+		const bool taken = std::ranges::any_of(groups, [](const std::string& g) { return g == fresh || CategoryText(g) == fresh; });
+		G::SameLine();
+		G::BeginDisabled(taken || !fresh[0]);
+		const bool add = G::Button(T("Create"));
+		G::EndDisabled();
+		if (taken) G::TextColored(kWarn, "%s", T("There is such a group already."));
+		if (!(add || enter) || taken || !fresh[0]) return false;
+		Emit("_spf_category", { { "action", "add" }, { "name", std::string(fresh) } });
+		if (!a_script.empty()) Emit("_spf_module_category", { { "module_id", a_script }, { "category", std::string(fresh) } });
+		fresh[0] = '\0';
+		G::CloseCurrentPopup();
+		return true;
+	}
+
+	static void MoveToGroup(const std::string& a_script, const std::string& a_group)
+	{
+		Emit("_spf_module_category", { { "module_id", a_script }, { "category", a_group } });
+	}
+
+	/// On the card: the group of the script.
+	static void GroupChoice(const Module& a_mod)
+	{
+		const auto groups = Runtime::RuntimeTelemetry::GetSingleton()->GetCategories();
+		const auto now = std::ranges::find(groups, a_mod.category) != groups.end() ? a_mod.category : std::string{};
+		G::AlignTextToFramePadding();
+		Caption(T("Group"));
+		G::SameLine();
+		G::SetNextItemWidth(Em(14.0f));
+		if (G::BeginCombo("##group", CategoryText(now).c_str(), ImGuiComboFlags_HeightLarge)) {
+			for (const auto& group : groups) {
+				if (G::Selectable(CategoryText(group).c_str(), group == now)) MoveToGroup(a_mod.id, group);
+			}
+			if (G::Selectable(CategoryText({}).c_str(), now.empty())) MoveToGroup(a_mod.id, {});
+			G::Separator();
+			Caption(T("Into a new group"));
+			NewGroup(a_mod.id);
+			G::EndCombo();
+		}
+	}
+
 	void ControlCenter::DrawScriptMenu(const Module& a_mod)
 	{
 		static bool askDelete = false;
@@ -147,23 +194,6 @@ namespace SPF::UI
 		if (G::IsItemHovered()) G::SetTooltip("%s", T("More actions"));
 		if (G::BeginPopup("spf_more")) {
 			if (G::Selectable(T("Restart the script"))) Emit("_spf_reload_module", { { "module_id", a_mod.id } });
-			G::Separator();
-			Caption(T("Group"));
-			for (const auto& category : Runtime::RuntimeTelemetry::GetSingleton()->GetCategories()) {
-				if (G::Selectable(CategoryText(category).c_str(), category == a_mod.category)) {
-					Emit("_spf_module_category", { { "module_id", a_mod.id }, { "category", category } });
-				}
-			}
-			static char fresh[48] = {};
-			G::SetNextItemWidth(Em(10.0f));
-			const bool enter = G::InputTextWithHint("##new", T("New group"), fresh, sizeof(fresh), ImGuiInputTextFlags_EnterReturnsTrue);
-			G::SameLine();
-			if ((G::Button(T("Add")) || enter) && fresh[0]) {
-				Emit("_spf_category", { { "action", "add" }, { "name", std::string(fresh) } });
-				Emit("_spf_module_category", { { "module_id", a_mod.id }, { "category", std::string(fresh) } });
-				fresh[0] = '\0';
-				G::CloseCurrentPopup();
-			}
 			if (!a_mod.path.empty()) {
 				G::Separator();
 				G::PushStyleColor(ImGuiCol_Text, kBad);
@@ -212,6 +242,8 @@ namespace SPF::UI
 			if (G::IsItemHovered()) G::SetTooltip("%s", a_mod.lastError.c_str());
 			if (G::Button(T("Try again"))) Emit("_spf_reload_module", { { "module_id", a_mod.id } });
 		}
+		G::Spacing();
+		GroupChoice(a_mod);
 		G::Spacing();
 		G::Separator();
 		G::Spacing();
@@ -280,6 +312,7 @@ namespace SPF::UI
 		if (G::Selectable((title + "###head").c_str(), false, 0, ImVec2(G::GetContentRegionAvail().x - Em(2.2f), 0.0f))) shut = !shut;
 		G::PopStyleColor();
 		if (G::IsItemHovered()) G::SetTooltip("%s", T("Running / all. Click to fold the group."));
+		if (const auto id = G::DropTarget("SPF_SCRIPT"); !id.empty()) MoveToGroup(id, a_category);
 		G::SameLine();
 		if (G::SmallButton("...")) G::OpenPopup("spf_group");
 		if (G::BeginPopup("spf_group")) {
@@ -293,7 +326,7 @@ namespace SPF::UI
 				static char        name[48] = {};
 				if (whose != a_category) {
 					whose = a_category;
-					std::snprintf(name, sizeof(name), "%s", a_category.c_str());
+					std::snprintf(name, sizeof(name), "%s", CategoryText(a_category).c_str());
 				}
 				G::SetNextItemWidth(Em(10.0f));
 				const bool enter = G::InputText("##name", name, sizeof(name), ImGuiInputTextFlags_EnterReturnsTrue);
@@ -308,10 +341,17 @@ namespace SPF::UI
 			G::EndPopup();
 		}
 		if (!shut || a_filtered) {
+			if (a_list.empty()) {
+				G::PushStyleColor(ImGuiCol_Text, kDim);
+				G::TextWrapped("%s", T("Empty. Drag a script here, or choose this group on its card."));
+				G::PopStyleColor();
+			}
 			for (const auto* mod : a_list) {
 				const auto color = Broken(*mod) ? kBad : mod->active ? kGood : kDim;
 				const auto below = Broken(*mod) ? std::string(T("Error")) : !mod->enabled ? std::string(T("Off")) : Text(*mod, AboutOf(*mod));
 				if (Row(mod->id.c_str(), NameOf(*mod).c_str(), below.c_str(), color, mod->active || Broken(*mod), mod->id == selectedScript_)) selectedScript_ = mod->id;
+				G::DragSource("SPF_SCRIPT", mod->id, NameOf(*mod).c_str());
+				if (const auto id = G::DropTarget("SPF_SCRIPT"); !id.empty()) MoveToGroup(id, a_category);
 				if (mod->id == selectedScript_ && std::exchange(scrollToScript_, false)) G::SetScrollHereY();
 			}
 		}
@@ -345,11 +385,26 @@ namespace SPF::UI
 			selectedScript_ = (it == mods.end() ? mods.front() : *it).id;
 		}
 
+		if (G::InFramework()) {  // our own window says it beside the tabs
+			if (const auto trouble = Trouble(); !trouble.empty()) G::TextColored(kWarn, "%s", trouble.c_str());
+		}
 		static char filter[64] = {};
 		if (G::BeginChild("SPFScriptList", ImVec2(std::clamp(G::GetContentRegionAvail().x * 0.33f, Em(13.0f), Em(20.0f)), 0.0f), true)) {
 			G::SetNextItemWidth(-FLT_MIN);
 			G::InputTextWithHint("##find", T("Find a script"), filter, sizeof(filter));
+			static bool typeName = false;
+			if (G::SmallButton(std::format("+ {}", T("New group")).c_str())) {
+				G::OpenPopup("spf_new_group");
+				typeName = true;
+			}
+			if (G::IsItemHovered()) G::SetTooltip("%s", T("Scripts are dragged from group to group with the mouse."));
+			if (G::BeginPopup("spf_new_group")) {
+				if (std::exchange(typeName, false)) G::SetKeyboardFocusHere();
+				NewGroup({});
+				G::EndPopup();
+			}
 			const auto wanted = Lower(filter);
+			G::BeginChild("SPFScriptRows");  // the search and the button above stay in place
 			std::size_t found = 0;
 			std::vector<std::string> groups(categories.begin(), categories.end());
 			groups.emplace_back();
@@ -363,7 +418,7 @@ namespace SPF::UI
 					if (wanted.empty() || Lower(NameOf(mod) + "\n" + mod.id + "\n" + mod.name + "\n" + Text(mod, AboutOf(mod))).contains(wanted)) list.push_back(&mod);
 				}
 				found += list.size();
-				if (list.empty()) continue;
+				if (list.empty() && (!wanted.empty() || group.empty())) continue;  // a new group is empty, and must be seen
 				DrawScriptGroup(group, std::move(list), total, !wanted.empty());
 			}
 			if (found == 0) G::TextDisabled("%s", T("Nothing found."));
@@ -374,6 +429,7 @@ namespace SPF::UI
 					if (Row(p.id.c_str(), p.title.c_str(), p.owner.c_str(), kDim, true, p.id == selectedScript_)) selectedScript_ = p.id;
 				}
 			}
+			G::EndChild();
 		}
 		G::EndChild();
 		G::SameLine();
@@ -449,7 +505,7 @@ namespace SPF::UI
 		Caption(T("Keys"));
 		static HotkeyChoice choice;
 		const HotkeyChoice  toggle{ cfg.uiToggleVk, cfg.uiToggleShift, cfg.uiToggleCtrl, cfg.uiToggleAlt };
-		FormLabel(T("Open this menu"), right);
+		FormLabel(G::InFramework() ? T("Open the separate window") : T("Open this menu"), right);
 		if (G::Button((FormatHotkeyCombo(toggle.vk, toggle.shift, toggle.ctrl, toggle.alt) + "###toggle").c_str())) {
 			choice = toggle;
 			G::OpenPopup("spf_toggle");

@@ -8,18 +8,18 @@ namespace SPF::UI::Style
 {
 	namespace G = SmfGui;
 
-	float Em(float a_count) { return a_count * (G::InFramework() ? 18.0f : ImGui::GetFontSize()); }
+	float Em(float a_count) { return a_count * G::GetFontSize(); }
 
-	float TextWidth(const char* a_text)
-	{
-		if (!G::InFramework()) return ImGui::CalcTextSize(a_text, nullptr, true).x;
-		const auto letters = std::ranges::count_if(std::string_view(a_text), [](char c) { return (c & 0xC0) != 0x80; });
-		return static_cast<float>(letters) * 9.0f;
-	}
+	float TextWidth(const char* a_text) { return G::CalcTextSize(a_text).x; }
 
 	void Heading(const char* a_text)
 	{
-		if (G::InFramework()) return G::TextUnformatted(a_text);
+		if (G::InFramework()) {  // its older ImGui has no fonts of any size
+			G::SetWindowFontScale(1.35f);
+			G::TextUnformatted(a_text);
+			G::SetWindowFontScale(1.0f);
+			return;
+		}
 		ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.35f);
 		ImGui::TextUnformatted(a_text);
 		ImGui::PopFont();
@@ -50,10 +50,16 @@ namespace SPF::UI::Style
 		G::PushID(a_id);
 		bool clicked = false;
 		if (G::InFramework()) {
-			G::PushStyleColor(ImGuiCol_Text, a_bright ? kPlain : kDim);
-			clicked = G::Selectable(a_title, a_selected);
-			G::PopStyleColor();
-			if (G::IsItemHovered() && *a_below) G::SetTooltip("%s", a_below);
+			const float line = G::GetFontSize(), pad = Em(0.25f);
+			const float height = pad * 2.0f + line * (*a_below ? 2.05f : 1.0f);
+			const auto  at = G::GetCursorScreenPos();
+			const ImVec2 to(at.x + G::GetContentRegionAvail().x - Em(0.3f), at.y + height);
+			const float left = at.x + Em(1.3f);
+			clicked = G::Selectable("##row", a_selected, 0, ImVec2(0.0f, height));
+			if (*a_below && G::IsItemHovered() && (std::strchr(a_below, '\n') || TextWidth(a_below) > to.x - left)) G::SetTooltip("%s", a_below);
+			G::DrawDot(ImVec2(at.x + Em(0.6f), at.y + pad + line * 0.55f), line * 0.2f, a_dot);
+			G::DrawLabel(ImVec2(left, at.y + pad), to, a_bright ? kPlain : kDim, a_title);
+			if (*a_below) G::DrawLabel(ImVec2(left, at.y + pad + line), to, kDim, a_below);
 		} else {
 			const float line = ImGui::GetTextLineHeight(), lower = line * 0.86f, pad = Em(0.3f);
 			const float height = pad * 2.0f + line + (*a_below ? lower : 0.0f);

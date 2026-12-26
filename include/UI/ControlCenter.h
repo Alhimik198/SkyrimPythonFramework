@@ -217,6 +217,7 @@ namespace SPF::UI
 
 		// Module Log window
 		bool                                  moduleLogOpen_{ false };
+		bool logInFramework_{ false };  // the log in place of the list, inside SKSE Menu Framework
 		std::string                           moduleLogModule_;
 		char                                  moduleLogFilter_[96]{};
 		bool                                  moduleLogShow_[5]{ true, true, true, true, true };  // info, warn, error, event, system

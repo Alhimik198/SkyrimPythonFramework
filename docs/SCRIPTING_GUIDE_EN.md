@@ -1653,7 +1653,7 @@ Write the name, the description and the labels of settings in English: every pla
 
 | Tab | Contents |
 |---|---|
-| Scripts | On the left a list by groups with a search. On the right the card of the selected script: the switch, the description, its `McmPage` pages, keys, Log, Edit the code. The "..." button restarts it, moves it to another group or deletes it. The "..." of a group turns it on or off as a whole, renames and moves it. |
+| Scripts | On the left a list by groups with a search. On the right the card of the selected script: the switch, the description, its `McmPage` pages, keys, Log, Edit the code. "+ New group" under the search makes a group; a script goes there by dragging it, or by the "Group" line of its card. The "..." button restarts the script or deletes it. The "..." of a group turns it on or off as a whole, renames and moves it. |
 | AI Assistant | Connecting Claude and other AIs, and what they do: [CONNECT_AI_EN.md](CONNECT_AI_EN.md). |
 | Settings | Language, size of the menu, all hotkeys, restarting all scripts. |
 | For developers | State of the runtime, load by scripts, events, the Python console, the inspector, the Papyrus explorer. |
