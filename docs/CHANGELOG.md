@@ -2,7 +2,7 @@
 
 
 ## Unreleased — The Elder Python Scrolls
-- **Saves are safer.** Clones of one save never take the place of things in another. What a script changed on an NPC is put back even when the script was unloaded while the NPC was far away, and never on another NPC that got the same id.
+- **Saves are safer.** Clones of one save never take the place of things in another, and clones of armor no longer vanish when a save is loaded over another one. What a script changed on an NPC is put back even when the script was unloaded while the NPC was far away, and never on another NPC that got the same id.
 - **A script that is unloaded gives everything back:** held keys and view, god mode, the speed and the settings of the game, `set_dont_move`, `enable_ai`, `set_can_detect`. Loading a save ends what belongs to the player.
 - Cancelled tasks run all their `finally` blocks, as their own module. `together` raises when a part timed out or was cancelled.
 - Names of old translated mods that are not in UTF-8 no longer make functions fail.

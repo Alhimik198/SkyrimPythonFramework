@@ -26,6 +26,7 @@ namespace SPF::Engine
 		static constexpr std::uint32_t kVersion = 1;
 
 		static FormJournal* GetSingleton();
+		static void         Install();  // guards the ids of clones, see KeepIdHook
 
 		// Game thread only. Applies an op, capturing originals, and appends it to the journal.
 		// Returns the affected form (clone result for "clone").
@@ -51,6 +52,7 @@ namespace SPF::Engine
 		FormJournal() = default;
 		RE::TESForm* Apply(const nlohmann::json& a_op, bool a_capture);
 		void         Pool(const std::string& a_poolKey, RE::FormID a_id);  // one id, one key
+		friend struct KeepIdHook;
 		bool         IsOurs(const RE::TESForm* a_form) const;  // by address too: the game may have deleted ours and used the id again
 		bool         MoveClone(RE::FormID a_from, RE::FormID a_to);           // 0 = any free id
 		void         CaptureOriginal(RE::TESForm* a_form, const std::string& a_field, nlohmann::json a_value);

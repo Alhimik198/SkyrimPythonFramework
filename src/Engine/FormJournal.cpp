@@ -85,13 +85,21 @@ namespace SPF::Engine
 			return 0;
 		}
 
+		thread_local bool t_moving = false;  // the new id comes from us
+		void SetId(RE::TESForm* a_form, RE::FormID a_id)
+		{
+			t_moving = true;
+			a_form->SetFormID(a_id, false);
+			t_moving = false;
+		}
+
 		// Moves a fresh duplicate into the reserved block. Keeps the game-assigned id on failure.
 		void MoveToCloneRange(RE::TESForm* a_dup, RE::FormID a_id = 0)
 		{
 			if (!a_dup) return;
 			const auto id = a_id ? a_id : AllocateCloneId();
 			if (!id) return;
-			a_dup->SetFormID(id, false);
+			SetId(a_dup, id);
 		}
 
 		template <class... Comps, class Form>
@@ -266,7 +274,7 @@ namespace SPF::Engine
 		auto*      form = RE::TESForm::LookupByID(a_from);
 		const auto to = a_to ? a_to : AllocateCloneId();
 		if (!IsOurs(form) || !to || RE::TESForm::LookupByID(to)) return false;
-		form->SetFormID(to, false);
+		SetId(form, to);
 		if (RE::TESForm::LookupByID(to) != form || RE::TESForm::LookupByID(a_from) == form) {
 			logger::error("[FormJournal] clone {:08X} could not be moved to {:08X}", a_from, to);
 			return false;
@@ -635,13 +643,8 @@ namespace SPF::Engine
 				continue;
 			}
 
-			// The clone this save made earlier in this game run may have had to move: bring it back.
 			const auto pooled = clonePool_.find(poolKey);
 			const bool same = there && pooled != clonePool_.end() && pooled->second == want;
-			if (!there && pooled != clonePool_.end() && !preloadedIds_.contains(pooled->second)) {
-				const auto* old = RE::TESForm::LookupByID(pooled->second);
-				if (old && old->GetFormType() == tmpl->GetFormType() && MoveClone(pooled->second, want)) there = RE::TESForm::LookupByID(want);
-			}
 			if (there) {
 				if (!same && there != tmpl) {
 					there->Copy(tmpl);
@@ -681,6 +684,31 @@ namespace SPF::Engine
 			logger::info("[FormJournal] Clones before the load: {} made, {} reused, {} of other saves moved away, {} skipped ({:.2f} ms).",
 				created, reused, moved, skipped, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
 		}
+	}
+
+	// While it loads a save over another one, the game gives our clones of armor new ids, and the save
+	// no longer finds them in the bags. Seen in the game; weapons and food keep theirs.
+	struct KeepIdHook
+	{
+		static void thunk(RE::TESObjectARMO* a_this, RE::FormID a_id, bool a_updateFile)
+		{
+			if (!t_moving && a_this && SaveRules::IsDynamicId(a_this->GetFormID())) {
+				auto*            journal = FormJournal::GetSingleton();
+				std::scoped_lock lk(journal->mutex_);
+				if (journal->IsOurs(a_this)) {
+					logger::info("[FormJournal] clone {:08X} keeps its id; the game wanted {:08X}", a_this->GetFormID(), a_id);
+					return;
+				}
+			}
+			func(a_this, a_id, a_updateFile);
+		}
+		static inline REL::Relocation<decltype(thunk)> func;
+	};
+
+	void FormJournal::Install()
+	{
+		REL::Relocation<std::uintptr_t> table{ RE::VTABLE_TESObjectARMO[0] };
+		KeepIdHook::func = table.write_vfunc(0x38, KeepIdHook::thunk);
 	}
 
 	void FormJournal::ReplayPending()

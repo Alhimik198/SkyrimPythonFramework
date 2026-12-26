@@ -186,6 +186,7 @@ namespace
 				SPF::Papyrus::PapyrusEventHook::GetSingleton()->Install();
 				SPF::Engine::ProjectileWatcher::GetSingleton()->InstallImpactHooks();
 				SPF::Engine::NpcControl::GetSingleton()->Install();
+				SPF::Engine::FormJournal::Install();
 				SPF::Engine::AnimationEvents::GetSingleton()->Install();
 				SPF::Engine::Observe::Install();
 				SPF::UI::ControlCenter::GetSingleton()->VerifyHooksAtDataLoaded();
