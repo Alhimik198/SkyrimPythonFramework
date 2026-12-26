@@ -6,6 +6,7 @@ SKSE plugins add thousands of functions, and every one can be called from Python
 Usage:
     python -m tools.gen_papyrus_index --mo2 "D:/Games/MO2"      build the index (needed once)
     python -m tools.gen_papyrus_index --find "headtrack"        search names and comments
+    python -m tools.gen_papyrus_index --find "спрятать оружие"  nothing exact: what is close
     python -m tools.gen_papyrus_index --find "actor weapon" --script PO3_SKSEFunctions
 
 The index holds the words of other authors, so it stays on this computer (`build/`, not in git).
@@ -16,6 +17,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import math
 import re
 import sys
 from collections.abc import Iterable, Iterator
@@ -24,6 +26,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "python"))
+
+from tools.papyrus_words import STOP, meanings  # noqa: E402
 
 from spf.papyrus import PapyrusFunction, parse_psc  # noqa: E402
 
@@ -208,6 +212,50 @@ def find(entries: Iterable[Entry], query: str, script: str = "") -> list[Entry]:
     return [e for _, e in hits]
 
 
+_RE_WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[а-яё]+|\d+")
+
+
+def _words(text: str) -> frozenset[str]:
+    """The words of a text or of a name like `GetNearestActor`."""
+    return frozenset(word.lower() for word in _RE_WORD.findall(text))
+
+
+def _root(word: str) -> str:
+    for end in ("ing", "ed", "s"):
+        if word.endswith(end) and len(word) - len(end) >= 4:
+            return word[: -len(end)]
+    return word
+
+
+def close(entries: Iterable[Entry], query: str, script: str = "") -> list[Entry]:
+    """Functions near the meaning of the query, best first: for when the exact words are not found.
+
+    Knows words that mean the same, Russian ones too (`papyrus_words`). Rare words weigh more.
+    """
+    asked = [w for w in re.findall(r"\w+", query.lower()) if w not in STOP]
+    pool = [e for e in entries if not script or e.script.lower() == script.lower()]
+    texts = [(_words(e.name), _words(f"{e.signature} {e.script} {e.comment}")) for e in pool]
+    scores = [0.0] * len(pool)
+    for word in asked:
+        own, others = _root(word), meanings(word)
+        marks: dict[int, float] = {}
+        for i, (name, rest) in enumerate(texts):
+            if name & others or any(w.startswith(own) for w in name):
+                marks[i] = 1.0
+            elif any(w.startswith(own) for w in rest):
+                marks[i] = 0.5
+            elif rest & others:
+                marks[i] = 0.3
+        weight = math.log(1 + len(pool) / (1 + len(marks)))
+        for i, mark in marks.items():
+            scores[i] += mark * weight
+    best = sorted(
+        (i for i, score in enumerate(scores) if score > 0),
+        key=lambda i: (-scores[i], len(pool[i].name), pool[i].script, pool[i].name),
+    )
+    return [pool[i] for i in best if scores[i] >= 0.5 * scores[best[0]]]
+
+
 def describe(e: Entry, width: int = 200) -> str:
     kind = "global" if e.is_global else "method"
     lines = [f"{e.script}: {e.signature}", f"    {kind}, {e.mod}, {e.call}"]
@@ -236,7 +284,16 @@ def main(argv: list[str] | None = None) -> int:
     elif not args.index.is_file():
         parser.error(f"no index at {args.index}: build it with --mo2 <folder of Mod Organizer>")
     if args.find is not None or args.script:
-        hits = find(load(args.index), args.find or "", args.script)
+        entries = load(args.index)
+        hits = find(entries, args.find or "", args.script)
+        named = any(
+            word in e.name.lower() for e in hits for word in (args.find or "").lower().split()
+        )
+        if args.find and not named:  # nothing, or only a chance word in some comment
+            near = [e for e in close(entries, args.find, args.script) if e not in hits][:10]
+            if near:
+                print("no such name, the closest by meaning:")
+            hits = near + hits
         print("\n".join(describe(e) for e in hits[: args.limit]))
         if len(hits) > args.limit:
             print(f"… and {len(hits) - args.limit} more (--limit)")

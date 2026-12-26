@@ -76,6 +76,35 @@ def test_find_words_in_names_first_then_in_comments() -> None:
     assert idx.find(entries().values(), "oil", script="Other") == []
 
 
+CLOSE = """Scriptname Folk
+Actor[] Function FindNearbyActors(float afRadius) global native
+Function PutAwayWeapon(Actor akActor) global native
+Function SetExpressionModifier(int aiPart, float afForce) global native
+Function SetDoorOpen(ObjectReference akDoor) global native
+"""
+
+
+@pytest.mark.parametrize(
+    ("query", "best"),
+    [
+        ("closest npc", "FindNearbyActors"),
+        ("найти ближайшего персонажа", "FindNearbyActors"),
+        ("смена выражения лица", "SetExpressionModifier"),
+        ("открыть дверь", "SetDoorOpen"),
+        ("weapons", "PutAwayWeapon"),
+    ],
+)
+def test_close_by_meaning(query: str, best: str) -> None:
+    folk = idx.index_source(CLOSE, "Folk Mod")
+    assert idx.close(folk, query)[0].name == best
+
+
+def test_close_finds_nothing_for_strange_words() -> None:
+    folk = idx.index_source(CLOSE, "Folk Mod")
+    assert idx.close(folk, "qwerty") == []
+    assert idx.close(folk, "open door", script="Other") == []
+
+
 @pytest.fixture
 def mo2(tmp_path: Path) -> Path:
     (tmp_path / "profiles" / "Default").mkdir(parents=True)
