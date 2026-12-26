@@ -62,8 +62,8 @@ def _arrived() -> bool:
 async def appear(place: Place, *, room: float = 90.0, timeout: float = 30.0) -> bool:
     """Teleport the player next to a reference or a point, onto a free place with room around.
 
-    Waits for the loading. False: it did not load, or there is no free place (then the player
-    stands right at `place`, maybe inside a door).
+    Waits for the loading. Where it is narrow it looks further away, then takes less room. False:
+    it did not load, or there is nowhere to stand within 3000 units.
     """
     if isinstance(place, int):
         moved = move_to(PLAYER_FORM_ID, place)
@@ -76,8 +76,7 @@ async def appear(place: Place, *, room: float = 90.0, timeout: float = 30.0) -> 
     if not await until(_arrived, timeout, every=0.2):
         return False
     await _wait(1.0)  # collisions of a new place come a little after its picture
-    spots = free_spots(place, room=room)
-    if not spots:
-        return False
-    at = spots[0]
-    return bool(set_position(PLAYER_FORM_ID, at.x, at.y, at.z + 5.0))
+    for reach, space in ((600.0, room), (1500.0, room), (1500.0, room / 2), (3000.0, 40.0)):
+        for at in free_spots(place, reach=reach, room=space):
+            return bool(set_position(PLAYER_FORM_ID, at.x, at.y, at.z + 5.0))
+    return False
