@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 import spf
-from spf import _player_fight, _player_sight, _player_walk, player
+from spf import _player_body, _player_fight, _player_sight, _player_walk, player
 from spf.events import bus
 from spf.timers import scheduler
 from spf.types import EventContext, Vec3
@@ -50,6 +50,7 @@ class Game:
 
     def look(self, yaw: float, pitch: float, glide: float) -> bool:
         self.yaw = yaw
+        self.mock.player["angle"] = {"x": 0.0, "y": 0.0, "z": yaw}
         return True
 
     def travel(self, actor, ref, point, radius, speed, stay, combat, timeout, owner) -> bool:
@@ -549,3 +550,53 @@ def test_shakes_off_those_who_chase(game) -> None:
 def test_gathers_what_the_guides_name() -> None:
     assert all(hasattr(player, name) for name in player.__all__)
     assert player.KEYS["jump"] == "Jump"
+
+
+def _hit(ref: int, distance: float = 50.0) -> dict:
+    return {"hit": True, "distance": distance, "ref_id": ref, "layer": 1}
+
+
+def test_opens_a_shut_door_but_not_an_open_one(game, monkeypatch) -> None:
+    state = [3]
+
+    async def is_shut(_door: int) -> bool:
+        return state[0] == 3
+
+    monkeypatch.setattr(_player_body, "_is_shut", is_shut)
+    monkeypatch.setattr(_player_body, "_is_door_to_open", lambda ref: ref == DOOR)
+    game.mock.ray_hit = _hit(DOOR)
+    assert game.run(_player_body._open_ahead(0.0), 5.0)
+    assert ("activate_ref", (DOOR, 0x14, False)) in game.mock.mutations
+    state[0] = 1
+    assert not game.run(_player_body._open_ahead(0.0), 5.0)
+
+
+def test_lets_people_pass(game) -> None:
+    game.place(NPC, 50.0, 0.0)
+    game.mock.actors[NPC] = {"form_id": NPC, "name": "N"}
+    game.mock.ray_hit = _hit(NPC)
+
+    def leaves() -> None:
+        if CLOCK[0] > 0.6:
+            game.mock.ray_hit = {}
+
+    assert game.run(_player_body._get_past(0.0, 1), 5.0, leaves) == "waited"
+    game.mock.ray_hit = _hit(0x900)
+    assert game.run(_player_body._get_past(0.0, 2), 5.0) == "aside" and not game.held
+
+
+def test_blocked_does_not_count_the_target(game) -> None:
+    game.place(NPC, 500.0, 0.0)
+    assert player.blocked(NPC) is None
+    game.mock.ray_hit = _hit(NPC)
+    assert player.blocked(NPC) is None
+    game.mock.ray_hit = _hit(0x900)
+    met = player.blocked(NPC)
+    assert met is not None and met.ref_id == 0x900
+
+
+def test_meets_stairs_from_their_foot() -> None:
+    way = [Vec3(0.0, 0.0, 0.0), Vec3(300.0, 0.0, 0.0), Vec3(600.0, 0.0, 200.0)]
+    beside = Vec3(420.0, 60.0, 5.0)
+    assert _player_walk._foot(beside, Vec3(420.0, 0.0, 80.0), way, 2) == way[1]
+    assert _player_walk._climbs(way[1], way[2]) and not _player_walk._climbs(way[0], way[1])

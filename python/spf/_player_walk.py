@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from spf._backend import get_backend
+from spf._player_body import _first_open, _get_past, _open_ahead
 from spf._player_escape import Escape
 from spf._player_keys import _hold, holding, key_of, press
 from spf._player_sight import Place, _flat, _spot, find, look, look_at
@@ -24,6 +25,9 @@ _IDLE = 2.5  # seconds the AI may stand before the keys take over
 _WALL = 1.2  # seconds without progress before stepping aside
 _SPRINT_FROM = 700.0
 _LONG_WAY, _TRIES = 4000.0, 12
+_WIDE = 400.0  # a free way this long is worth a sprint
+_SHARP = 0.9  # radians
+_FLOOR = 130.0  # more than this above or below is another floor
 
 
 # -- Walking ---------------------------------------------------------------------------------
@@ -72,7 +76,7 @@ def _on_way(at: Vec3, points: Sequence[Vec3], step: int) -> tuple[int, Vec3, flo
         part = ((at.x - a.x) * dx + (at.y - a.y) * dy) / long if long > 1.0 else 1.0
         part = min(max(part, 0.0), 1.0)
         near = Vec3(a.x + dx * part, a.y + dy * part, a.z + (b.z - a.z) * part)
-        off = math.hypot(at.x - near.x, at.y - near.y, 0.5 * (at.z - near.z))
+        off = math.hypot(at.x - near.x, at.y - near.y, 2.0 * (at.z - near.z))
         if off < best[2] - 1.0:
             best = (i, near, off)
         ahead += math.sqrt(long) * (1.0 - part)
@@ -106,6 +110,19 @@ def _further(at: Vec3, points: Sequence[Vec3], step: int, reach: float) -> Vec3:
     return points[-1]
 
 
+def _climbs(a: Vec3, b: Vec3) -> bool:
+    return abs(b.z - a.z) > max(20.0, 0.35 * _flat(a, b))
+
+
+def _foot(at: Vec3, place: Vec3, points: Sequence[Vec3], step: int) -> Vec3:
+    """Where stairs begin for somebody beside them: from the side they only look open."""
+    if abs(place.z - at.z) > 25.0:
+        for point in reversed(points[:step]):
+            if abs(point.z - at.z) < 25.0:
+                return point if _flat(at, point) > 40.0 else place
+    return place
+
+
 async def _led(
     target: Place, reach: float, sprint: bool, end: float, escape: Escape
 ) -> Walk | None:
@@ -134,7 +151,7 @@ async def _led(
             if goal is None:
                 return Walk("gone")
             left = _flat(me.pos, goal)
-            if left <= reach and abs(me.pos.z - goal.z) < 250.0:
+            if left <= reach and abs(me.pos.z - goal.z) < _FLOOR:
                 return Walk("arrived", left)
             if time.monotonic() > end:
                 return Walk("timeout", left)
@@ -180,7 +197,7 @@ async def _walk(target: Place, reach: float, sprint: bool, end: float, escape: E
     planned: Vec3 | None = None
     caught: Vec3 | None = None
     was: Vec3 | None = None
-    began = drawn = looked = 0.0
+    began = drawn = looked = tried = 0.0
     step = stuck = 0
     best, since = math.inf, time.monotonic()
     while True:
@@ -193,7 +210,7 @@ async def _walk(target: Place, reach: float, sprint: bool, end: float, escape: E
         if goal is None:
             return Walk("gone")
         left = _flat(me.pos, goal)
-        if left <= reach and abs(me.pos.z - goal.z) < 250.0:
+        if left <= reach and abs(me.pos.z - goal.z) < _FLOOR:
             return Walk("arrived", left)
         if time.monotonic() > end:
             return Walk("timeout", left)
@@ -210,6 +227,8 @@ async def _walk(target: Place, reach: float, sprint: bool, end: float, escape: E
         step, place, off = _on_way(me.pos, points, step)
         rest = _length(place, points, step)
         if rest < 45.0 and off < 90.0:
+            if left <= reach:  # it hangs or lies high above the end of the way
+                return Walk("arrived", left)
             if left > began - 300.0:
                 return Walk("no way", left)
             planned = None  # more of the world is loaded now: look for the next part of the way
@@ -221,8 +240,27 @@ async def _walk(target: Place, reach: float, sprint: bool, end: float, escape: E
         # Fast legs look further ahead, or they run past every bend and turn back.
         pace = _flat(me.pos, was) / max(now - looked, 0.01) if was is not None else 0.0
         was, looked = me.pos, now
-        aim = _further(place, points, step, 60.0 if stuck else min(max(150.0, pace * 0.35), 600.0))
+        see = 60.0 if stuck else min(max(150.0, pace * 0.35), 600.0)
+        # Around a bend one looks only as far as the body gets straight.
+        shorter = [see * part for part in (1.0, 0.6, 0.35) if see * part > 45.0] + [40.0]
+        climbs = _climbs(place, _further(place, points, step, 100.0))
+        wide = sprint and not climbs and left > _SPRINT_FROM
+        if climbs and _flat(me.pos, place) > 25.0:
+            aim = _foot(me.pos, place, points, step)
+        else:
+            if wide:
+                shorter.insert(0, max(_WIDE, see + 1.0))
+            goals = [_further(place, points, step, far) for far in shorter]
+            aim = _first_open(me.pos, goals)
+            wide = wide and aim is goals[0]
+            if wide:
+                aim = goals[1]
         yaw = math.atan2(aim.x - me.pos.x, aim.y - me.pos.y)
+        if _flat(me.pos, aim) < 70.0 and now - tried > 1.5:
+            tried = now
+            if await _open_ahead(yaw):
+                best, since = math.inf, time.monotonic()
+                continue
         if rest + off < best - 5.0:
             best, since = rest + off, now
         elif now - since > _WALL:
@@ -232,15 +270,21 @@ async def _walk(target: Place, reach: float, sprint: bool, end: float, escape: E
             if stuck > 8:
                 return Walk("stuck", left)
             _hands.release()
-            side = (2.3, -2.3, 1.4, -1.4)[(stuck - 1) % 4]  # back and aside, then along the wall
-            await _step_aside(yaw, side, 0.4 + 0.15 * stuck)
+            if await _get_past(yaw, stuck) == "nothing":
+                side = (2.3, -2.3, 1.4, -1.4)[(stuck - 1) % 4]  # back and aside, along the wall
+                await _step_aside(yaw, side, 0.4 + 0.15 * stuck)
             planned = None
             continue
         if stuck and caught is not None and _flat(me.pos, caught) > 400.0:
             stuck = 0
-        look(yaw, glide=0.2)
+        turn = abs(math.remainder(yaw - me.angle.z, 2.0 * math.pi))
+        look(yaw, glide=0.09 if turn > _SHARP or climbs else 0.2)
+        if turn > _SHARP:  # at a run one flies past the bend
+            _hands.release()
+            await _wait(_STEP)
+            continue
         _hands.hold("forward")
-        if sprint and left > _SPRINT_FROM:
+        if wide:
             _hands.hold("sprint")
         else:
             _hands.release("sprint")

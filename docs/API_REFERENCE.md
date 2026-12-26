@@ -441,6 +441,7 @@
 - `appear(place: 'Place', *, room: 'float' = 90.0, timeout: 'float' = 30.0) -> 'bool'` — Teleport the player next to a reference or a point, onto a free place with room around.
 - `attack(target: 'Place | None' = None, *, times: 'int' = 1, power: 'bool' = False) -> 'bool'` — Swing the weapon in the right hand, at a target if given. Draws it first.
 - `block(seconds: 'float' = 1.0) -> 'bool'` — Hold the block. True when the character did raise it.
+- `blocked(target: 'Place') -> 'RayHit | None'` — What stops the player on the straight way to a target on the same ground, or None.
 - `buy(item: 'int | str', count: 'int' = 1) -> 'bool'` — Buy an item in the open trade window, by FormID or by a part of its name.
 - `call_menu(menu: 'str', method: 'str', *args: 'float | str | bool') -> 'bool'` — Call what a button of an open menu calls in the game, such as "CloseMenu".
 - `choose_topic(topic: 'int | str') -> 'bool'` — Say a line of the open talk, by number from 0 or by a part of its text.

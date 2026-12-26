@@ -7,6 +7,7 @@ functions that take time are ``async``.
 
 from __future__ import annotations
 
+from spf._player_body import blocked
 from spf._player_fight import attack, block, fight, jump, shoot, shout, sneak
 from spf._player_keys import KEYS as KEYS
 from spf._player_keys import holding, key_of, press
@@ -81,6 +82,7 @@ __all__ = [
     "appear",
     "attack",
     "block",
+    "blocked",
     "buy",
     "call_menu",
     "choose_topic",
