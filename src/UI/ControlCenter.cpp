@@ -726,11 +726,11 @@ namespace SPF::UI
 
 		if (CustomUiManager::GetSingleton()->HasAnyVisibleInteractiveWindow()) {
 			if (a_vk == VK_ESCAPE) {
-				for (const auto& hiddenId : CustomUiManager::GetSingleton()->HideAllInteractiveWindows()) {
+				for (const auto& [hiddenId, owner] : CustomUiManager::GetSingleton()->HideAllInteractiveWindows()) {
 					Engine::EventBridge::GetSingleton()->EmitSyntheticEvent(
 						"ui_window_closed",
 						"ui",
-						nlohmann::json{ { "surface_id", hiddenId } });
+						nlohmann::json{ { "surface_id", hiddenId }, { "owner", owner } });
 				}
 				return true;
 			}

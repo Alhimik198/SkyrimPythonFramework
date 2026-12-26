@@ -97,13 +97,15 @@ class AsyncTask:
     error: str | None = None
     _timer_id: int | None = None
     _sub_id: int | None = None
+    _stepping: bool = False
     _done_callbacks: list[Callable[[AsyncTask], Any]] = field(default_factory=list)
 
     def cancel(self) -> bool:
         if self.done:
             return False
         self.cancelled = True
-        self._runner._finalize_cancelled(self)
+        if not self._stepping:  # its code runs right now: it ends at its next await
+            self._runner._finalize_cancelled(self)
         return True
 
     def add_done_callback(self, callback: Callable[[AsyncTask], Any]) -> None:
@@ -119,6 +121,12 @@ class TaskRunner:
     def __init__(self) -> None:
         self._tasks: dict[int, AsyncTask] = {}
         self._next_id: int = 1
+        self._running: AsyncTask | None = None
+
+    @property
+    def current(self) -> AsyncTask | None:
+        """The task whose code runs now."""
+        return self._running
 
     def count(self) -> int:
         return len(self._tasks)
@@ -179,9 +187,21 @@ class TaskRunner:
                 get_backend().log_error(f"AsyncTask done callback error in '{task.name}': {exc}")
 
     def _finalize_cancelled(self, task: AsyncTask) -> None:
+        """Close the coroutine as its own module: what its `finally` blocks give back is its own."""
+        from spf import guard
+
         self._cleanup_waits(task)
-        with contextlib.suppress(Exception):
-            task._coro.close()
+        with module_owner_context(task.owner):
+            for _ in range(20):  # an `await` in a `finally` stops the close: on to the outer ones
+                try:
+                    guard.call_guarded(task._coro.close)
+                except RuntimeError as exc:
+                    if "ignored GeneratorExit" in str(exc):
+                        continue
+                    guard.record_failure(task.owner, f"End of AsyncTask '{task.name}'", exc)
+                except (Exception, guard.ScriptTimeout) as exc:  # noqa: BLE001
+                    guard.record_failure(task.owner, f"End of AsyncTask '{task.name}'", exc)
+                break
         self._finish(task, error="Cancelled")
 
     def _step(
@@ -206,12 +226,14 @@ class TaskRunner:
             ) -> Any:
                 return coro.throw(pending_exc) if pending_exc is not None else coro.send(send_value)
 
+            outer, self._running, task._stepping = self._running, task, True
             try:
                 with module_owner_context(task.owner):
                     yielded = guard.call_guarded(_resume)
                 exc = None
             except StopIteration as stop:
-                self._finish(task, result=stop.value)
+                error = "Cancelled" if task.cancelled else None
+                self._finish(task, result=stop.value, error=error)
                 return
             except (Exception, guard.ScriptTimeout) as run_exc:  # noqa: BLE001
                 step_ok = False
@@ -221,7 +243,12 @@ class TaskRunner:
                 self._finish(task, error=str(run_exc) or type(run_exc).__name__)
                 return
             finally:
+                self._running, task._stepping = outer, False
                 guard.record_call(task.owner, (time.perf_counter() - t0) * 1_000_000.0, step_ok)
+
+            if task.cancelled:  # by its own code, or by something it has called
+                self._finalize_cancelled(task)
+                return
 
             if isinstance(yielded, PapyrusFuture):
                 if yielded.done:
@@ -350,15 +377,24 @@ async def together(*coros: Coroutine[Any, Any, Any]) -> list[Any]:
         except Exception as exc:  # noqa: BLE001 - handed over to the caller
             errors.append(exc)
 
-    tasks = [spawn_task(run(i, c), name="together") for i, c in enumerate(coros)]
+    parent = task_runner.current
+    bound = parent is None or parent.session_bound
+    tasks: list[AsyncTask] = []
     try:
+        for i, coro in enumerate(coros):
+            tasks.append(spawn_task(run(i, coro), name="together", session_bound=bound))
         while not errors and any(not t.done for t in tasks):
             await sleep(0.05, pause_in_menus=False)
     finally:
+        lost = next((t.error for t in tasks if t.error), "")  # timed out, or cancelled by others
         for task in tasks:
             task.cancel()
+        for coro in coros[len(tasks) :]:
+            coro.close()
     if errors:
         raise errors[0]
+    if lost:
+        raise RuntimeError(f"a coroutine of together() did not end: {lost}")
     return results
 
 

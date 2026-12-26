@@ -103,7 +103,7 @@ def handle_call(payload: dict[str, Any]) -> None:
 
     def _invoke() -> Any:
         try:
-            return fn(*args)
+            return fn(**args) if isinstance(args, dict) else fn(*args)
         except BaseException:
             failed.append(True)
             raise

@@ -24,10 +24,10 @@ namespace py = pybind11;
 
 namespace
 {
-	// Names in the game's data are not always valid UTF-8.
+	// See Runtime/PyText.h for names that are not UTF-8.
 	py::str GameText(const std::string& a_text)
 	{
-		return py::reinterpret_steal<py::str>(PyUnicode_DecodeUTF8(a_text.data(), static_cast<Py_ssize_t>(a_text.size()), "replace"));
+		return py::cast(a_text);
 	}
 
 	py::dict PointToDict(const RE::NiPoint3& a_p)
@@ -766,10 +766,10 @@ namespace SPF::Runtime
 			py::arg("faction_a_id"), py::arg("faction_b_id"),
 			py::arg("self_neutral") = false, py::arg("other_neutral") = false);
 		a_m.def("steal_alarm", &SPF::Engine::GameApi::StealAlarm,
-			py::arg("actor_id"), py::arg("thief_id"), py::arg("item_id"),
+			py::arg("thief_id"), py::arg("ref_id"), py::arg("item_id"),
 			py::arg("num") = 1, py::arg("total") = 1, py::arg("owner_id") = 0, py::arg("allow_warning") = true);
 		a_m.def("trespass_alarm", &SPF::Engine::GameApi::TrespassAlarm,
-			py::arg("actor_id"), py::arg("trespasser_id"), py::arg("ownership_id") = 0, py::arg("crime") = -1);
+			py::arg("trespasser_id"), py::arg("ref_id"), py::arg("ownership_id") = 0, py::arg("crime") = -1);
 		a_m.def("clear_quest_alias", &SPF::Engine::GameApi::ClearQuestAlias,
 			py::arg("quest_id"), py::arg("alias_id") = 0, py::arg("alias_name") = "");
 		a_m.def("activate_ref", &SPF::Engine::GameApi::ActivateRef,

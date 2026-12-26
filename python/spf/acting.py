@@ -13,7 +13,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from spf._backend import get_current_owner, module_owner_context
+from spf._backend import get_current_owner, module_owner_context, safe_call
 from spf.actor_ai import (
     TRAVEL_WALK,
     clear_expression_override,
@@ -42,7 +42,14 @@ from spf.observe import get_active_clips, get_node_positions, get_recent_sounds
 from spf.tasks import sleep, wait_for_event
 from spf.types import PLAYER_FORM_ID, SIT_SLEEP_SITTING, ActorSnapshot, EventContext, Vec3
 
-__all__ = ["BorrowedNpc", "NpcInterrupted", "NpcUnavailable", "borrow_npcs", "is_speaking"]
+__all__ = [
+    "MOODS",
+    "BorrowedNpc",
+    "NpcInterrupted",
+    "NpcUnavailable",
+    "borrow_npcs",
+    "is_speaking",
+]
 
 MOODS = {
     "anger": 8,
@@ -76,9 +83,21 @@ class _Loan:
     priority: int
     npcs: tuple[int, ...] = ()
     checked: float = float("-inf")
+    left: dict[int, set[str]] = field(default_factory=dict)  # what the scene before has not undone
 
 
 _loans: dict[int, _Loan] = {}
+
+
+def forget_all() -> None:
+    """Another save: nobody is borrowed in it."""
+    _loans.clear()
+
+
+def forget_owner(owner: str) -> None:
+    """A module is gone, and its scenes with it, however they have ended."""
+    for npc in [n for n, loan in _loans.items() if loan.owner == owner]:
+        del _loans[npc]
 
 
 _talk = [float("-inf"), False]  # when it was asked, and whether the player talks to anybody
@@ -366,16 +385,20 @@ class BorrowedNpc:
             self._put_back()
 
     def _put_back(self) -> None:
-        if _loans.get(self.form_id) is not self._loan:  # someone else directs the NPC already
-            release_npc(self.form_id, "package", "movement")
+        now = _loans.get(self.form_id)
+        if now is not None and now is not self._loan:  # someone else directs the NPC already
+            now.left.setdefault(self.form_id, set()).update(self._changed)
+            if now.owner != self._loan.owner:  # else these are the orders of the new scene
+                release_npc(self.form_id, "package", "movement")
             return
-        if "anim" in self._changed:
-            stop_animation(self.form_id)
-        if "look" in self._changed:
-            clear_headtrack_target(self.form_id)
-        if "mood" in self._changed:
-            clear_expression_override(self.form_id)
         release_npc(self.form_id, "package", "movement")
+        changed = self._changed | self._loan.left.get(self.form_id, set())
+        if "look" in changed:
+            clear_headtrack_target(self.form_id)
+        if "mood" in changed:
+            clear_expression_override(self.form_id)
+        if "anim" in changed:
+            stop_animation(self.form_id)
 
 
 class borrow_npcs:  # noqa: N801 - used like a function
@@ -419,19 +442,30 @@ class borrow_npcs:  # noqa: N801 - used like a function
             _loans[npc] = loan
             self._npcs.append(BorrowedNpc(npc, actor.name if actor else "", loan))
         self._loan = loan
-        self._tell("npc_borrowed")
+        try:
+            self._tell("npc_borrowed")
+        except BaseException:
+            self._end()  # without `__aenter__` there is no `__aexit__`
+            raise
         return tuple(self._npcs)
 
     async def __aexit__(self, *_exc: Any) -> None:
         # No await here: a cancelled task is closed, and a closed coroutine cannot wait.
-        for npc in self._npcs:
-            npc._give_back()
+        self._end()
+
+    def _end(self) -> None:
+        owner = self._loan.owner if self._loan else ""
         mine = [n for n in self._ids if _loans.get(n) is self._loan]
-        for npc_id in mine:
-            del _loans[npc_id]
+        try:
+            for npc in self._npcs:
+                safe_call(npc._give_back, f"End of a scene with '{npc.name}'", owner)
+        finally:
+            for npc_id in mine:
+                if _loans.get(npc_id) is self._loan:
+                    del _loans[npc_id]
         self._ids = tuple(mine)
-        self._tell("npc_returned")
         self._npcs = []
+        self._tell("npc_returned")
 
     def _tell(self, event: str) -> None:
         for npc in self._ids:

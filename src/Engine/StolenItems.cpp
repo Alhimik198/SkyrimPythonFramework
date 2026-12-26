@@ -69,7 +69,7 @@ namespace SPF::Engine::StolenItems
 			auto*             holder = ObjectHandle::ResolveActorByIdOnGameThread(a_holder);
 			auto*             to = ObjectHandle::ResolveRefrByIdOnGameThread(a_to);
 			auto*             equip = RE::ActorEquipManager::GetSingleton();
-			if (!holder || !to || holder == to || !equip) return out;
+			if (!holder || holder->IsDead() || !to || holder == to || !equip) return out;
 
 			std::set<std::pair<RE::FormID, bool>> takenOff;  // form, in the left hand
 			std::set<RE::FormID>                  wasWorn;
@@ -86,6 +86,7 @@ namespace SPF::Engine::StolenItems
 				const bool left = found.extra->HasType(RE::ExtraDataType::kWornLeft);
 				if (found.item.worn && takenOff.emplace(found.item.formId, left).second) {
 					wasWorn.insert(found.item.formId);
+					found.extra->RemoveByType(RE::ExtraDataType::kCannotWear);  // else it cannot be taken off
 					equip->UnequipObject(holder, found.object, found.extra, found.item.count, nullptr, false, true, false, true);
 					continue;
 				}

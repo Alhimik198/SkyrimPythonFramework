@@ -634,6 +634,9 @@ class InMemoryAiMixin:
     def arm_reach(self, actor_id: int, x: float, y: float, z: float, hand: int, where: int) -> bool:
         return self._record_ai("arm_reach", actor_id, (x, y, z), hand)
 
+    def arm_reach_stop(self, actor_id: int) -> None:
+        self._record_ai("arm_reach_stop", actor_id)
+
     def player_look(self, yaw: float, pitch: float, glide: float) -> bool:
         return self._record_ai("player_look", yaw, pitch, glide)
 
@@ -659,8 +662,10 @@ class InMemoryAiMixin:
         return self._record_ai("player_game_speed", multiplier)
 
     def player_control_key(self, control: str) -> int:
-        keys = {"Forward": 17, "Jump": 57, "Sprint": 56, "Sneak": 29, "Ready Weapon": 19}
-        return keys.get(control, 256)
+        keys = {"Forward": 17, "Back": 31, "Strafe Left": 30, "Strafe Right": 32, "Jump": 57}
+        keys |= {"Sprint": 56, "Sneak": 29, "Ready Weapon": 19, "Activate": 18, "Shout": 44}
+        keys |= {"Right Attack/Block": 256, "Left Attack/Block": 257}
+        return keys.get(control, 0)
 
     def find_door_route(self, start: int, goal: int) -> list[int] | None:
         def place(ref: int) -> int:

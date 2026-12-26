@@ -260,7 +260,10 @@ namespace SPF::Engine::Observe
 			auto* data = RE::BSGraphics::Renderer::GetRendererDataSingleton();
 			if (!data) return;
 			auto* context = reinterpret_cast<ID3D11DeviceContext*>(data->context);
-			if (g_copy.texture) {
+			if (!context) {
+				Fail(std::exchange(g_copy.requests, {}), "no picture to copy");
+				g_copy.texture.Reset();
+			} else if (g_copy.texture) {
 				Finish(context);
 			} else {
 				Start(reinterpret_cast<ID3D11Device*>(data->forwarder), context, reinterpret_cast<IDXGISwapChain*>(data->renderWindows[0].swapChain));
@@ -271,6 +274,9 @@ namespace SPF::Engine::Observe
 			g_copy = {};
 			g_active.store(false, std::memory_order_release);
 			logger::error("[Observe] Screenshot: {}", e.what());
+		} catch (...) {  // nothing may leave a hook of the game
+			g_copy = {};
+			g_active.store(false, std::memory_order_release);
 		}
 	}
 }

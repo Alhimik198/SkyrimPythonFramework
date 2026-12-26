@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from spf import _undo
 from spf._backend import get_backend
 
 __all__ = [
@@ -83,9 +84,14 @@ def get_game_setting(name: str) -> bool | float | str | None:
 
 
 def set_game_setting(name: str, value: bool | float) -> bool:
-    """Change a number or a switch of the game. It lasts until the game is closed, for everybody:
-    keep the old value and put it back."""
-    return bool(get_backend().set_game_setting(str(name), float(value)))
+    """Change a number or a switch of the game, for everybody and in every save. The old value comes
+    back when your module is unloaded."""
+    name, before = str(name), get_game_setting(name)
+    if before is None or isinstance(before, str):
+        return False
+    key = ("game setting", name)
+    _undo.remember(key, lambda: get_backend().set_game_setting(name, float(before)), session=False)
+    return bool(get_backend().set_game_setting(name, float(value)))
 
 
 def get_ini_setting(name: str) -> bool | float | str | None:

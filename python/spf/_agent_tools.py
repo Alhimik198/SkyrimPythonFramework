@@ -17,7 +17,7 @@ import spf
 from spf import player
 from spf._agent_link import OWNER, Reply
 from spf._backend import get_backend, module_owner_context
-from spf.tasks import sleep, wait_for_event
+from spf.tasks import sleep, task_runner, wait_for_event
 from spf.types import PLAYER_FORM_ID, Vec3
 
 if TYPE_CHECKING:
@@ -279,6 +279,8 @@ async def fight(link: Link, args: Args) -> Reply:
     if how == "shout":
         ok = await player.shout(float(args.get("seconds", 1.2)))
         return _done("Shouted." if ok else "No shout: not equipped, or it recovers.", ok)
+    if args.get("target") is None:
+        raise ValueError("this way of fighting needs a `target`")
     ref = _ref(args["target"])
     name, before = _name(ref), spf.get_actor(ref)
     hits = [0]
@@ -404,10 +406,14 @@ async def items(link: Link, args: Args) -> Reply:
 
 
 async def answer(link: Link, args: Args) -> Reply:
+    if (no := _in_game()) is not None:
+        return no
     if (menu := args.get("open_menu")) is not None:
         ok = player.show_menu(str(menu))
     elif args.get("close"):
         ok = await player.close_menus()
+    elif args.get("button") is None:
+        raise ValueError("say which `button`, or `close`, or `open_menu`")
     else:
         button = args["button"]
         ok = player.answer(int(button) if str(button).isdigit() else str(button))
@@ -420,13 +426,13 @@ async def wait(link: Link, args: Args) -> Reply:
         job = next((j for j in link.finished if j.id == job_id), link.jobs.get(str(job_id)))
         if job is None:
             return Reply(f"No job {job_id!r}. It may have ended before the last ones.", False)
-        end = time.monotonic() + 40.0
+        end = time.monotonic() + min(max(float(args.get("seconds", 40)), 0.0), 40.0)
         while job.reply is None and time.monotonic() < end:
             await sleep(0.1, pause_in_menus=False)
         if job.reply is not None:
             return Reply(job.reply.text, job.reply.ok, job.reply.image)
         return Reply(f"Still running, {job.seconds:.0f} s. Wait again or stop it.")
-    seconds = min(float(args.get("seconds", 3)), 40.0)
+    seconds = min(max(float(args.get("seconds", 3)), 0.0), 40.0)
     if (name := args.get("event")) is not None:
         event = await wait_for_event(str(name), timeout=seconds, pause_in_menus=False)
         if event is None:
@@ -468,17 +474,39 @@ def plain(value: Any) -> Any:
     return value if value is None or isinstance(value, (bool, int, float, str)) else repr(value)
 
 
-_names: dict[str, Any] = {"spf": spf, "player": player, "__name__": "spf_ai"}
+_prints: dict[int, list[str]] = {}  # task -> what its code has printed
+
+
+def _print(*values: Any, sep: str = " ", end: str = "", **_: Any) -> None:
+    """To the answer of the call whose code runs now; of the last one, from a timer or an event."""
+    task = task_runner.current
+    output = _prints.get(task.task_id if task else 0) or next(reversed(_prints.values()), None)
+    if output is not None:
+        output.append((sep or "").join(str(v) for v in values) + (end or "").rstrip("\n"))
+
+
+_names: dict[str, Any] = {"spf": spf, "player": player, "print": _print, "__name__": "spf_ai"}
+
+
+class _Lines(list[str]):
+    """Counts as true while still empty."""
+
+    def __bool__(self) -> bool:
+        return True
 
 
 async def run_python(link: Link, args: Args) -> Reply:
     """Names stay between calls; the code may `await`; its last expression is shown."""
-    output: list[str] = []
+    task = task_runner.current
+    me = task.task_id if task else 0
+    output = _prints[me] = _Lines()
+    try:
+        return await _run(args, output)
+    finally:
+        _prints.pop(me, None)
 
-    def write(*values: Any, sep: str = " ", end: str = "", **_: Any) -> None:
-        output.append(sep.join(str(v) for v in values) + end.rstrip("\n"))
 
-    _names["print"] = write
+async def _run(args: Args, output: list[str]) -> Reply:
     tree = ast.parse(str(args["code"]), "<ai>")
     last = tree.body.pop() if tree.body and isinstance(tree.body[-1], ast.Expr) else None
     flags = ast.PyCF_ALLOW_TOP_LEVEL_AWAIT

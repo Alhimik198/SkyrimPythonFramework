@@ -38,6 +38,7 @@ from __future__ import annotations
 import contextlib
 import json
 import keyword
+import os
 import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
@@ -321,6 +322,8 @@ def find_psc(script_name: str, search_dirs: Iterable[Path] | None = None) -> Pat
         direct = d / f"{script_name}.psc"
         if direct.is_file():
             return direct
+        if os.name == "nt":  # names have no case there, and the folder holds thousands of files
+            continue
         try:
             for entry in d.iterdir():
                 if entry.name.lower() == target:

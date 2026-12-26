@@ -44,7 +44,7 @@
 - `clear_quest_alias(quest_id: 'int', alias: 'int | str' = 0, *, alias_id: 'int' = 0, alias_name: 'str' = '') -> 'bool'` — Clear a `ReferenceAlias` on an ESP/ESM quest via native VM dispatch.
 - `create_detection_event(actor_id: 'int', x: 'float', y: 'float', z: 'float', sound_level: 'int' = 50, source_ref_id: 'int' = 0) -> 'bool'` — Create a stealth AI sound/detection stimulus at `(x, y, z)`.
 - `draw_weapon(actor_id: 'int', draw: 'bool' = True) -> 'bool'` — Force `actor_id` to draw (`True`) or sheathe (`False`) weapon/magic hands.
-- `enable_ai(actor_id: 'int', enable: 'bool' = True) -> 'bool'` — Enable or disable full AI processing on `actor_id`.
+- `enable_ai(actor_id: 'int', enable: 'bool' = True) -> 'bool'` — Enable or disable full AI processing on `actor_id`. Enabled when your module is unloaded.
 - `end_dialogue(actor_id: 'int') -> 'bool'` — End active dialogue session with `actor_id`.
 - `end_interrupt_package(actor_id: 'int', *, skip_dialogue: 'bool' = False) -> 'bool'` — Terminate an actor's active interrupt/flee package and resume normal AI.
 - `form_list_has_form(list_id: 'int', form_id: 'int') -> 'bool | None'` — Return whether `BGSListForm` `list_id` contains `form_id`.
@@ -88,12 +88,12 @@
 - `set_expression(actor_id: 'int', idx: 'int', value: 'float') -> 'bool'` — Set FaceGen facial expression override (`EXPRESSION_*`, strength `0.0` .. `1.0`).
 - `set_faction_ally(faction_a_id: 'int', faction_b_id: 'int', *, self_friend: 'bool' = False, other_friend: 'bool' = False) -> 'bool'` — Set `faction_a_id` as ally/friend to `faction_b_id`.
 - `set_faction_enemy(faction_a_id: 'int', faction_b_id: 'int', *, self_neutral: 'bool' = False, other_neutral: 'bool' = False) -> 'bool'` — Set `faction_a_id` as enemy/neutral to `faction_b_id`.
-- `set_god_mode(enabled: 'bool' = True) -> 'bool'` — Toggle player god mode.
+- `set_god_mode(enabled: 'bool' = True) -> 'bool'` — Toggle player god mode. It ends when your module is unloaded or a save is loaded.
 - `set_headtrack_position(actor_id: 'int', x: 'float', y: 'float', z: 'float') -> 'bool'` — Make `actor_id`'s head look at world coordinates `(x, y, z)`.
 - `set_headtrack_target(actor_id: 'int', target_ref_id: 'int' = 20, track_type: 'int' = 2) -> 'bool'` — Make `actor_id`'s head track `target_ref_id`.
 - `set_lock(ref_id: 'int', locked: 'bool' = True, lock_level: 'int' = -1) -> 'bool'` — Lock or unlock a door/container reference, optionally setting lock difficulty.
 - `set_look_at(actor_id: 'int', target_id: 'int' = 20, *, pathing: 'bool' = False) -> 'PapyrusFuture'` — Invoke `Actor.SetLookAt` via PapyrusBridge.
-- `set_player_ai_driven(enabled: 'bool' = True) -> 'bool'` — Set whether player movement is AI-driven (`SetAIDriven`).
+- `set_player_ai_driven(enabled: 'bool' = True) -> 'bool'` — Set whether player movement is AI-driven (`SetAIDriven`). The player gets the movement back when your module is unloaded or a save is loaded.
 - `set_player_teammate(actor_id: 'int', teammate: 'bool' = True) -> 'bool'` — Toggle `kPlayerTeammate` bit on an NPC.
 - `set_ref_collision(ref_id: 'int', enabled: 'bool' = True) -> 'bool'` — Enable or disable collision on `ref_id`.
 - `set_ref_display_name(ref_id: 'int', name: 'str', *, force: 'bool' = True) -> 'bool'` — Override the live display name of a specific world reference instance.
@@ -302,7 +302,7 @@
   - `subscriber_count(self, event_name: 'str | None' = None) -> 'int'`
   - `unsubscribe(self, callback_or_id: 'EventHandler | int') -> 'int'`
 - `bus` — экземпляр `EventBus` (глобальный синглтон)
-- `off(callback_or_id: 'EventHandler | int') -> 'int'` — Unregister a handler callback or subscription ID from the global EventBus.
+- `off(callback_or_id: 'EventHandler | int') -> 'int'` — Unregister a handler callback or subscription ID from the global EventBus. The key of an `on_hotkey` handler goes back to the game.
 - `on(event_name: 'str', *, priority: 'int' = 0, once: 'bool' = False, owner: 'str | None' = None, predicate: 'EventPredicate | None' = None, throttle_sec: 'float' = 0.0) -> 'Callable[[EventHandler], EventHandler]'` — Decorator registering a handler function on the global SPF EventBus.
 - `on_hotkey(key: 'str | int', *, shift: 'bool' = False, ctrl: 'bool' = False, alt: 'bool' = False, throttle_sec: 'float' = 0.25, priority: 'int' = 0, owner: 'str | None' = None) -> 'Callable[[EventHandler], EventHandler]'` — Register and subscribe to a global Skyrim DirectInput hotkey combo.
 - `on_mod_event(event_name: 'str', *, priority: 'int' = 0, once: 'bool' = False, owner: 'str | None' = None, throttle_sec: 'float' = 0.0) -> 'Callable[[EventHandler], EventHandler]'` — Subscribe to an SKSE ModCallbackEvent matching `event_name` (case-insensitive).
@@ -336,7 +336,7 @@
 - `load_game(name: 'str') -> 'bool'` — Load a save by name, without ".ess". Works in the game, not in the main menu.
 - `run_console(command: 'str', target_id: 'int' = 0) -> 'bool'` — Run a command of the console, for `target_id` if given. True means it was given to the game, which does not tell whether it understood.
 - `save_game(name: 'str') -> 'bool'` — Write a save with this name.
-- `set_game_setting(name: 'str', value: 'bool | float') -> 'bool'` — Change a number or a switch of the game. It lasts until the game is closed, for everybody: keep the old value and put it back.
+- `set_game_setting(name: 'str', value: 'bool | float') -> 'bool'` — Change a number or a switch of the game, for everybody and in every save. The old value comes back when your module is unloaded.
 
 ## `spf.mechanics`
 
@@ -419,11 +419,36 @@
 - `get_recent_sounds(seconds: 'float' = 5.0, radius: 'float' = 0.0) -> 'list[SoundSnapshot] | None'` — Sounds of the world that play now or started in the last `seconds`, oldest first.
 - `take_screenshot(name: 'str' = '', max_width: 'int' = 1280) -> 'Path | None'` — Save what is on the game's screen as a JPEG and return its path, or None when it failed.
 
+## `spf.papyrus`
+
+- `KNOWN_EXTENSIONS = {'SKSE64': ('SKSE', 'StringUtil', 'Input', 'UI', 'ModEvent', 'Math', 'NetImmerse'), "powerofthree's Papyrus Extender": ('PO3_SKSEFunctions', 'PO3_Events_Form', 'PO3_Events_Alias'), 'PapyrusUtil': ('PapyrusUtil', 'StorageUtil', 'JsonUtil', 'MiscUtil', 'ActorUtil', 'ObjectUtil'), 'JContainers': ('JValue', 'JArray', 'JMap', 'JFormMap', 'JIntMap', 'JDB', 'JFormDB', 'JString'), 'ConsoleUtil': ('ConsoleUtil',), 'RaceMenu / NiOverride': ('NiOverride', 'CharGen', 'NetImmerse'), 'MfgFix': ('MfgConsoleFunc',), 'Dynamic Persistent Forms': ('DPF_Functions',), 'Papyrus Ini Manipulator': ('PapyrusIniManipulator',), 'UIExtensions': ('UIExtensions',), "powerofthree's Tweaks": ('PO3_Tweaks',), 'SPF': ('SPF_Bridge',)}`
+- **class `PapyrusFunction`** — PapyrusFunction(name: 'str', return_type: 'str' = 'None', params: 'tuple[PapyrusParam, ...]' = (), is_global: 'bool' = False, is_native: 'bool' = False)
+  - `fill_defaults(self, args: 'Sequence[Any]', kwargs: 'dict[str, Any] | None' = None) -> 'list[Any]'` — Bind positional + keyword args to the signature, appending Papyrus defaults.
+- **class `PapyrusParam`** — PapyrusParam(name: 'str', type: 'str', default: 'Any' = None, has_default: 'bool' = False)
+- **class `PapyrusScript`** — PapyrusScript(name: 'str', parent: 'str | None' = None, functions: 'dict[str, PapyrusFunction]' = <factory>, properties: 'dict[str, str]' = <factory>, source: 'str' = 'vm')
+  - `from_vm_json(data: 'dict[str, Any]') -> 'PapyrusScript'`
+  - `get(self, func_name: 'str') -> 'PapyrusFunction | None'`
+- **class `ObjectProxy`** — Attribute access → member Papyrus method call on a bound form (``Actor``, ``Quest``...).
+- **class `ScriptProxy`** — Attribute access → global (static) Papyrus function call returning a PapyrusFuture.
+- `available_extensions() -> 'dict[str, list[str]]'` — Which :data:`KNOWN_EXTENSIONS` are installed (script classes resolvable in the VM).
+- `bind(form_id: 'int', script_name: 'str' = 'Form') -> 'ObjectProxy'` — Proxy for member functions of the ``script_name`` script attached to ``form_id``.
+- `describe(script_name: 'str', *, refresh: 'bool' = False) -> 'PapyrusScript | None'` — Describe a script from the live Papyrus VM (loads the ``.pex`` if necessary).
+- `event_key(event_name: 'str') -> 'str'` — EventBus key for a Papyrus event: ``papyrus:<lowercase name>``.
+- `find_psc(script_name: 'str', search_dirs: 'Iterable[Path] | None' = None) -> 'Path | None'`
+- `on_event(event_name: 'str', *, form_id: 'int | None' = None, priority: 'int' = 0, once: 'bool' = False, owner: 'str | None' = None, throttle_sec: 'float' = 0.0) -> 'Callable[[Callable[..., Any]], Callable[..., Any]]'` — Handle a Papyrus event observed in the VM, without ESP or receiver script.
+- `generate_bindings(script_names: 'Iterable[str]', out_dir: 'str | Path', *, search_dirs: 'Iterable[Path] | None' = None, only_global: 'bool' = True, use_vm_fallback: 'bool' = True) -> 'dict[str, Path]'` — Generate ``<out_dir>/<script>.py`` bindings.
+- `generate_module_source(scr: 'PapyrusScript', *, only_global: 'bool' = True) -> 'str'` — Emit a typed Python module wrapping the functions of ``scr``.
+- `list_scripts() -> 'list[str]'` — Names of every script type currently loaded in the Papyrus VM.
+- `parse_psc(text: 'str') -> 'PapyrusScript'` — Parse Papyrus source (``.psc``) into a :class:`PapyrusScript` with default values.
+- `script(script_name: 'str') -> 'ScriptProxy'` — Proxy for global functions of ``script_name`` (e.g. ``PO3_SKSEFunctions``, ``Game``).
+- `source_dirs() -> 'list[Path]'` — Directories searched for ``.psc`` sources (both SSE layouts + SPF bundled sources).
+
 ## `spf.player`
 
 - **class `Around`** — What `look_around` found, nearest first. `print` it to read it.
   - `of(self, kind: 'str') -> 'list[Seen]'` — Only one kind: "person", "door", "container", "seat", "plant", "item", "other".
 - **class `Happening`** — One thing that happened near the player. `form_id` is who or what it is about.
+- `KEYS = {'forward': 'Forward', 'back': 'Back', 'left': 'Strafe Left', 'right': 'Strafe Right', 'jump': 'Jump', 'sprint': 'Sprint', 'sneak': 'Sneak', 'activate': 'Activate', 'attack': 'Right Attack/Block', 'block': 'Left Attack/Block', 'shout': 'Shout', 'draw': 'Ready Weapon'}`
 - **class `Mark`** — A thing on the player's screen. `x` and `y` go from 0 to 1 from the top left corner.
 - **class `Me`** — The player's own state, from `about_me`. `print` it to read it.
 - **class `MenuItem`** — A line of an item menu. `owner_id` tells whose it is: the player's or the other side's.
@@ -478,7 +503,7 @@
 - `select_menu_item(menu: 'str', index: 'int') -> 'bool'` — Put the cursor of an item menu on a line, by its `index`.
 - `sell(item: 'int | str', count: 'int' = 1) -> 'bool'` — Sell an item in the open trade window, by FormID or by a part of its name.
 - `set_first_person(first: 'bool' = True) -> 'bool'`
-- `set_game_speed(multiplier: 'float' = 1.0) -> 'bool'` — Speed of the whole game, 1 = normal. The player's keys and scripts do not speed up.
+- `set_game_speed(multiplier: 'float' = 1.0) -> 'bool'` — Speed of the whole game, 1 = normal. The player's keys and scripts do not speed up. It is normal again when your module is unloaded or a save is loaded.
 - `set_menu_value(menu: 'str', path: 'str', value: 'float | str | bool') -> 'bool'`
 - `shoot(target: 'Place | None' = None, *, draw_time: 'float' = 1.6) -> 'bool'` — Draw the bow in hand (or load a crossbow), aim and let go. Aims straight at the target.
 - `shout(seconds: 'float' = 1.2) -> 'bool'` — Use the equipped shout or power. Held longer, the shout has more words.
@@ -619,6 +644,7 @@
 - **class `ModuleManifest`** — ModuleManifest(id: 'str', name: 'str', version: 'str', entry: 'str', trust_level: 'str' = 'standard', enabled: 'bool' = True, reloadable: 'bool' = True, description: 'str' = '', dependencies: 'tuple[str, ...]' = (), category: 'str' = '', uses_mods: 'tuple[UsedMod, ...]' = ())
   - `from_dict(data: 'dict[str, Any]', fallback_id: 'str' = '') -> 'ModuleManifest'`
   - `from_file(manifest_path: 'Path') -> 'ModuleManifest'`
+- **class `UsedMod`** — A mod of another author a script uses: goes to the requirements when it is published.
 - **class `NativeCommandSpec`** — NativeCommandSpec(name: 'str', doc: 'str', signature: 'dict[str, Any]')
   - `from_dict(data: 'dict[str, Any]') -> 'NativeCommandSpec'`
 - **class `NativePluginSpec`** — NativePluginSpec(id: 'str', version: 'str', commands: 'tuple[NativeCommandSpec, ...]')
@@ -633,6 +659,7 @@
   - `from_dict(data: 'dict[str, Any]') -> 'OptionalPluginStatus'`
 - **class `PapyrusFuture`** — Non-blocking handle for an async Papyrus VM static/method call result.
   - `add_done_callback(self, callback: 'Callable[[PapyrusFuture], Any]') -> 'None'`
+  - `forget_owner(self, owner: 'str') -> 'None'` — Drop the callbacks of a module that is gone.
   - `resolve(self, *, ok: 'bool', result: 'Any' = None, error: 'str | None' = None) -> 'None'`
 - **class `PerfSnapshot`** — PerfSnapshot(events_received: 'int', events_dropped: 'int', tasks_queued: 'int', tasks_executed: 'int', tasks_dropped: 'int', sync_queries: 'int', sync_query_timeouts: 'int', last_game_thread_drain_us: 'int', max_game_thread_drain_us: 'int', reload_count: 'int', python_errors: 'int', event_queue_depth: 'int', task_queue_depth: 'int')
   - `from_dict(data: 'dict[str, Any]') -> 'PerfSnapshot'`
@@ -651,6 +678,8 @@
 - **class `WorldSnapshot`** — WorldSnapshot(valid: 'bool', game_hour: 'float', days_passed: 'float', time_scale: 'float', weather_form_id: 'int', weather_editor_id: 'str', cell_form_id: 'int', cell_name: 'str', worldspace_form_id: 'int', worldspace_name: 'str', is_interior: 'bool' = False, location_form_id: 'int' = 0, location_name: 'str' = '', cell_owner_form_id: 'int' = 0, weather_kind: 'str' = '')
   - `from_dict(data: 'dict[str, Any]') -> 'WorldSnapshot'`
 - `BODY_NODES = {'head': 'NPC Head [Head]', 'chest': 'NPC Spine2 [Spn2]', 'pelvis': 'NPC Pelvis [Pelv]', 'left_hand': 'NPC L Hand [LHnd]', 'right_hand': 'NPC R Hand [RHnd]', 'left_foot': 'NPC L Foot [Lft ]', 'right_foot': 'NPC R Foot [Rft ]'}`
+- `RAY_LAYERS = {'sight': 41, 'item': 40, 'body': 30, 'camera': 39, 'projectile': 6}`
+- `MOODS = {'anger': 8, 'fear': 9, 'happy': 10, 'sad': 11, 'surprise': 12, 'puzzled': 13, 'disgusted': 14}`
 - `TRAVEL_WALK = 0`
 - `TRAVEL_JOG = 1`
 - `TRAVEL_RUN = 2`
@@ -659,7 +688,7 @@
 ## `spf.ui`
 
 - **class `HudPanel`** — Click-through always-visible HUD widget overlay rendered independently of Shift+F5.
-- **class `McmPage`** — Settings page mounted inside Control Center's 'Scripts UI / MCM' tab.
+- **class `McmPage`** — Settings page on the card of the script in the Control Center.
 - **class `UiManager`** — Routes ImGui `ui_action` events back to Python surfaces and cleans up on hot-reload.
   - `clear_all(self) -> 'None'`
   - `clear_owner(self, owner: 'str') -> 'int'`

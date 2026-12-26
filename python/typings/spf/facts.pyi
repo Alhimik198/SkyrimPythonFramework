@@ -2,6 +2,7 @@
 # ruff: noqa
 from __future__ import annotations
 from dataclasses import dataclass
+from spf import _undo
 
 __all__ = [
     "Relation",

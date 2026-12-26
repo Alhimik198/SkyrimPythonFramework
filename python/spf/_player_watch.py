@@ -46,8 +46,10 @@ class Watch:
             bus.subscribe("actor_death", self._on_death),
             bus.subscribe("container_changed", self._on_item),
             bus.subscribe("quest_stage", self._on_quest),
+            bus.subscribe("game_pre_load", self._on_load),
         ]
-        self._task = spawn_task(self._look(), name="player.watch")
+        self._items: dict[int, str] = {}
+        self._task = spawn_task(self._look(), name="player.watch", session_bound=False)
 
     def read(self) -> list[Happening]:
         """What happened since the last `read`, oldest first."""
@@ -71,7 +73,14 @@ class Watch:
         if not any(n.text == text for n in list(self._news)[-5:]):
             self._news.append(Happening(time.monotonic() - self._began, kind, text, form_id))
 
+    def _on_load(self, _event: EventContext) -> None:
+        """Another save gives the same ids to others."""
+        self._names = {PLAYER_FORM_ID: "you"}
+        self._items.clear()
+
     def _name(self, actor: int) -> str:
+        if len(self._names) > 512:
+            self._names = {PLAYER_FORM_ID: "you"}
         if actor not in self._names:
             ref = get_ref_details(actor) if actor else None
             self._names[actor] = (ref.name if ref else "") or (
@@ -104,7 +113,9 @@ class Watch:
         got = int(at["new_container_id"]) == PLAYER_FORM_ID
         if got or int(at["old_container_id"]) == PLAYER_FORM_ID:
             item = int(at["item_id"])
-            name = _form_name(item) or f"0x{item:X}"
+            if item not in self._items:  # each question to the game costs a frame
+                self._items[item] = _form_name(item) or f"0x{item:X}"
+            name = self._items[item]
             self._add("item", f"{'got' if got else 'lost'} {abs(int(at['count']))} {name}", item)
 
     def _on_quest(self, event: EventContext) -> None:
@@ -135,7 +146,8 @@ class Watch:
                         if menu not in calm | windows | _BACKDROP:
                             self._add("window", f"window {menu}")
                 windows = frozenset(ui.menus) if ui.is_paused else frozenset()
-            world = get_world() if turn % 3 == 0 else None
+            still = ui is None or ui.is_paused  # nobody comes or goes in a menu
+            world = get_world() if turn % 3 == 0 and not still else None
             if world is not None:
                 here = world.cell_name or world.location_name or world.worldspace_name
                 if place and here and here != place:

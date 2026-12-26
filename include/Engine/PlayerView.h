@@ -17,6 +17,7 @@ namespace SPF::Engine::PlayerView
 	/// a_ref 0 lets go.
 	bool       Hold(RE::FormID a_ref, float a_glide, float a_seconds);
 	RE::FormID Held();
+	void       LetGoAll();  // on the main thread
 	void       OnFrame();  // on the main thread, once a frame
 
 	bool SetFirstPerson(bool a_first);

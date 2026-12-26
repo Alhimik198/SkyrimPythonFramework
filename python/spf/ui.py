@@ -11,6 +11,7 @@ from spf._backend import get_backend, get_current_owner, safe_call
 from spf.events import EventHandler, bus
 from spf.storage import ScopedStorage
 from spf.tasks import task_runner
+from spf.timers import scheduler
 from spf.types import EventContext
 
 UiActionCallback = Callable[[Any], Any]
@@ -416,7 +417,7 @@ class UiSurface:
             if self._storage is not None:
                 self._storage.set(f"{self._storage_prefix}{widget_id}", value)
                 if self._storage.kind == "global":
-                    self._storage.save_global()
+                    _save_soon()
         cb = self._callbacks.get(widget_id)
         if cb is not None:
             res = safe_call(
@@ -430,6 +431,21 @@ class UiSurface:
                     owner=self.owner or None,
                     name=f"ui:{self.id}.{widget_id}",
                 )
+
+
+_saving = [0]
+
+
+def _save_soon() -> None:
+    """A slider sends a value every frame while it is dragged: the file is written once after it."""
+    if _saving[0]:
+        scheduler.cancel(_saving[0])
+
+    def save() -> None:
+        _saving[0] = 0
+        get_backend().storage_save_global()
+
+    _saving[0] = scheduler.after(0.5, save, owner="", pause_in_menus=False)
 
 
 class HudPanel(UiSurface):
@@ -474,7 +490,7 @@ class HudPanel(UiSurface):
 
 
 class McmPage(UiSurface):
-    """Settings page mounted inside Control Center's 'Scripts UI / MCM' tab."""
+    """Settings page on the card of the script in the Control Center."""
 
     def __init__(
         self,

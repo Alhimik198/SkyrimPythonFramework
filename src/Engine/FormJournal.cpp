@@ -217,6 +217,13 @@ namespace SPF::Engine
 					RE::BGSMessageIcon,
 					RE::BGSPickupPutdownSounds,
 					RE::BGSKeywordForm>(d, t);
+				if (auto* gem = a_dup->As<RE::TESSoulGem>(); gem) {
+					if (const auto* from = a_tmpl->As<RE::TESSoulGem>(); from) {
+						gem->linkedSoulGem = from->linkedSoulGem;
+						gem->currentSoul = from->currentSoul;
+						gem->soulCapacity = from->soulCapacity;
+					}
+				}
 				return;
 			}
 

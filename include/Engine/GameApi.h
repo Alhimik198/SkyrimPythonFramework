@@ -460,6 +460,8 @@ namespace SPF::Engine
 		/// "snow", "rain", "cloudy", "clear" or "".
 		static const char* WeatherKind(const RE::TESWeather* a_weather);
 		static void OnFrame();  // any thread: finishes deferred deletions
+		static void RestoreBasePerks();  // of NPCs: those of the base, shared by all saves
+		static void ForgetSession();  // main thread, see EndSession
 		static bool EvaluatePackage(RE::FormID a_actorId, bool a_immediate = false, bool a_resetAI = false);
 		static bool StartCombat(RE::FormID a_actorId, RE::FormID a_targetId);
 		static bool StopCombat(RE::FormID a_actorId);
@@ -584,16 +586,16 @@ namespace SPF::Engine
 			bool       a_selfNeutral = false,
 			bool       a_otherNeutral = false);
 		static bool StealAlarm(
-			RE::FormID   a_actorId,
 			RE::FormID   a_thiefId,
+			RE::FormID   a_refId,  // the thing, or somebody near by
 			RE::FormID   a_itemId,
 			std::int32_t a_num = 1,
 			std::int32_t a_total = 1,
 			RE::FormID   a_ownerId = 0,
 			bool         a_allowWarning = true);
 		static bool TrespassAlarm(
-			RE::FormID   a_actorId,
 			RE::FormID   a_trespasserId,
+			RE::FormID   a_refId,
 			RE::FormID   a_ownershipId = 0,
 			std::int32_t a_crime = -1);
 		static bool ClearQuestAlias(RE::FormID a_questId, std::uint32_t a_aliasId = 0, std::string a_aliasName = {});

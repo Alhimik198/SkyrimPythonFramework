@@ -3,6 +3,8 @@
 #pragma warning(push)
 #pragma warning(disable : 4127 4456 4457 4458 4459 4996)
 #include <pybind11/pybind11.h>
+
+#include "Runtime/PyText.h"
 #pragma warning(pop)
 
 #include <cstdint>

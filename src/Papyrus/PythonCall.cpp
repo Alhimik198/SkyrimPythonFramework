@@ -126,7 +126,8 @@ namespace SPF::Papyrus
 			if (!a_argsJson.empty()) {
 				try {
 					args = nlohmann::json::parse(a_argsJson);
-					if (!args.is_array()) args = nlohmann::json::array({ args });
+					// An object holds arguments by name.
+					if (!args.is_array() && !args.is_object()) args = nlohmann::json::array({ args });
 				} catch (...) {
 					args = nlohmann::json::array({ a_argsJson });  // raw string argument
 				}

@@ -6,6 +6,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from spf import _undo
 from spf._backend import get_backend
 from spf._player_ui import _wait
 from spf.actor_ai import get_ref_details, has_line_of_sight
@@ -38,7 +39,12 @@ def set_first_person(first: bool = True) -> bool:
 
 
 def set_game_speed(multiplier: float = 1.0) -> bool:
-    """Speed of the whole game, 1 = normal. The player's keys and scripts do not speed up."""
+    """Speed of the whole game, 1 = normal. The player's keys and scripts do not speed up. It is
+    normal again when your module is unloaded or a save is loaded."""
+    if multiplier == 1.0:
+        _undo.forget(("game speed",))
+    else:
+        _undo.remember(("game speed",), lambda: get_backend().player_game_speed(1.0))
     return bool(get_backend().player_game_speed(float(multiplier)))
 
 

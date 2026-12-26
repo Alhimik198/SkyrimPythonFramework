@@ -102,4 +102,4 @@ Still no luck? Attach `SkyrimPythonFramework.log` from `Documents\My Games\Skyri
 
 ## Disconnect
 
-Clear **Assistant on** on the AI Assistant tab. To remove the connection, press **Disconnect** there, or by hand: in Claude Desktop from the list of extensions, in Claude Code with `claude mcp remove skyrim`, in Codex by deleting the `[mcp_servers.skyrim]` section from `.codex\config.toml` in your user folder.
+Clear **Assistant on** on the AI Assistant tab. To remove the connection, press **Disconnect** there, or by hand: in Claude Desktop from the list of extensions, in Claude Code with `claude mcp remove skyrim --scope user`, in Codex by deleting the `[mcp_servers.skyrim]` section from `.codex\config.toml` in your user folder.

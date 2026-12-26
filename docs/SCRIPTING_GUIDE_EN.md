@@ -599,10 +599,11 @@ To reiterate the main point: mutations are queued and executed on an upcoming fr
 - `delete_reference` takes a moment for an NPC: its model finishes loading, the NPC disappears, and half a second later it is gone. You need not do anything else.
 - `place_at_me` given a leveled actor or item list spawns the resolved entry.
 - `kill_actor` performs a real kill: the body ragdolls and the death event fires. `resurrect_actor` leaves living actors and NPCs marked to start dead untouched.
-- `add_perk` / `remove_perk` also work on NPCs, but they modify the **base** record: all copies of that NPC receive the perk.
+- `add_perk` / `remove_perk` also work on NPCs, but they modify the **base** record: all copies of that NPC receive the perk. Saves do not keep it: add it again after every load.
 - `set_essential` and `set_protected` are mutually exclusive: enabling one clears the other. On an NPC reference (not a base record) the protection lasts until a save is loaded or the game is closed, also for NPCs a script created. A killing blow leaves the NPC with a tenth of its health.
 - `cast_spell`: `effectiveness` changes the duration, `magnitude_override` the strength. Neither affects projectiles (Firebolt and the like).
 - `knock_paralyze` drops only an actor whose `Paralysis` value is above 0: `override_actor_values(npc, {"Paralysis": 1})`, then `knock_paralyze(npc)`; it gets up after `release_npc(npc, "values")`. To just knock somebody down, use `knock_explosion`.
+- **What comes back by itself when your module is unloaded:** `set_dont_move`, `enable_ai(False)`, `set_god_mode`, `set_player_ai_driven`, `set_game_speed`, `set_game_setting`, `set_can_detect`, `set_can_be_detected`, held keys, the held view and everything of `spf.npc_control`. God mode, the AI leading the player and the speed of the game also end when a save is loaded. But the game writes `set_dont_move` and `enable_ai` into saves: when the player saves and then removes the script, the NPC stays that way. To keep an NPC in place use `hold_position`, which the core undoes there too.
 - `set_angle` takes angles in radians.
 - `set_alpha`, `set_dont_move`, `set_player_teammate`, `set_ref_collision`, and `set_lock` match their Papyrus counterparts: alpha isn't reset by the engine, teammate count is updated, collision is disabled on loaded 3D too, and locking a door closes it.
 - Session-bound mutations are rejected at the main menu and during loading screens.
@@ -639,7 +640,7 @@ shop = spf.get_vendor(npc_id)                     # chest with the goods and hou
 if shop and not shop.is_open(spf.get_world().game_hour): ...
 allies = spf.get_combat_allies(npc_id)            # who fights on their side
 z = spf.get_ground_height(x, y)                   # height of the land, None indoors
-old = spf.get_game_setting("fJumpHeightMin")      # set_game_setting changes it until the game is closed
+old = spf.get_game_setting("fJumpHeightMin")      # set_game_setting changes it while the module is loaded
 lang = spf.get_ini_setting("sLanguage:General")
 spf.save_game("before_the_fight"); spf.load_game("before_the_fight")
 spf.run_console("tcl")
@@ -910,7 +911,7 @@ with player.watch() as news:
 - `open_barter(merchant)`, then `await buy("arrow", 20)` and `await sell(id)`. With EleriumUI (a version with the SPF bridge) all of this works in its window too.
 - `get_menu_items("BarterMenu")`: lines of the open list with their count and owner.
 
-`set_game_speed(3)` speeds up the whole game. Set `1.0` when you are done: the framework does not restore it.
+`set_game_speed(3)` speeds up the whole game. Set `1.0` when you are done. When the module is unloaded or a save is loaded, it is normal again by itself.
 
 > Game time stands still while a menu is open. Wait in your tasks with `await spf.sleep(0.5, pause_in_menus=False)`, or the task falls asleep together with the game.
 
@@ -1164,6 +1165,8 @@ SPF maintains a per-save **form journal**:
 - **Clones** are recreated when a save loads. The `forms_restored` event provides the mapping "clone key → FormID".
 - **Without `[Forms] persistent_clones = true`**, clones live until the game restarts. After restarting, the game strips them from inventories because it loads the save before SPF recreates them. With this option (experimental), clones are pre-created with saved FormIDs and stay in inventories.
 - A clone cannot be deleted at runtime. Never create clones in a loop or on every event: create one once and keep its key.
+
+An edit of the template made before `clone_form` belongs to the clone too, also after a load.
 
 Journal status: `spf.get_form_journal()` (number of edits and clones).
 

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from spf._backend import get_backend
 from spf._player_body import _first_open, _get_past, _open_ahead
 from spf._player_escape import Escape
-from spf._player_keys import _hold, holding, key_of, press
+from spf._player_keys import _grab, _Grip, _let_up, holding, key_of, press
 from spf._player_sight import Place, _flat, _spot, find, look, look_at
 from spf._player_ui import _BUSY_MENUS, _LOADING, _wait, get_ui
 from spf.actor_ai import TRAVEL_JOG, TRAVEL_RUN, activate_ref, get_ref_details
@@ -191,7 +191,9 @@ async def _led(
         release_npc(PLAYER_FORM_ID, "package")
 
 
-async def _walk(target: Place, reach: float, sprint: bool, end: float, escape: Escape) -> Walk:
+async def _walk(
+    target: Place, reach: float, sprint: bool, end: float, escape: Escape, hands: _Hands
+) -> Walk:
     """Walk to a target in the same place, following it when it moves."""
     points: list[Vec3] = []
     planned: Vec3 | None = None
@@ -258,7 +260,7 @@ async def _walk(target: Place, reach: float, sprint: bool, end: float, escape: E
         yaw = math.atan2(aim.x - me.pos.x, aim.y - me.pos.y)
         if _flat(me.pos, aim) < 70.0 and now - tried > 1.5:
             tried = now
-            if await _open_ahead(yaw):
+            if await _open_ahead(yaw, hands.release):
                 best, since = math.inf, time.monotonic()
                 continue
         if rest + off < best - 5.0:
@@ -269,7 +271,7 @@ async def _walk(target: Place, reach: float, sprint: bool, end: float, escape: E
             stuck += 1
             if stuck > 8:
                 return Walk("stuck", left)
-            _hands.release()
+            hands.release()
             if await _get_past(yaw, stuck) == "nothing":
                 side = (2.3, -2.3, 1.4, -1.4)[(stuck - 1) % 4]  # back and aside, along the wall
                 await _step_aside(yaw, side, 0.4 + 0.15 * stuck)
@@ -280,14 +282,14 @@ async def _walk(target: Place, reach: float, sprint: bool, end: float, escape: E
         turn = abs(math.remainder(yaw - me.angle.z, 2.0 * math.pi))
         look(yaw, glide=0.09 if turn > _SHARP or climbs else 0.2)
         if turn > _SHARP:  # at a run one flies past the bend
-            _hands.release()
+            hands.release()
             await _wait(_STEP)
             continue
-        _hands.hold("forward")
+        hands.hold("forward")
         if wide:
-            _hands.hold("sprint")
+            hands.hold("sprint")
         else:
-            _hands.release("sprint")
+            hands.release("sprint")
         await _wait(_STEP)
 
 
@@ -295,20 +297,16 @@ class _Hands:
     """Keys a walk holds, so that each is pressed and released once."""
 
     def __init__(self) -> None:
-        self._held: dict[str, int] = {}
+        self._held: dict[str, _Grip] = {}
 
     def hold(self, control: str) -> None:
         if control not in self._held and (key := key_of(control)):
-            self._held[control] = key
-            _hold(key, True)
+            self._held[control] = _grab(key)
 
     def release(self, *controls: str) -> None:
         for control in controls or tuple(self._held):
-            if (key := self._held.pop(control, 0)) != 0:
-                _hold(key, False)
-
-
-_hands = _Hands()
+            if (grip := self._held.pop(control, None)) is not None:
+                _let_up(grip)
 
 
 def _route(target: int) -> list[int] | None:
@@ -364,10 +362,11 @@ async def go(
     for attempt in range(_TRIES):
         if not keys and (led := await _led(target, reach, sprint, end, escape)) is not None:
             return led
+        hands = _Hands()
         try:
-            walk = await _walk(target, reach, sprint, end, escape)
+            walk = await _walk(target, reach, sprint, end, escape, hands)
         finally:
-            _hands.release()
+            hands.release()
         # The keys see only the loaded land. On a long way they help the AI over a hitch, and it
         # leads on; only what is near is given up.
         if keys or walk or walk.reason not in ("no way", "stuck") or walk.distance < _LONG_WAY:
@@ -408,7 +407,8 @@ async def go_through(
             continue
         if ui.message is not None:
             return Walk("menu")
-        if _place_of(now) != _place_of(here):
+        # Some doors lead to another spot of the same land.
+        if _place_of(now) != _place_of(here) or _flat(now.pos, here.pos) > 600.0:
             await _wait(0.5)
             return Walk("arrived", 0.0)
     return Walk("timeout")

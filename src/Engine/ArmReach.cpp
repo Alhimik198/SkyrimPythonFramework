@@ -36,7 +36,7 @@ namespace SPF::Engine::ArmReach
 
 		std::mutex                           g_lock;
 		std::unordered_map<RE::FormID, Item> g_items;
-		std::atomic<std::uint32_t>           g_count{ 0 };
+		std::atomic<std::uint64_t>           g_until{ 0 };  // the last arm is back then: no hook works after it
 		thread_local bool                    t_turning = false;  // placing the bones comes back into the hooks
 
 		struct Turning
@@ -45,7 +45,11 @@ namespace SPF::Engine::ArmReach
 			~Turning() noexcept { t_turning = false; }
 		};
 
-		bool Idle() noexcept { return g_count.load(std::memory_order_relaxed) == 0 || t_turning; }
+		bool Idle() noexcept
+		{
+			const auto until = g_until.load(std::memory_order_relaxed);
+			return until == 0 || t_turning || ::GetTickCount64() > until;
+		}
 
 		bool IsSound(const Turn& a)
 		{
@@ -245,7 +249,7 @@ namespace SPF::Engine::ArmReach
 			item.where = a_where;
 			item.root = reinterpret_cast<std::uintptr_t>(root);
 			g_items[a_actorId] = item;
-			g_count = static_cast<std::uint32_t>(g_items.size());
+			g_until = now + kOut + kHold + kBack + 100;
 			return true;
 		}).value_or(false);
 	}
@@ -254,7 +258,14 @@ namespace SPF::Engine::ArmReach
 	{
 		std::scoped_lock lk(g_lock);
 		g_items.erase(a_actorId);
-		g_count = static_cast<std::uint32_t>(g_items.size());
+		if (g_items.empty()) g_until = 0;
+	}
+
+	void Clear()
+	{
+		std::scoped_lock lk(g_lock);
+		g_items.clear();
+		g_until = 0;
 	}
 
 	std::optional<State> Get(RE::FormID a_actorId)

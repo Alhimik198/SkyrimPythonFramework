@@ -39,7 +39,8 @@ class Access:
         self._file = folder / "clients.json"
         self.options = dict.fromkeys(OPTIONS, True)
         self.clients: dict[str, dict[str, Any]] = {}
-        with contextlib.suppress(OSError, ValueError, AttributeError):
+        # Whatever is wrong with the file: then the player is asked again.
+        with contextlib.suppress(OSError, ValueError, AttributeError, KeyError, TypeError):
             data = json.loads(self._file.read_text(encoding="utf-8"))
             self.options |= {k: bool(v) for k, v in data["options"].items() if k in OPTIONS}
             for client_id, saved in data["clients"].items():

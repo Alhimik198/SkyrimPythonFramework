@@ -2,7 +2,7 @@
 
 ## 1. Threads in the Process
 
-SPF operates with three clearly isolated execution roles:
+SPF operates with three main roles. Besides them run the watchdog (section 6), and short threads that write pictures and connect AI programs:
 
 1. **Skyrim Game Thread (Main Thread)**
    - Owns all `RE::TESForm`, `RE::Actor`, `RE::TESObjectCELL`, `RE::BSScript::IVirtualMachine`, and `RE::ConsoleLog` mutations and lookups.
@@ -14,7 +14,7 @@ SPF operates with three clearly isolated execution roles:
    - **Invariant:** Releases the GIL (`py::gil_scoped_release`) whenever waiting on `EventBridge::PopBatch()` or waiting on `GameThreadDispatcher::RunSyncQuery()`.
 3. **FileWatcher Thread (`FileWatcher`)**
    - Dedicated `std::jthread` waiting on `ReadDirectoryChangesW` + a manual-reset Win32 stop event (`WaitForMultipleObjects`).
-   - Debounces filesystem modifications (`debounce_ms = 250`) and pushes changed paths into a mutex-protected queue. Never touches Skyrim engine objects or Python objects directly.
+   - Debounces filesystem modifications (`debounce_ms`, default `3000`) and pushes changed paths into a mutex-protected queue. Never touches Skyrim engine objects or Python objects directly.
 
 ## 2. Lock-Ordering Invariant (Deadlock Freedom)
 
@@ -30,7 +30,7 @@ PythonWorker (holds GIL)
    ├─► Release GIL (py::gil_scoped_release)
    │      │
    │      ├─► Post Sync Query promise to taskQueueMutex_
-   │      ├─► Wait on future (bounded sync_query_timeout_ms = 250 ms)
+   │      ├─► Wait on future (bounded sync_query_timeout_ms = 750 ms)
    │      │         ▲
    │      │         │ (Game Thread drains queue, sets promise)
    │      ◄─────────┘
@@ -57,11 +57,11 @@ Every `QueuedTask` and `EventSnapshot` stores `sessionGen = SessionManager::Gene
 
 ## 5. Batched Reads
 
-`spf.Batch` / `run_read_batch` parse all ops under the GIL, release it, and run every read inside **one** `RunSyncQuery` task. Because `DrainOnGameThread()` records the game thread id, nested `GameApi` sync queries run inline there. Results are converted back under the GIL. One batch = one frame wait regardless of the number of reads.
+`spf.Batch` / `run_read_batch` parse all ops under the GIL, release it, and run every read inside **one** `RunSyncQuery` task. Because `DrainOnGameThread()` records the game thread id, nested `GameApi` sync queries run inline there. Results are converted back under the GIL. Up to 256 reads cost one frame; longer batches go in parts of 256.
 
 ## 6. Script Watchdog
 
-`ScriptWatchdog` runs its own thread (25 ms tick). `spf.guard` brackets user callbacks with `watchdog_enter/exit`; when one entry exceeds `handler_timeout_ms` the watchdog takes the GIL (`PyGILState_Ensure`), re-checks the entry sequence number (race-free because the worker cannot run while the GIL is held) and calls `PyThreadState_SetAsyncExc(worker, ScriptTimeout)`. Framework code outside the bracket is never interrupted. Code blocked inside a C call that holds the GIL is interrupted only after it returns. On shutdown the worker releases the GIL while joining the watchdog.
+`ScriptWatchdog` runs its own thread (25 ms tick). `spf.guard` runs user callbacks through `watchdog_call`; when one entry exceeds `handler_timeout_ms` the watchdog takes the GIL (`PyGILState_Ensure`), re-checks the entry sequence number (race-free because the worker cannot run while the GIL is held) and calls `PyThreadState_SetAsyncExc(worker, ScriptTimeout)`. Framework code outside the bracket is never interrupted. Code blocked inside a C call that holds the GIL is interrupted only after it returns. On shutdown the worker releases the GIL while joining the watchdog.
 
 
 ## 7. Worker wake-up

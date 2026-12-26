@@ -1,6 +1,7 @@
 #include "Core/SessionManager.h"
 #include "Engine/GameApi.h"
 #include "Engine/GameThreadDispatcher.h"
+#include "Engine/NpcControl.h"
 #include "Engine/ObjectHandle.h"
 #include "Papyrus/PapyrusBridge.h"
 
@@ -388,7 +389,12 @@ namespace SPF::Engine
 
 	bool GameApi::TravelToRef(RE::FormID a_actorId, RE::FormID a_targetId, float a_radius, std::uint8_t a_speed)
 	{
-		if (a_actorId == 0 || a_targetId == 0 || !std::isfinite(a_radius)) return false;
+		if (a_actorId == 0 || a_actorId == 0x14 || a_targetId == 0 || !std::isfinite(a_radius)) return false;
+		// A package that saves do not see and that is taken back with everything else.
+		if (auto* control = NpcControl::GetSingleton(); control->SupportedFacets() & NpcControl::kPackage) {
+			return control->Travel(a_actorId, { .form = a_targetId },
+				{ .radius = std::clamp(a_radius, 16.0f, 4096.0f), .speed = std::min<std::uint8_t>(a_speed, 3), .stopOnCombat = false }, {});
+		}
 		const auto radius = static_cast<std::uint32_t>(std::clamp(a_radius, 16.0f, 4096.0f));
 		const auto speed = std::min<std::uint8_t>(a_speed, 3);
 		return GameThreadDispatcher::GetSingleton()->PostMutation(
@@ -428,6 +434,9 @@ namespace SPF::Engine
 	bool GameApi::ClearTravelPackage(RE::FormID a_actorId)
 	{
 		if (a_actorId == 0) return false;
+		if (auto* control = NpcControl::GetSingleton(); control->SupportedFacets() & NpcControl::kPackage) {
+			control->Release(a_actorId, NpcControl::kPackage, {}, false);
+		}
 		return GameThreadDispatcher::GetSingleton()->PostMutation(
 			"ClearTravelPackage",
 			[a_actorId]() {
@@ -864,6 +873,40 @@ namespace SPF::Engine
 			});
 	}
 
+	namespace
+	{
+		struct BasePerk
+		{
+			RE::FormID  npc, perk;
+			std::int8_t rank;   // it had before, 0 = none
+		};
+		std::vector<BasePerk> g_basePerks;  // game thread only
+
+		// The perks of an NPC lie in its base, which every save of this game run shares.
+		void RememberBasePerk(const RE::TESNPC* a_npc, RE::BGSPerk* a_perk)
+		{
+			const auto npc = a_npc->GetFormID(), perk = a_perk->GetFormID();
+			if (std::ranges::any_of(g_basePerks, [&](const BasePerk& a) { return a.npc == npc && a.perk == perk; })) return;
+			std::int8_t rank = 0;
+			for (std::uint32_t i = 0; a_npc->perks && i < a_npc->perkCount; ++i) {
+				if (a_npc->perks[i].perk == a_perk) rank = std::max<std::int8_t>(a_npc->perks[i].currentRank, 1);
+			}
+			g_basePerks.push_back({ npc, perk, rank });
+		}
+	}
+
+	void GameApi::RestoreBasePerks()
+	{
+		for (const auto& was : g_basePerks) {
+			auto* npc = RE::TESForm::LookupByID<RE::TESNPC>(was.npc);
+			auto* perk = RE::TESForm::LookupByID<RE::BGSPerk>(was.perk);
+			if (!npc || !perk) continue;
+			if (was.rank > 0) npc->AddPerk(perk, was.rank);
+			else npc->RemovePerk(perk);
+		}
+		g_basePerks.clear();
+	}
+
 	bool GameApi::AddPerk(RE::FormID a_actorId, RE::FormID a_perkId, std::uint32_t a_rank)
 	{
 		if (a_actorId == 0 || a_perkId == 0) return false;
@@ -882,6 +925,7 @@ namespace SPF::Engine
 				auto* npc = actor->GetActorBase();
 				if (!npc) return;
 				const auto rank = static_cast<std::int8_t>(std::clamp<std::uint32_t>(a_rank == 0 ? 1u : a_rank, 1u, 127u));
+				RememberBasePerk(npc, perk);
 				if (npc->AddPerk(perk, rank)) {
 					for (const auto& entry : perk->perkEntries) {
 						if (entry) {
@@ -914,6 +958,7 @@ namespace SPF::Engine
 				// Character::RemovePerk is an empty no-op in Skyrim; mirror AddPerk cleanup.
 				auto* npc = actor->GetActorBase();
 				if (!npc) return;
+				RememberBasePerk(npc, perk);
 				if (npc->RemovePerk(perk)) {
 					for (const auto& entry : perk->perkEntries) {
 						if (entry) {
@@ -1110,43 +1155,43 @@ namespace SPF::Engine
 	}
 
 	bool GameApi::StealAlarm(
-		RE::FormID   a_actorId,
 		RE::FormID   a_thiefId,
+		RE::FormID   a_refId,
 		RE::FormID   a_itemId,
 		std::int32_t a_num,
 		std::int32_t a_total,
 		RE::FormID   a_ownerId,
 		bool         a_allowWarning)
 	{
-		if (a_actorId == 0 || a_thiefId == 0 || a_itemId == 0) return false;
+		if (a_thiefId == 0 || a_refId == 0 || a_itemId == 0) return false;
 		return GameThreadDispatcher::GetSingleton()->PostMutation(
 			"StealAlarm",
-			[a_actorId, a_thiefId, a_itemId, a_num, a_total, a_ownerId, a_allowWarning]() {
-				auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
-				auto* thief = ObjectHandle::ResolveRefrByIdOnGameThread(a_thiefId);
+			[a_thiefId, a_refId, a_itemId, a_num, a_total, a_ownerId, a_allowWarning]() {
+				auto* thief = ObjectHandle::ResolveActorByIdOnGameThread(a_thiefId);
+				auto* thing = ObjectHandle::ResolveRefrByIdOnGameThread(a_refId);
 				auto* item = ObjectHandle::ResolveFormByIdOnGameThread(a_itemId);
 				auto* owner = a_ownerId != 0 ? ObjectHandle::ResolveFormByIdOnGameThread(a_ownerId) : nullptr;
-				if (actor && thief && item && !actor->IsDeleted()) {
-					actor->StealAlarm(thief, item, a_num, a_total, owner, a_allowWarning);
+				if (thief && thing && item && !thief->IsDeleted()) {
+					thief->StealAlarm(thing, item, a_num, a_total, owner, a_allowWarning);
 				}
 			});
 	}
 
 	bool GameApi::TrespassAlarm(
-		RE::FormID   a_actorId,
 		RE::FormID   a_trespasserId,
+		RE::FormID   a_refId,
 		RE::FormID   a_ownershipId,
 		std::int32_t a_crime)
 	{
-		if (a_actorId == 0 || a_trespasserId == 0) return false;
+		if (a_trespasserId == 0 || a_refId == 0) return false;
 		return GameThreadDispatcher::GetSingleton()->PostMutation(
 			"TrespassAlarm",
-			[a_actorId, a_trespasserId, a_ownershipId, a_crime]() {
-				auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_actorId);
-				auto* trespasser = ObjectHandle::ResolveRefrByIdOnGameThread(a_trespasserId);
+			[a_trespasserId, a_refId, a_ownershipId, a_crime]() {
+				auto* trespasser = ObjectHandle::ResolveActorByIdOnGameThread(a_trespasserId);
+				auto* place = ObjectHandle::ResolveRefrByIdOnGameThread(a_refId);
 				auto* owner = a_ownershipId != 0 ? ObjectHandle::ResolveFormByIdOnGameThread(a_ownershipId) : nullptr;
-				if (actor && trespasser && !actor->IsDeleted()) {
-					actor->TrespassAlarm(trespasser, owner, a_crime);
+				if (trespasser && place && !trespasser->IsDeleted()) {
+					trespasser->TrespassAlarm(place, owner, a_crime);
 				}
 			});
 	}

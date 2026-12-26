@@ -6,6 +6,7 @@ a reload that attribute points to the ``tick`` of the new library.
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import sys
 import traceback
@@ -103,9 +104,14 @@ def reload_library() -> Any:
         importlib.import_module("spf._self_reload")._host = _host
         fresh.bootstrap(*_boot)
     except Exception:  # noqa: BLE001
+        why = traceback.format_exc()
+        # It may have come far: loaded scripts, taken hotkeys, put its guard before `import`.
+        for name, end in ((_HOST, "shutdown"), ("spf.sandbox", "uninstall")):
+            with contextlib.suppress(Exception):
+                getattr(sys.modules[name], end)()
         _drop()
         sys.modules.update(old)
-        _report(f"The new library failed to start, the old one runs on:\n{traceback.format_exc()}")
+        _report(f"The new library failed to start, the old one runs on:\n{why}")
         running.bootstrap(*_boot)
         fresh = running
     else:

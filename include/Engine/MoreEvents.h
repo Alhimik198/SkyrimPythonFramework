@@ -12,4 +12,5 @@ namespace SPF::Engine::MoreEvents
 
 	/// The weather has no event of its own: it is compared once a frame.
 	void OnFrame();
+	void ForgetWeather();
 }

@@ -87,6 +87,7 @@ set(CORE_SOURCES
     src/Engine/PlayerControl.cpp
     src/Engine/PlayerView.cpp
     src/Engine/Question.cpp
+    src/Engine/SessionEnd.cpp
     src/Engine/Screenshot.cpp
     src/Engine/ProjectileWatcher.cpp
     src/Engine/StolenItems.cpp
@@ -219,6 +220,18 @@ endif()
 target_include_directories(spf_unit_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(spf_unit_tests PRIVATE nlohmann_json::nlohmann_json)
 add_test(NAME spf_cpp_unit_tests COMMAND spf_unit_tests)
+
+# The same way of text into Python as in the game, with a real interpreter.
+add_executable(spf_text_tests tests/cpp/test_text.cpp)
+target_compile_features(spf_text_tests PRIVATE cxx_std_23)
+if(MSVC)
+    target_compile_options(spf_text_tests PRIVATE /utf-8 /W4)
+endif()
+target_include_directories(spf_text_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(spf_text_tests PRIVATE pybind11::embed)
+add_test(NAME spf_cpp_text_tests COMMAND spf_text_tests)
+set_tests_properties(spf_cpp_text_tests PROPERTIES ENVIRONMENT_MODIFICATION
+    "PATH=path_list_prepend:${Python_ROOT_DIR};PYTHONHOME=set:${Python_ROOT_DIR}")
 
 # ---------------------------------------------------------------------------
 # Optional deployment (disabled by default; set SPF_DEPLOY_DIR to enable)

@@ -88,7 +88,8 @@ def test_new_program_waits_for_one_click(link, monkeypatch):
 
     async def ask(text, options, *, cancel=None):
         asked.append(text)
-        return 0
+        assert options[cancel] == "Not now" and cancel == 0  # what closes windows presses 0
+        return 1
 
     monkeypatch.setattr("spf.question.ask", ask)
     call = Caller(link)
@@ -117,7 +118,7 @@ def test_allowed_once_is_allowed_after_a_restart(link, caller):
 
 def test_not_now_lasts_until_the_next_start(link, monkeypatch):
     async def ask(*_, **__):
-        return 1
+        return 0
 
     monkeypatch.setattr("spf.question.ask", ask)
     call = Caller(link)
@@ -417,7 +418,7 @@ def test_from_program_to_game_and_back(link, mcp, tmp_path, monkeypatch):
     monkeypatch.setitem(_agent_tools.ACTIONS, "spf_look", look)
 
     async def ask(*_, **__):
-        return 0
+        return 1
 
     monkeypatch.setattr("spf.question.ask", ask)
     run(0.05)
@@ -430,7 +431,7 @@ def test_from_program_to_game_and_back(link, mcp, tmp_path, monkeypatch):
 
 def test_cancelled_call_lets_the_keys_go(link, mcp, walking, monkeypatch):
     async def ask(*_, **__):
-        return 0
+        return 1
 
     monkeypatch.setattr("spf.question.ask", ask)
     run(0.05)

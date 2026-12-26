@@ -1,5 +1,7 @@
 #include "UI/CustomUiManager.h"
 
+#include "UI/NumberFormat.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -58,7 +60,7 @@ namespace SPF::UI
 				spec.overlayText = a_w["overlay_text"].get<std::string>();
 			}
 			if (a_w.contains("format") && a_w["format"].is_string()) {
-				spec.format = a_w["format"].get<std::string>();
+				spec.format = SafeNumberFormat(a_w["format"].get<std::string>());
 			}
 			if (a_w.contains("bool_val") && a_w["bool_val"].is_boolean()) {
 				spec.boolVal = a_w["bool_val"].get<bool>();
@@ -252,14 +254,14 @@ namespace SPF::UI
 		return true;
 	}
 
-	std::vector<std::string> CustomUiManager::HideAllInteractiveWindows()
+	std::vector<std::pair<std::string, std::string>> CustomUiManager::HideAllInteractiveWindows()
 	{
-		std::vector<std::string> hidden;
-		std::scoped_lock         lk(mutex_);
+		std::vector<std::pair<std::string, std::string>> hidden;  // id, owner
+		std::scoped_lock                                 lk(mutex_);
 		for (auto& [id, s] : surfaces_) {
 			if (s.kind == SurfaceKind::kWindow && s.visible) {
 				s.visible = false;
-				hidden.push_back(id);
+				hidden.emplace_back(id, s.owner);
 			}
 		}
 		if (!hidden.empty()) {

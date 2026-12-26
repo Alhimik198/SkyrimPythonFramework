@@ -2,10 +2,12 @@
 # ruff: noqa
 from __future__ import annotations
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Coroutine, Sequence
 from typing import Any
+from spf import _undo
 from spf.api import papyrus_form
 from spf.papyrus import bind, script
+from spf.tasks import spawn_task
 
 __all__ = [
     "ask_text",
@@ -21,6 +23,9 @@ _UI = ...
 _ROWS = ...
 
 async def _po3(function: str, *args: Any) -> tuple[bool, Any]: ...
+def _until_unloaded(
+    what: str, actor: int, normal: bool, undo: Callable[[int], Coroutine[Any, Any, bool]]
+) -> None: ...
 async def set_can_detect(actor_id: int, can: bool = True) -> bool: ...
 async def set_can_be_detected(actor_id: int, can: bool = True) -> bool: ...
 async def launch_arrow(

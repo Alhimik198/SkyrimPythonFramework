@@ -44,6 +44,8 @@ def build() -> str:
         if not (inspect.isclass(obj) or callable(obj)):
             mod = type(obj).__module__ if type(obj).__module__.startswith("spf") else "spf.types"
         groups.setdefault(mod, []).append((name, obj))
+    papyrus = spf.papyrus
+    groups["spf.papyrus"] = [(name, getattr(papyrus, name)) for name in papyrus.__all__]
     groups["spf.player"] = [(name, getattr(spf.player, name)) for name in spf.player.__all__]
 
     out = [HEADER, f"Версия SDK: `{spf.__version__}`.\n"]

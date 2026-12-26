@@ -112,6 +112,8 @@ def _set(page: UiSurface, widget_id: str, raw: Any) -> str:
         value = float(raw)
     else:
         value = str(raw)
+    if kind == "combo" and not 0 <= value < len(widget["options"]):
+        raise ValueError(f"{widget_id!r} has the options 0 to {len(widget['options']) - 1}")
     if kind.startswith("slider"):
         value = min(max(value, type(value)(widget["min"])), type(value)(widget["max"]))
     page._handle_action(widget_id, value, kind)
@@ -160,6 +162,7 @@ async def menu(link: Link, args: dict[str, Any]) -> Reply:
         script_id = _known(str(args["script"]))
         manager.settings.add_category(str(args["value"]))
         manager.settings.set_category(script_id, str(args["value"]))
+        runtime_loop._publish_state_snapshot()
         return Reply(f"{script_id} is in {args['value']} now.")
     if what == "settings":
         wanted = str(args.get("page", ""))
@@ -238,6 +241,9 @@ async def script(link: Link, args: dict[str, Any]) -> Reply:
         return Reply(f"{_real(folder / 'spf_module.json').parent}:\n" + "\n".join(sorted(lines)))
     if what == "delete":
         ok, info = manager.delete_module(script_id)
+        from spf import runtime_loop
+
+        runtime_loop._publish_state_snapshot()
         return Reply(f"Moved to the Recycle Bin: {info}" if ok else f"Not deleted: {info}", ok)
     path = _inside(folder, str(args.get("file") or manager.modules[script_id].manifest.entry))
     if what == "read":

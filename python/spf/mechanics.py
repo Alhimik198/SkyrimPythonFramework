@@ -186,6 +186,8 @@ class Mechanic:
         expires = self._cooldowns.get(key, 0.0)
         if current < expires:
             return False
+        if len(self._cooldowns) >= 256:  # keys made of NPC ids would pile up all session
+            self._cooldowns = {k: end for k, end in self._cooldowns.items() if end > current}
         self._cooldowns[key] = current + max(0.0, float(duration_seconds))
         return True
 
@@ -204,7 +206,11 @@ class Mechanic:
             )
         from spf import guard
 
+        before = guard._owner_stats(self.owner).errors
         guard.run(self.on_enable, f"Mechanic '{self.id}'.on_enable", self.owner)
+        if guard._owner_stats(self.owner).errors > before:  # half made, it must not tick
+            self.deactivate()
+            return
         emit_event(
             "mechanic_activated",
             {"mechanic_id": self.id, "owner": self.owner},

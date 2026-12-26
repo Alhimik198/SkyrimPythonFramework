@@ -9,6 +9,8 @@ from typing import Any
 from spf import (
     _agent_link,
     _self_reload,
+    _undo,
+    acting,
     exports,
     guard,
     module_log,
@@ -16,6 +18,7 @@ from spf import (
     sandbox,
 )
 from spf._backend import get_backend
+from spf._release import let_go
 from spf.api import (
     clear_pending_papyrus_futures,
     expire_papyrus_futures,
@@ -292,8 +295,12 @@ def tick(
             if ev.name in ("game_pre_load", "new_game") or (
                 ev.name == "game_loaded" and not ev.payload.get("success", True)
             ):
-                clear_pending_papyrus_futures("Game load cancelled pending Papyrus call")
+                # The tasks first: a failed call would wake them for a last deed in a dead session.
                 task_runner.clear_session_tasks()
+                clear_pending_papyrus_futures("Game load cancelled pending Papyrus call")
+                acting.forget_all()
+                let_go()
+                _undo.end_session()
                 behavior_manager.clear_instance_cache()
             if ev.name == "papyrus_call_result":
                 resolve_papyrus_future(ev.payload)
@@ -320,16 +327,18 @@ def shutdown() -> None:
     """Cleanly unload all modules, mechanics, timers, tasks, behaviors, UI, and subscriptions."""
     global _manager
     _agent_link.stop()
-    clear_pending_papyrus_futures("SPF runtime shutting down")
     if _manager is not None:
         _manager.shutdown()
         _manager = None
+    task_runner.clear_all()
+    clear_pending_papyrus_futures("SPF runtime shutting down")
+    acting.forget_all()
+    let_go()
     exports.clear_all()
     module_texts.forget()
     sandbox.uninstall()
     registry.deactivate_all()
     behavior_manager.clear_all()
-    task_runner.clear_all()
     ui_manager.clear_all()
     scheduler.clear_all()
     bus.clear_all()

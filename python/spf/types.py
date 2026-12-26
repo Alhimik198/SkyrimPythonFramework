@@ -38,7 +38,7 @@ FACTION_REACTION_ENEMY: int = 1
 FACTION_REACTION_ALLY: int = 2
 FACTION_REACTION_FRIEND: int = 3
 
-# FaceGen expression override indices
+# FaceGen expression indices of a talking face. The calm faces of `spf.MOODS` are 8 to 14.
 EXPRESSION_ANGER: int = 0
 EXPRESSION_FEAR: int = 1
 EXPRESSION_HAPPY: int = 2
@@ -553,6 +553,11 @@ class WorldSnapshot:
         )
 
 
+def _placed(data: dict[str, Any], key: str) -> Vec3 | None:
+    """The core sends zeros for things that no plugin has placed."""
+    return Vec3.from_dict(data.get(key)) if data.get("has_start_position") else None
+
+
 @dataclass(frozen=True, slots=True)
 class RefDetailsSnapshot:
     valid: bool
@@ -621,8 +626,8 @@ class RefDetailsSnapshot:
             has_quest_object=bool(data.get("has_quest_object", False)),
             is_activation_blocked=bool(data.get("is_activation_blocked", False)),
             has_start_position=bool(data.get("has_start_position", False)),
-            start_pos=Vec3.from_dict(data["start_pos"]) if data.get("start_pos") else None,
-            start_angle=Vec3.from_dict(data["start_angle"]) if data.get("start_angle") else None,
+            start_pos=_placed(data, "start_pos"),
+            start_angle=_placed(data, "start_angle"),
         )
 
 
@@ -805,13 +810,21 @@ class PapyrusFuture:
     ok: bool = False
     result: Any = None
     error: str | None = None
-    _callbacks: list[Callable[[PapyrusFuture], Any]] = field(default_factory=list)
+    _callbacks: list[tuple[str | None, Callable[[PapyrusFuture], Any]]] = field(
+        default_factory=list
+    )
 
     def add_done_callback(self, callback: Callable[[PapyrusFuture], Any]) -> None:
+        from spf._backend import get_current_owner
+
         if self.done:
             callback(self)
         else:
-            self._callbacks.append(callback)
+            self._callbacks.append((get_current_owner(), callback))
+
+    def forget_owner(self, owner: str) -> None:
+        """Drop the callbacks of a module that is gone."""
+        self._callbacks = [(who, cb) for who, cb in self._callbacks if who != owner]
 
     def resolve(self, *, ok: bool, result: Any = None, error: str | None = None) -> None:
         if self.done:
@@ -822,8 +835,11 @@ class PapyrusFuture:
         self.error = error
         callbacks = list(self._callbacks)
         self._callbacks.clear()
-        for cb in callbacks:
-            cb(self)
+        from spf._backend import safe_call
+
+        for owner, cb in callbacks:
+            name = f"Callback of '{self.script_name}.{self.func_name}'"
+            safe_call(lambda fn=cb: fn(self), name, owner)
 
     def __await__(self) -> Generator[PapyrusFuture, None, Any]:
         if not self.done:

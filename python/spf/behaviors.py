@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import inspect
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, TypeVar
 
 from spf import api
-from spf._backend import get_current_owner
+from spf._backend import get_current_owner, safe_call
 from spf.events import bus
 from spf.storage import ScopedStorage
 from spf.tasks import task_runner
@@ -166,6 +167,8 @@ class _BehaviorRegistration:
     resolved_static_ids: set[int] = field(default_factory=set)
     resolved_keys: set[str] = field(default_factory=set)
     resolved_edids: set[str] = field(default_factory=set)
+    ask_again: float = 0.0  # when to look anew for ids that were not found
+    patience: float = 2.0
     last_crosshair_id: int = 0
     sub_ids: list[int] = field(default_factory=list)
     timer_id: int | None = None
@@ -189,6 +192,7 @@ class BehaviorManager:
             reg.resolved_static_ids = set(reg.form_ids)
             reg.resolved_keys.clear()
             reg.resolved_edids.clear()
+            reg.ask_again, reg.patience = 0.0, 2.0
             reg.last_crosshair_id = 0
 
     def register(
@@ -277,6 +281,15 @@ class BehaviorManager:
             )
 
     def _refresh_static_ids(self, reg: _BehaviorRegistration) -> None:
+        """Each question waits for a frame of the game, so what is not found (a plugin that is not
+        installed) is asked for ever more rarely."""
+        found = len(reg.resolved_keys) + len(reg.resolved_edids)
+        if found == len(set(reg.stable_keys)) + len(set(reg.editor_ids)):
+            return
+        now = time.monotonic()
+        if now < reg.ask_again:
+            return
+        reg.ask_again, reg.patience = now + reg.patience, min(reg.patience * 2.0, 60.0)
         for key in reg.stable_keys:
             if key in reg.resolved_keys:
                 continue
@@ -303,7 +316,10 @@ class BehaviorManager:
         if form_id not in self._meta_cache:
             if len(self._meta_cache) >= self._META_CACHE_MAX:
                 self._meta_cache.clear()
-            self._meta_cache[form_id] = api.get_form_details(form_id)
+            details = api.get_form_details(form_id)
+            if details is None:  # the game may just have been too busy to answer
+                return None
+            self._meta_cache[form_id] = details
         return self._meta_cache[form_id]
 
     def _matches(self, reg: _BehaviorRegistration, form_id: int, ev: EventContext) -> bool:
@@ -397,6 +413,9 @@ class BehaviorManager:
         for cid in self._extract_candidate_ids(hook_name, ev):
             if not self._matches(reg, cid, ev):
                 continue
+            going = not p.get("attached" if hook_name == "on_cell_attach" else "loaded", True)
+            if going and cid not in reg.instances:
+                continue  # it leaves the world: no reason to start with it now
             inst = self._get_or_attach(reg, cid)
             if hook_name == "on_activate":
                 self._run_hook(reg, inst, "on_activate", int(p.get("activator_id", 0) or 0), ev)
@@ -446,8 +465,9 @@ class BehaviorManager:
                 self._run_hook(reg, inst, "on_lock_changed", ev)
 
     def _dispatch_tick(self, reg: _BehaviorRegistration) -> None:
-        for inst in list(reg.instances.values()):
-            self._run_hook(reg, inst, "on_tick")
+        for inst in list(reg.instances.values()):  # an error of one must not stop the others
+            name = f"Behavior '{reg.behavior_id}'.on_tick"
+            safe_call(lambda one=inst: self._run_hook(reg, one, "on_tick"), name, reg.owner)
 
     def clear_owner(self, owner: str) -> int:
         to_remove = [rid for rid, reg in self._regs.items() if reg.owner == owner]

@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
-from spf._backend import get_backend
+from spf._backend import get_backend, get_current_owner
 from spf._player_sight import _KINDS, find
 from spf._player_ui import _wait
 from spf.api import get_camera, get_references_in_range
@@ -16,21 +16,69 @@ from spf.observe import RayHit, cast_ray
 from spf.types import PLAYER_FORM_ID, Vec3
 
 
+@dataclass(eq=False, slots=True)
+class _Hold:
+    """One script's wish to keep the view on something. The last one wins."""
+
+    owner: str | None
+    target: int
+    glide: float
+    until: float
+
+
+_holds: list[_Hold] = []
+_LONGEST = 600.0  # as long as the native side holds the view
+
+
+def _hold(target: int, glide: float, seconds: float = 0.0) -> _Hold | None:
+    if not looking_at():
+        _holds.clear()  # the game has let go: nothing to come back to
+    seconds = max(0.0, float(seconds))
+    if not get_backend().player_hold_look(int(target), float(glide), seconds):
+        return None
+    until = time.monotonic() + (seconds or _LONGEST)
+    _holds.append(hold := _Hold(get_current_owner(), int(target), float(glide), until))
+    return hold
+
+
+def _drop(gone: list[_Hold]) -> None:
+    """Forget wishes, and go back to the last one that is left."""
+    if not gone:
+        return
+    top = _holds[-1] if _holds else None
+    now = time.monotonic()
+    _holds[:] = [h for h in _holds if h not in gone and h.until > now]
+    if top in gone:
+        if _holds:
+            left = _holds[-1]
+            get_backend().player_hold_look(left.target, left.glide, left.until - now)
+        else:
+            get_backend().player_hold_look(0, 0.1, 0.0)
+
+
+def release_owner(owner: str | None = None) -> None:
+    """Let go of the view for a module, or for everybody."""
+    if looking_at():
+        _drop([h for h in _holds if owner is None or h.owner == owner])
+    if owner is None:
+        _holds.clear()
+
+
 def keep_looking(target: int | str, seconds: float = 0.0, *, glide: float = 0.1) -> bool:
     """Keep the view on a reference while it and the player move, for `seconds` (0 = until
     `stop_looking`, ten minutes at most). It lets go when the target is unloaded.
 
-    `look`, `look_at` and `go` still turn the view; half a second after them it comes back.
+    `look`, `look_at` and `go` still turn the view; half a second after them it comes back. The
+    view is let go when the module is unloaded and when a save is loaded.
     """
     if isinstance(target, str):
         target = find(target)
-    return bool(target) and bool(
-        get_backend().player_hold_look(int(target), float(glide), max(0.0, float(seconds)))
-    )
+    return bool(target) and _hold(target, glide, seconds) is not None
 
 
 def stop_looking() -> None:
     """Let go of what `keep_looking` holds. The view stays where it is."""
+    _holds.clear()
     get_backend().player_hold_look(0, 0.1, 0.0)
 
 
@@ -42,15 +90,14 @@ def looking_at() -> int:
 @contextmanager
 def focus(target: int | str, *, glide: float = 0.1) -> Iterator[bool]:
     """Keep the view on a reference inside the block, then return to what was held before it."""
-    before = looking_at()
-    held = keep_looking(target, glide=glide)
+    if isinstance(target, str):
+        target = find(target)
+    hold = _hold(target, glide) if target else None
     try:
-        yield held
+        yield hold is not None
     finally:
-        if before:
-            keep_looking(before)
-        else:
-            stop_looking()
+        if hold in _holds:
+            _drop([hold])
 
 
 def ahead(distance: float = 1000.0, what: str = "sight") -> RayHit | None:

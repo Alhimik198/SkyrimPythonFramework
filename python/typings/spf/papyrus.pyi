@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import json
 import keyword
+import os
 import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field

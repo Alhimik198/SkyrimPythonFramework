@@ -56,6 +56,7 @@ class _Subscription:
     last_called_at: float = field(compare=False, default=-1e9)
     calls: int = field(compare=False, default=0)
     total_us: float = field(compare=False, default=0.0)
+    active: bool = field(compare=False, default=True)
 
 
 class EventBus:
@@ -65,14 +66,20 @@ class EventBus:
         self._listeners: dict[str, list[_Subscription]] = {}
         self._history: deque[EventContext] = deque(maxlen=max(1, history_limit))
         self._next_id: int = 1
+        self._synced: tuple[Any, list[str]] | None = None
 
     def active_event_names(self) -> list[str]:
         return sorted(self._listeners.keys())
 
     def _sync_subscriptions(self) -> None:
-        sync_fn = getattr(get_backend(), "set_subscribed_events", None)
+        """Tell the native side which events anybody listens to, when that has changed."""
+        backend, names = get_backend(), self.active_event_names()
+        if self._synced is not None and self._synced[0] is backend and self._synced[1] == names:
+            return
+        sync_fn = getattr(backend, "set_subscribed_events", None)
         if callable(sync_fn):
-            sync_fn(self.active_event_names())
+            sync_fn(names)
+        self._synced = backend, names
 
     def subscribe(
         self,
@@ -114,6 +121,7 @@ class EventBus:
                 after = [
                     s for s in before if s.callback != callback_or_id
                 ]  # == so bound methods match
+            self._retire(before, after)
             removed += len(before) - len(after)
             if after:
                 self._listeners[name] = after
@@ -128,6 +136,7 @@ class EventBus:
         for name in list(self._listeners.keys()):
             before = self._listeners[name]
             after = [s for s in before if s.owner != owner]
+            self._retire(before, after)
             removed += len(before) - len(after)
             if after:
                 self._listeners[name] = after
@@ -137,7 +146,17 @@ class EventBus:
             self._sync_subscriptions()
         return removed
 
+    @staticmethod
+    def _retire(before: list[_Subscription], after: list[_Subscription]) -> None:
+        """Those removed while their event is being handed out are not called any more."""
+        if len(before) != len(after):
+            kept = {s.sub_id for s in after}
+            for sub in before:
+                sub.active = sub.sub_id in kept
+
     def clear_all(self) -> None:
+        for subs in self._listeners.values():
+            self._retire(subs, [])
         self._listeners.clear()
         self._history.clear()
         self._sync_subscriptions()
@@ -178,25 +197,26 @@ class EventBus:
             return 0
 
         current = time.monotonic() if now is None else float(now)
-        once_ids: set[int] = set()
         executed = 0
 
         for sub in subs:
+            if not sub.active:
+                continue
             if sub.predicate is not None:
                 matched = safe_call(
                     lambda fn=sub.predicate: bool(fn(event)),
                     f"Event '{event.name}' predicate",
                     sub.owner,
                 )
-                if not matched:
+                if not matched or not sub.active:
                     continue
 
             if sub.throttle_sec > 0.0 and (current - sub.last_called_at) < sub.throttle_sec:
                 continue
 
             sub.last_called_at = current
-            if sub.once:
-                once_ids.add(sub.sub_id)
+            if sub.once:  # before the call: it may bring about the same event
+                self.unsubscribe(sub.sub_id)
 
             if sub.owner:
                 module_log.record(
@@ -218,17 +238,6 @@ class EventBus:
             sub.calls += 1
             executed += 1
 
-        if once_ids:
-            for key in (event.name, "papyrus:*"):
-                current_subs = self._listeners.get(key)
-                if not current_subs:
-                    continue
-                remaining = [s for s in current_subs if s.sub_id not in once_ids]
-                if remaining:
-                    self._listeners[key] = remaining
-                else:
-                    self._listeners.pop(key, None)
-            self._sync_subscriptions()
         return executed
 
 
@@ -262,12 +271,34 @@ def on(
 
 
 def off(callback_or_id: EventHandler | int) -> int:
-    """Unregister a handler callback or subscription ID from the global EventBus."""
-    return bus.unsubscribe(callback_or_id)
+    """Unregister a handler callback or subscription ID from the global EventBus. The key of an
+    `on_hotkey` handler goes back to the game."""
+    removed = bus.unsubscribe(callback_or_id)
+    for owner, taken in list(_hotkey_handlers.items()):
+        left = [(fn, entry) for fn, entry in taken if fn != callback_or_id]
+        if len(left) != len(taken):
+            _hotkey_handlers[owner] = left
+            get_backend().clear_hotkeys_for_owner(owner)
+            _hotkey_registry[owner] = []
+            for _, entry in left:
+                _take_key(owner, entry)
+    return removed
 
 
 # owner -> hotkeys the module registered (original combo + the effective one after user remap).
 _hotkey_registry: dict[str, list[dict[str, Any]]] = {}
+
+
+_hotkey_handlers: dict[str, list[tuple[EventHandler, dict[str, Any]]]] = {}
+
+
+def _take_key(owner: str, entry: dict[str, Any]) -> None:
+    keys = entry["vk"], entry["shift"], entry["ctrl"], entry["alt"]
+    get_backend().register_hotkey(*keys, owner)
+    if owner:
+        owned = _hotkey_registry.setdefault(owner, [])
+        if entry not in owned:
+            owned.append(entry)
 
 
 def module_hotkeys(owner: str) -> list[dict[str, Any]]:
@@ -277,8 +308,10 @@ def module_hotkeys(owner: str) -> list[dict[str, Any]]:
 def forget_hotkeys(owner: str | None = None) -> None:
     if owner is None:
         _hotkey_registry.clear()
+        _hotkey_handlers.clear()
     else:
         _hotkey_registry.pop(owner, None)
+        _hotkey_handlers.pop(owner, None)
 
 
 def on_hotkey(
@@ -303,19 +336,15 @@ def on_hotkey(
     parsed = module_settings.parse_combo_key(remap) if remap else None
     if parsed is not None:
         vk, req_shift, req_ctrl, req_alt = parsed
-    get_backend().register_hotkey(vk, req_shift, req_ctrl, req_alt, resolved_owner)
-    if resolved_owner:
-        entry = {
-            "orig": orig,
-            "vk": vk,
-            "shift": req_shift,
-            "ctrl": req_ctrl,
-            "alt": req_alt,
-            "remapped": parsed is not None,
-        }
-        owned = _hotkey_registry.setdefault(resolved_owner, [])
-        if entry not in owned:
-            owned.append(entry)
+    entry = {
+        "orig": orig,
+        "vk": vk,
+        "shift": req_shift,
+        "ctrl": req_ctrl,
+        "alt": req_alt,
+        "remapped": parsed is not None,
+    }
+    _take_key(resolved_owner, entry)
 
     def _matches(ev: EventContext) -> bool:
         return (
@@ -325,13 +354,19 @@ def on_hotkey(
             and bool(ev.payload.get("alt", False)) is req_alt
         )
 
-    return on(
+    listen = on(
         "key_down",
         priority=priority,
         owner=owner,
         predicate=_matches,
         throttle_sec=throttle_sec,
     )
+
+    def _decorator(fn: EventHandler) -> EventHandler:
+        _hotkey_handlers.setdefault(resolved_owner, []).append((fn, entry))
+        return listen(fn)
+
+    return _decorator
 
 
 def on_mod_event(

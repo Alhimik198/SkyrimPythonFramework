@@ -121,7 +121,8 @@ namespace SPF::Runtime
 			// is race-free. Re-read the start time: the entry may have changed since the read above.
 			const PyGILState_STATE gs = PyGILState_Ensure();
 			const auto curStart = entryStartMs_.load(std::memory_order_acquire);
-			if (curStart != 0 && entrySeq_.load(std::memory_order_acquire) == seq && NowMs() - curStart >= timeout) {
+			exc = excType_.load(std::memory_order_acquire);  // Configure may have freed the old one
+			if (exc && curStart != 0 && entrySeq_.load(std::memory_order_acquire) == seq && NowMs() - curStart >= timeout) {
 				PyThreadState_SetAsyncExc(workerIdent_.load(std::memory_order_acquire), static_cast<PyObject*>(exc));
 				firedSeq_.store(seq, std::memory_order_release);
 				lastFireMs_.store(NowMs(), std::memory_order_release);

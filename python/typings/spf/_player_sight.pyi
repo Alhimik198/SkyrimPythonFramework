@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+from spf import _undo
 from spf._player_ui import _wait
 from spf.actor_ai import get_ref_details, has_line_of_sight
 from spf.api import (

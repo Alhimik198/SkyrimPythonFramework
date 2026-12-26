@@ -17,6 +17,7 @@ from spf._player_ui import (
 )
 from spf._player_walk import go
 from spf.actor_ai import activate_ref
+from spf.tasks import spawn_task
 
 # -- Talking ---------------------------------------------------------------------------------
 
@@ -88,8 +89,11 @@ class Talk:
     async def __aenter__(self) -> Talk:
         return self
 
-    async def __aexit__(self, *_: object) -> None:
-        await self.leave()
+    async def __aexit__(self, kind: type[BaseException] | None, *_: object) -> None:
+        if kind is GeneratorExit:  # cancelled, it cannot wait: another task says goodbye
+            spawn_task(self.leave(), name="player.talk.leave")
+        else:
+            await self.leave()
 
 
 async def talk_to(npc: int | str, *, skip: bool = False, timeout: float = 60.0) -> Talk | None:

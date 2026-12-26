@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from spf._backend import get_backend
+from spf._backend import get_backend, get_current_owner
 from spf._player_ui import _wait
 
 KEYS = {
@@ -24,9 +24,6 @@ KEYS = {
 }
 """Short names of controls. Any name the game itself uses works as well."""
 
-_MOUSE = {"Right Attack/Block": 256, "Left Attack/Block": 257}
-
-
 # -- Keys and the view -----------------------------------------------------------------------
 
 
@@ -35,12 +32,40 @@ def key_of(control: str | int) -> int:
     if isinstance(control, int):
         return control
     name = KEYS.get(control.casefold(), control)
-    code = int(get_backend().player_control_key(name))
-    return code if code != 255 else _MOUSE.get(name, 0)  # 255: not on the keyboard
+    return int(get_backend().player_control_key(name))
 
 
-def _hold(key: int, down: bool) -> None:
-    get_backend().player_hold_key(key, down)
+class _Grip:
+    """One script's finger on a key."""
+
+    __slots__ = ("key", "owner")
+
+    def __init__(self, key: int) -> None:
+        self.key, self.owner = key, get_current_owner()
+
+
+_grips: list[_Grip] = []
+
+
+def _grab(key: int) -> _Grip:
+    grip = _Grip(key)
+    _grips.append(grip)  # first: whatever interrupts us now, the key can be found and released
+    get_backend().player_hold_key(key, True)
+    return grip
+
+
+def _let_up(grip: _Grip) -> None:
+    """The key goes up when nobody else holds it."""
+    if grip in _grips:
+        _grips.remove(grip)
+        if all(g.key != grip.key for g in _grips):
+            get_backend().player_hold_key(grip.key, False)
+
+
+def release_owner(owner: str | None = None) -> None:
+    """Let up the keys a module holds, or all of them."""
+    for grip in [g for g in _grips if owner is None or g.owner == owner]:
+        _let_up(grip)
 
 
 @contextmanager
@@ -49,11 +74,11 @@ def holding(control: str | int) -> Iterator[None]:
     key = key_of(control)
     if not key:
         raise ValueError(f"no key is bound to {control!r}")
-    _hold(key, True)
+    grip = _grab(key)
     try:
         yield
     finally:
-        _hold(key, False)
+        _let_up(grip)
 
 
 async def press(control: str | int, seconds: float = 0.0) -> bool:
@@ -62,8 +87,7 @@ async def press(control: str | int, seconds: float = 0.0) -> bool:
     if not key:
         return False
     if seconds <= 0.0:
-        _hold(key, True)
-        _hold(key, False)
+        _let_up(_grab(key))
         await _wait(0.1)
     else:
         with holding(key):

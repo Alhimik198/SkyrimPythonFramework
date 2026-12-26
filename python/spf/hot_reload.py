@@ -14,7 +14,6 @@ from types import CodeType, ModuleType
 from spf import (
     _self_reload,
     events,
-    exports,
     guard,
     mod_export,
     module_log,
@@ -22,12 +21,10 @@ from spf import (
     sandbox,
 )
 from spf._backend import get_backend, module_owner_context
+from spf._owner import release_all
 from spf.behaviors import behavior_manager
-from spf.events import bus
-from spf.mechanics import registry
 from spf.module_settings import ModuleSettings
 from spf.tasks import task_runner
-from spf.timers import scheduler
 from spf.types import ModuleManifest
 from spf.ui import ui_manager
 
@@ -139,7 +136,13 @@ class ModuleManager:
                     seen.add(child)
                     affected.append(child)
                     queue.append(child)
-        return affected
+        return self._in_order(affected)
+
+    def _in_order(self, ids: list[str]) -> list[str]:
+        """What others depend on comes first; unknown ones keep their place at the end."""
+        known = [(s.module_dir, s.manifest) for i in ids if (s := self.modules.get(i))]
+        order = [m.id for _, m in self.topological_order(known)]
+        return order + [i for i in ids if i not in order]
 
     @staticmethod
     def precompile_entry(entry_path: Path) -> str | None:
@@ -288,7 +291,7 @@ class ModuleManager:
 
             state.py_module = module_obj
             state.code = code_obj
-            state.load_count += 1
+            state.load_count = (prev.load_count if prev is not None else 0) + 1
             state.last_error = None
             state.quarantined = False
             self.modules[mod_id] = state
@@ -301,6 +304,7 @@ class ModuleManager:
             if isinstance(exc, guard.ScriptTimeout):
                 exc = TimeoutError("module load exceeded the handler time limit (watchdog)")
             self._cleanup_module_runtime(mod_id, py_name)
+            self._purge_local_modules(*map(Path, folders))
             state.last_error = f"{exc}\n{traceback.format_exc()}"
             state.quarantined = True
             self.modules[mod_id] = state
@@ -336,16 +340,18 @@ class ModuleManager:
                 with module_owner_context(mod_id):
                     guard.run(on_unload, f"on_unload [{mod_id}]", mod_id)
         self._cleanup_module_runtime(mod_id, state.py_module_name)
-        self._purge_local_modules(state.module_dir)
+        self._purge_local_modules(
+            state.module_dir, self._real_parent(mod_id, state.module_dir) / state.module_dir.name
+        )
 
     @staticmethod
-    def _purge_local_modules(module_dir: Path) -> None:
+    def _purge_local_modules(*folders: Path) -> None:
         """Drop helper modules imported from the module folder (``import helper``) so a reload
         picks up their new code too."""
-        try:
-            root = str(module_dir.resolve()).lower().rstrip("/\\")
-        except OSError:
-            return
+        roots: list[str] = []
+        for folder in folders:
+            with contextlib.suppress(OSError):
+                roots.append(str(folder.resolve()).lower().rstrip("/\\"))
         for key, mod in list(sys.modules.items()):
             file = getattr(mod, "__file__", None)
             if not file:
@@ -354,34 +360,18 @@ class ModuleManager:
                 path = str(Path(file).resolve()).lower()
             except (OSError, ValueError):
                 continue
-            if path.startswith(root + "\\") or path.startswith(root + "/"):
+            if any(path.startswith((root + "\\", root + "/")) for root in roots):
                 sys.modules.pop(key, None)
         # Clear cached .pyc files for local helpers so same-second + same-size edits on Windows
         # never reload stale bytecode (matches main.py's pre-compiled AST guarantee).
-        with contextlib.suppress(OSError):
-            for pyc in module_dir.rglob("__pycache__/*.pyc"):
-                with contextlib.suppress(OSError):
-                    pyc.unlink(missing_ok=True)
+        for folder in folders:
+            with contextlib.suppress(OSError):
+                for pyc in folder.rglob("__pycache__/*.pyc"):
+                    with contextlib.suppress(OSError):
+                        pyc.unlink(missing_ok=True)
 
     def _cleanup_module_runtime(self, mod_id: str, py_name: str) -> None:
-        registry.deactivate_owner(mod_id)
-        exports.clear_owner(mod_id)
-        behavior_manager.clear_owner(mod_id)
-        task_runner.clear_owner(mod_id)
-        ui_manager.clear_owner(mod_id)
-        bus.clear_owner(mod_id)
-        scheduler.clear_owner(mod_id)
-        backend = get_backend()
-        clear_hk = getattr(backend, "clear_hotkeys_for_owner", None)
-        if callable(clear_hk):
-            clear_hk(mod_id)
-        events.forget_hotkeys(mod_id)
-        clear_rules = getattr(backend, "combat_clear_owner_rules", None)
-        if callable(clear_rules):
-            clear_rules(mod_id)
-        release_npcs = getattr(backend, "npc_release_owner", None)
-        if callable(release_npcs):
-            release_npcs(mod_id)
+        release_all(mod_id)
         prefix = f"{py_name}."
         for key in [k for k in sys.modules if k == py_name or k.startswith(prefix)]:
             sys.modules.pop(key, None)
@@ -394,11 +384,19 @@ class ModuleManager:
 
     def reload_module(self, mod_id: str, *, cascade: bool = True, rollback: bool = False) -> bool:
         targets = self._collect_dependents(mod_id) if cascade else [mod_id]
+        return bool(self._reload(targets, rollback=rollback))
+
+    def _reload(self, targets: list[str], *, rollback: bool = False) -> set[str]:
+        """Reload modules in this order. Returns those whose state has changed."""
         importlib.invalidate_caches()
         any_reloaded = False
-        any_state_changed = False
+        changed: set[str] = set()
+        failed: set[str] = set()  # and what depends on them: it runs on with what it has
         for target_id in targets:
             prev = self.modules.get(target_id)
+            if prev is not None and failed.intersection(prev.manifest.dependencies):
+                failed.add(target_id)
+                continue
             prev_count = prev.load_count if prev else 0
             manifest_path = (
                 (prev.module_dir / "spf_module.json")
@@ -408,7 +406,7 @@ class ModuleManager:
             if not manifest_path.is_file():
                 self.unload_module(target_id)
                 self.modules.pop(target_id, None)
-                any_state_changed = True
+                changed.add(target_id)
                 continue
 
             try:
@@ -423,7 +421,8 @@ class ModuleManager:
                     # Keep a still-running module quarantinable; only mark it when nothing is live.
                     if prev.py_module is None:
                         prev.quarantined = True
-                    any_state_changed = True
+                    changed.add(target_id)
+                failed.add(target_id)
                 continue
 
             if not manifest.enabled:
@@ -434,7 +433,7 @@ class ModuleManager:
                 self._record_disabled_state(manifest_path.parent, manifest)
                 if was_active:
                     get_backend().log_info(f"Module '{target_id}' disabled via manifest")
-                    any_state_changed = True
+                    changed.add(target_id)
                 continue
             if not manifest.reloadable:
                 get_backend().log_info(
@@ -445,14 +444,15 @@ class ModuleManager:
             ok = self.load_module(manifest_path.parent, manifest, rollback=rollback)
             if target_id in self.modules:
                 self.modules[target_id].load_count = prev_count + (1 if ok else 0)
+            if ok or target_id in self.modules:
+                changed.add(target_id)
             if ok:
                 any_reloaded = True
-                any_state_changed = True
-            elif target_id in self.modules:
-                any_state_changed = True
+            else:
+                failed.add(target_id)
         if any_reloaded:
             get_backend().add_reload_count()
-        return any_reloaded or any_state_changed
+        return changed
 
     def _folder_of(self, mod_id: str) -> Path:
         """Folder of a module that is not loaded yet; it need not be named after the module."""
@@ -509,7 +509,7 @@ class ModuleManager:
             top_dir = norm.split("/", 1)[0]
             affected_dirs.add(top_dir)
 
-        reloaded_ids: list[str] = []
+        edited: list[str] = []
         dir_to_id = {state.module_dir.name: mod_id for mod_id, state in self.modules.items()}
 
         for folder in sorted(affected_dirs):
@@ -523,9 +523,12 @@ class ModuleManager:
                     mod_id = now_id
             if folder.lower() in self.deleted:
                 continue
-            if mod_id and self.reload_module(mod_id, cascade=True, rollback=True):
-                reloaded_ids.append(mod_id)
-        return reloaded_ids
+            if mod_id:
+                edited.append(mod_id)
+        # All together: two files saved at once must not start a module twice, or with an old part.
+        affected = dict.fromkeys(i for root in edited for i in self._collect_dependents(root))
+        changed = self._reload(self._in_order(list(affected)), rollback=True) if edited else set()
+        return [i for i in edited if i in changed]
 
     def _real_parent(self, mod_id: str, module_dir: Path) -> Path:
         parent = self._real_parents.get(mod_id)
@@ -569,6 +572,8 @@ class ModuleManager:
         folders are loaded and followed here. A folder is taken once it has not changed between
         two scans, so a copy in progress is left alone.
         """
+        if not self.scripts_dir.is_dir():
+            return []
         home = self.scripts_dir.resolve()
         parents = {self._real_parent(i, s.module_dir) for i, s in self.modules.items()}
         listed = {p.name.lower() for p in self.scripts_dir.iterdir()}

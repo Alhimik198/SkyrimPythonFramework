@@ -72,7 +72,7 @@ namespace SPF::UI
 		void        ClearAll();
 
 		bool SetSurfaceVisible(std::string_view a_id, bool a_visible);
-		std::vector<std::string> HideAllInteractiveWindows();
+		std::vector<std::pair<std::string, std::string>> HideAllInteractiveWindows();
 		bool UpdateWidgetValue(
 			std::string_view      a_surfaceId,
 			std::string_view      a_widgetId,

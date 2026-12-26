@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from spf._player_keys import holding, press
 from spf._player_sight import Place, _flat, _spot, look
@@ -103,20 +103,23 @@ async def _is_shut(door: int) -> bool:
     return state not in (1, 2)  # open, opening
 
 
-async def _open_door(refs: Sequence[int]) -> bool:
+async def _open_door(refs: Sequence[int], stand: Callable[[], None] | None = None) -> bool:
     for ref in dict.fromkeys(refs):  # the frame of a door is met before the door itself
-        if ref and _is_door_to_open(ref) and await _is_shut(ref):
-            activate_ref(ref)
-            await _wait(0.8)
-            return True
+        if ref and _is_door_to_open(ref):
+            if stand is not None:
+                stand()
+            if await _is_shut(ref):
+                activate_ref(ref)
+                await _wait(0.8)
+                return True
     return False
 
 
-async def _open_ahead(yaw: float) -> bool:
-    """Open a closed door right before the player."""
+async def _open_ahead(yaw: float, stand: Callable[[], None] | None = None) -> bool:
+    """Open a closed door right before the player. `stand` is called before it asks and waits."""
     me = get_player()
     hits = cast_rays(_body(me.pos, _towards(me.pos, yaw, 90.0)), "body") if me else None
-    return await _open_door([hit.ref_id for hit in hits or [] if hit])
+    return await _open_door([hit.ref_id for hit in hits or [] if hit], stand)
 
 
 async def _get_past(yaw: float, tries: int) -> str:

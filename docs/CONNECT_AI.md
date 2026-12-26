@@ -102,4 +102,4 @@ codex mcp add skyrim -- "$env:LOCALAPPDATA\TheElderPythonScrolls\ai\python\pytho
 
 ## Отключить
 
-Снимите галочку «Помощник включён» на вкладке «ИИ-помощник». Чтобы убрать подключение совсем, нажмите там же **«Отключить»** или сделайте это вручную: в Claude Desktop — в списке расширений, в Claude Code — командой `claude mcp remove skyrim`, в Codex — удалив раздел `[mcp_servers.skyrim]` из `.codex\config.toml` в папке пользователя.
+Снимите галочку «Помощник включён» на вкладке «ИИ-помощник». Чтобы убрать подключение совсем, нажмите там же **«Отключить»** или сделайте это вручную: в Claude Desktop — в списке расширений, в Claude Code — командой `claude mcp remove skyrim --scope user`, в Codex — удалив раздел `[mcp_servers.skyrim]` из `.codex\config.toml` в папке пользователя.

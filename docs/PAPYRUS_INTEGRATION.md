@@ -10,11 +10,13 @@ Registered during `SPF_CoreInit` via `SKSE::GetPapyrusInterface()->Register(Papy
 
 | Papyrus Signature (`SPF_Bridge.psc`) | Behavior | Thread / Constraints |
 |---|---|---|
-| `string Function GetVersion() global native` | Returns SPF semantic version string (`"0.1.0"`) | Safe from Papyrus VM |
+| `string Function GetVersion() global native` | Returns the version of SPF, like `"0.1.3"` | Safe from Papyrus VM |
 | `bool Function IsRuntimeReady() global native` | Returns `true` when CPython worker runtime is initialized | Safe from Papyrus VM |
 | `bool Function EmitEvent(string a_name, string a_jsonPayload = "{}") global native` | Parses `a_jsonPayload` as JSON (or wraps raw string as `{"raw": ...}`) and pushes an event with `source="papyrus"` into `EventBridge` | Non-blocking O(1) push |
 | `string Function GetStorageString(string a_scope, string a_key, string a_default = "") global native` | Reads string/JSON representation from `StorageEngine` | Thread-safe `std::shared_mutex` |
-| `bool Function SetStorageString(string a_scope, string a_key, string a_value) global native` | Stores string (or parsed JSON if valid object/array/number) into `StorageEngine` | Thread-safe `std::unique_lock` |
+| `bool Function SetStorageString(string a_scope, string a_key, string a_value) global native` | Stores string (or parsed JSON if it is an object or an array; a number stays text) into `StorageEngine` | Thread-safe `std::unique_lock` |
+
+Also there: `EmitEventWithForm`, `PushChunk`, `GetChunkCount`, `GetChunk`, `ClearChunks`; see `SPF_Bridge.psc`.
 
 ### B. Python -> Papyrus (`spf.api`)
 
@@ -88,8 +90,8 @@ Int doubled = SPF_Bridge.CallPythonInt("my_mod.add_gold", "[50]")
 String raw  = SPF_Bridge.CallPython("my_mod.add_gold", "[50]")   ; JSON text
 ```
 
-The natives are latent: the calling Papyrus stack waits while the Python worker runs the export (guarded by the watchdog). `args` is a JSON array (or object for keyword args). An error, a missing export, or no answer within 30 s returns the type default (`""`, `0`, `0.0`, `false`, `None`). Pending calls are not stored in saves.
+The natives are latent: the calling Papyrus stack waits while the Python worker runs the export (guarded by the watchdog). `args` is a JSON array, or an object with the arguments by name: `{"amount": 50}`. An error, a missing export, or no answer within 30 s returns the type default (`""`, `0`, `0.0`, `false`, `None`). Pending calls are not stored in saves.
 
 ## Persisted form edits (FormJournal)
 
-Clones and form edits made from Python are written to the SKSE cosave (record `SPFJ`) and replayed after the game loads. Subscribe to `forms_restored` to remap clone keys to their new FormIDs. Container items that point at clones are not restored.
+Clones and form edits made from Python are written to the SKSE cosave (record `SPFJ`) and replayed after the game loads. Subscribe to `forms_restored` to remap clone keys to their new FormIDs. Without `[Forms] persistent_clones = true` items that are clones leave the containers when the game is restarted.

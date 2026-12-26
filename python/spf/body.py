@@ -37,8 +37,14 @@ async def reach_for(
     reaches = callable(start) and bool(
         start(int(actor_id), float(x), float(y), float(z), _HANDS[hand], _WHERE)
     )
-    await sleep(_OUT)
-    if at_moment is not None:
-        at_moment()
-    await sleep(_REST)
+    done = False
+    try:
+        await sleep(_OUT)
+        if at_moment is not None:
+            at_moment()
+        await sleep(_REST)
+        done = True
+    finally:
+        if reaches and not done:  # cancelled: the arm does not stay out
+            get_backend().arm_reach_stop(int(actor_id))
     return reaches

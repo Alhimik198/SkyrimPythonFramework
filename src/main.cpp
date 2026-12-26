@@ -6,6 +6,7 @@
 #include "Engine/AnimationEvents.h"
 #include "Engine/CombatHook.h"
 #include "Engine/ProjectileWatcher.h"
+#include "Engine/SessionEnd.h"
 #include "Engine/CombatRuleEngine.h"
 #include "Engine/EventBridge.h"
 #include "Engine/FormJournal.h"
@@ -112,6 +113,7 @@ namespace
 			SPF::Persistence::StorageEngine::GetSingleton()->RevertSaveData();
 			SPF::Engine::FormJournal::GetSingleton()->Revert();
 			SPF::Engine::NpcControl::GetSingleton()->OnRevert();
+			SPF::Engine::EndSession();
 			SPF::Papyrus::PythonCall::ClearOnRevert();
 		} catch (const std::exception& e) {
 			logger::error("[Serialization] OnRevert failed: {}", e.what());
@@ -210,6 +212,7 @@ namespace
 				SPF::Core::SessionManager::GetSingleton()->OnPreLoadGame();
 				SPF::Engine::GameThreadDispatcher::GetSingleton()->ClearSessionTasks();
 				SPF::Engine::NpcControl::GetSingleton()->OnPreLoad();
+				SPF::Engine::EndSession();
 				SPF::Engine::CombatRuleEngine::GetSingleton()->ClearSessionRules();
 				SPF::Papyrus::PapyrusBridge::ClearAllMailboxChunks();
 				SPF::UI::ControlCenter::GetSingleton()->ResetControlsOnLoad();

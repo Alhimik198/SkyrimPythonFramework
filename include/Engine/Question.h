@@ -14,4 +14,7 @@ namespace SPF::Engine::Question
 	/// Esc was pressed. True when a question of ours is open and has a way out: it is taken.
 	/// The windows of the game and their skins do not all know Esc here.
 	bool Cancel();
+
+	/// The window went away with its world, unanswered.
+	void Forget();
 }

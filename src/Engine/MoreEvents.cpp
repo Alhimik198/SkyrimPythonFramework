@@ -232,6 +232,11 @@ namespace SPF::Engine::MoreEvents
 		});
 	}
 
+	namespace
+	{
+		RE::FormID g_weather = 0;  // main thread only
+	}
+
 	void SetFilter(const std::vector<std::string>& a_eventNames)
 	{
 		std::uint32_t wanted = 0;
@@ -241,14 +246,15 @@ namespace SPF::Engine::MoreEvents
 		g_wanted.store(wanted, std::memory_order_relaxed);
 	}
 
+	void ForgetWeather() { g_weather = 0; }
+
 	void OnFrame()
 	{
-		static RE::FormID last = 0;
 		if (!Wanted(kWeather)) return;
 		const auto* sky = RE::Sky::GetSingleton();
 		const auto* now = sky ? sky->currentWeather : nullptr;
-		if (!now || now->GetFormID() == last) return;
-		const auto before = std::exchange(last, now->GetFormID());
-		Emit(kWeather, { { "weather_id", last }, { "old_weather_id", before }, { "kind", GameApi::WeatherKind(now) } });
+		if (!now || now->GetFormID() == g_weather) return;
+		const auto before = std::exchange(g_weather, now->GetFormID());
+		Emit(kWeather, { { "weather_id", g_weather }, { "old_weather_id", before }, { "kind", GameApi::WeatherKind(now) } });
 	}
 }

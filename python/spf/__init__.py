@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from spf import papyrus, player
 from spf.acting import (
+    MOODS,
     BorrowedNpc,
     NpcInterrupted,
     NpcUnavailable,
@@ -302,6 +303,7 @@ from spf.npc_control import (
 )
 from spf.observe import (
     BODY_NODES,
+    RAY_LAYERS,
     AnimClip,
     NavPath,
     RayHit,
@@ -393,6 +395,7 @@ from spf.types import (
     QuestObjectiveSnapshot,
     QuestSnapshot,
     RefDetailsSnapshot,
+    UsedMod,
     Vec3,
     WorldSnapshot,
 )
@@ -459,6 +462,7 @@ __all__ = [
     "Mechanic",
     "MechanicRegistry",
     "ModuleManifest",
+    "UsedMod",
     "NativeCommandSpec",
     "NativePluginSpec",
     "CameraSnapshot",
@@ -672,12 +676,14 @@ __all__ = [
     "AnimClip",
     "NavPath",
     "RayHit",
+    "RAY_LAYERS",
     "cast_ray",
     "cast_rays",
     "SoundSnapshot",
     "BorrowedNpc",
     "NpcInterrupted",
     "NpcUnavailable",
+    "MOODS",
     "borrow_npcs",
     "is_speaking",
     "together",

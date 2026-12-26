@@ -18,5 +18,6 @@ namespace SPF::Engine::ArmReach
 	/// bits 1 after the animation, 2 after the update of the actor, 4 before the skeleton is placed.
 	bool Start(RE::FormID a_actorId, float a_x, float a_y, float a_z, std::uint32_t a_hand, std::uint32_t a_where);
 	void Stop(RE::FormID a_actorId);
+	void Clear();
 	std::optional<State> Get(RE::FormID a_actorId);
 }

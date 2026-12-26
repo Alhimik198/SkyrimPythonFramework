@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from spf._player_body import _first_open, _get_past, _open_ahead
 from spf._player_escape import Escape
-from spf._player_keys import _hold, holding, key_of, press
+from spf._player_keys import _grab, _Grip, _let_up, holding, key_of, press
 from spf._player_sight import Place, _flat, _spot, find, look, look_at
 from spf._player_ui import _BUSY_MENUS, _LOADING, _wait, get_ui
 from spf.actor_ai import TRAVEL_JOG, TRAVEL_RUN, activate_ref, get_ref_details
@@ -43,7 +43,9 @@ def _foot(at: Vec3, place: Vec3, points: Sequence[Vec3], step: int) -> Vec3: ...
 async def _led(
     target: Place, reach: float, sprint: bool, end: float, escape: Escape
 ) -> Walk | None: ...
-async def _walk(target: Place, reach: float, sprint: bool, end: float, escape: Escape) -> Walk: ...
+async def _walk(
+    target: Place, reach: float, sprint: bool, end: float, escape: Escape, hands: _Hands
+) -> Walk: ...
 
 class _Hands:
     def __init__(self) -> None: ...

@@ -8,12 +8,14 @@ takes a few frames, so these are for single acts, not for every tick.
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Coroutine, Sequence
 from typing import Any
 
+from spf import _undo
 from spf._backend import get_backend
 from spf.api import papyrus_form
 from spf.papyrus import bind, script
+from spf.tasks import spawn_task
 
 __all__ = [
     "ask_text",
@@ -39,11 +41,21 @@ async def _po3(function: str, *args: Any) -> tuple[bool, Any]:
         return False, None
 
 
+def _until_unloaded(
+    what: str, actor: int, normal: bool, undo: Callable[[int], Coroutine[Any, Any, bool]]
+) -> None:
+    if normal:
+        _undo.forget((what, actor))
+    else:
+        _undo.remember((what, actor), lambda: spawn_task(undo(actor), owner=""))
+
+
 async def set_can_detect(actor_id: int, can: bool = True) -> bool:
     """Whether an NPC notices anybody at all. Off: they are blind and deaf until it is on again.
 
     Needs powerofthree's Papyrus Extender.
     """
+    _until_unloaded("blind", actor_id, can, set_can_detect)
     name = "ResetActorDetecting" if can else "PreventActorDetecting"
     return (await _po3(name, papyrus_form(int(actor_id))))[0]
 
@@ -53,6 +65,7 @@ async def set_can_be_detected(actor_id: int, can: bool = True) -> bool:
 
     Needs powerofthree's Papyrus Extender.
     """
+    _until_unloaded("unseen", actor_id, can, set_can_be_detected)
     name = "ResetActorDetection" if can else "PreventActorDetection"
     return (await _po3(name, papyrus_form(int(actor_id))))[0]
 

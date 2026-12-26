@@ -8,6 +8,7 @@ from typing import Any
 from spf.events import EventHandler, bus
 from spf.storage import ScopedStorage
 from spf.tasks import task_runner
+from spf.timers import scheduler
 from spf.types import EventContext
 
 UiActionCallback = Callable[[Any], Any]
@@ -133,6 +134,8 @@ class UiSurface:
     def hide(self) -> bool: ...
     def destroy(self) -> bool: ...
     def _handle_action(self, widget_id: str, value: Any, kind: str) -> None: ...
+
+def _save_soon() -> None: ...
 
 class HudPanel(UiSurface):
     def __init__(

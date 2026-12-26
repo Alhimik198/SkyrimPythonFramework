@@ -7,6 +7,7 @@
 #include "Runtime/PluginRegistry.h"
 #include "UI/CustomUiManager.h"
 #include "UI/HotkeyInput.h"
+#include "UI/NumberFormat.h"
 
 #include <cmath>
 #include <cstdlib>
@@ -224,7 +225,7 @@ namespace
 		SPF_CHECK(mcmSnap[0].widgets[1].intVal == 8);
 
 		const auto hidden = ui->HideAllInteractiveWindows();
-		SPF_CHECK(hidden.size() == 1 && hidden[0] == "popup_win");
+		SPF_CHECK(hidden.size() == 1 && hidden[0].first == "popup_win");
 		SPF_CHECK(!ui->HasAnyVisibleInteractiveWindow());
 
 		SPF_CHECK(ui->SetSurfaceVisible("popup_win", true));
@@ -472,8 +473,19 @@ namespace
 	}
 }
 
+namespace
+{
+	void TestNumberFormat()
+	{
+		using SPF::UI::SafeNumberFormat;
+		for (const char* good : { "%.2f", "%5.1f m", "%.0f%%", "+%+g", "%-04.1F" }) SPF_CHECK(SafeNumberFormat(good) == good);
+		for (const char* bad : { "%s", "%n", "%d", "%f %f", "no number", "%", "%.", "%*f", "%.999999f", "%lf", "100%" }) SPF_CHECK(SafeNumberFormat(bad) == "%.2f");
+	}
+}
+
 int main()
 {
+	TestNumberFormat();
 	TestSaveRules();
 	TestStringUtils();
 	TestPatchGuard();
@@ -483,6 +495,6 @@ int main()
 	TestHotkeyInput();
 	TestArmIk();
 	TestPathLine();
-	std::cout << "[SPF] All C++ offline unit tests passed (9 suites).\n";
+	std::cout << "[SPF] All C++ offline unit tests passed (10 suites).\n";
 	return 0;
 }

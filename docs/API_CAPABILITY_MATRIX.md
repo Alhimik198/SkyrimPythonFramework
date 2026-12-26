@@ -31,7 +31,7 @@ Systematic capability audit across the 9 domains specified in `consept.txt` Sect
 | Lookup by `FormID` / `EditorID` / `Mod\|LocalID` | Resolve form identity safely | `RE::TESForm`, `RE::TESDataHandler` | `LookupByID`, `LookupByEditorID`, `LookupForm` | `Game.GetFormFromFile` | None | Game Thread sync query | Returns immutable `FormSnapshot`; EditorIDs require Po3 Tweaks or loaded records | Low | SE + AE | `NATIVE_SUPPORTED` |
 | Stable Persistent Form Keys | Convert `TESForm` <-> `Plugin\|0xLocalID` | `RE::TESFile`, `RE::TESDataHandler` | `GetFile(0)`, `GetLocalFormID` | `Form.GetFormID` | None | Game Thread | Handles ESL `0xFE` & dynamic `0xFF` | Low | SE + AE | `NATIVE_SUPPORTED` |
 | Runtime Record Mutation | Mutate base form fields | `RE::TESBoundObject` etc. | Direct fields | `SKSE` form APIs | None | Game Thread | Session-only unless cosaved; unsafe on arbitrary records | Medium | SE + AE | `EXPERIMENTAL` |
-| Runtime New Record Creation | Allocate brand-new `TESForm` without ESP | `BGSDefaultObjectManager` / Factory | Limited | Requires `.esp/.esl` | Yes | Unsafe | Not safe for save persistence without ESP | High | — | `UNSUPPORTED` |
+| Runtime New Record Creation | Clone a form without ESP | `TESForm::CreateDuplicateForm` | `FormJournal`, `spf.clone_form` | None | None | Game Thread | Remade after each load from the journal in the cosave; survives a restart with `persistent_clones` | Medium | SE + AE | `EXPERIMENTAL` |
 
 ## Domain 3: World and Cell API (`World`)
 
@@ -39,7 +39,7 @@ Systematic capability audit across the 9 domains specified in `consept.txt` Sect
 |---|---|---|---|---|---|---|---|---|---|---|
 | Time, Weather, Player Cell & Worldspace | Game hour, days passed, weather, cell | `RE::Calendar`, `RE::Sky`, `RE::TESObjectCELL` | `Calendar::GetSingleton`, `Sky::GetSingleton` | `Utility.GetCurrentGameTime` | None | Game Thread sync query | Snapshot only | Low | SE + AE | `NATIVE_SUPPORTED` |
 | Spatial Reference Query | Enumerate refs in loaded cells | `RE::TES::ForEachReferenceInRange` | `TES::ForEachReferenceInRange` | `Game.FindClosestReference` | None | Game Thread sync query | Bounded & distance-sorted | Medium | SE + AE | `NATIVE_SUPPORTED` *(compiled; live test pending)* |
-| Raycast (`bhkWorld::PickObject`) | Pick world reference / hit point | `RE::bhkWorld`, `RE::NiCamera` | `bhkPickData` + `NiCamera` | None | None | Game Thread sync query | Loaded cell only; Havok lock awareness | Medium | SE + AE | `EXPERIMENTAL` *(P2)* |
+| Raycast (`bhkWorld::PickObject`) | Pick world reference / hit point | `RE::bhkWorld`, `RE::NiCamera` | `bhkPickData` + `NiCamera` | None | None | Game Thread sync query | Loaded cells only, under the read lock of Havok: `spf.cast_ray` | Medium | SE + AE | `NATIVE_SUPPORTED` |
 | Cell Attach/Detach Events | Detect ref cell attach/detach | `ScriptEventSourceHolder` | `TESCellAttachDetachEvent` | None | None | Engine -> EventBridge | Extracts `FormID` + `attached` bool | Low | SE + AE | `NATIVE_SUPPORTED` |
 
 ## Domain 4: Combat API
@@ -70,14 +70,14 @@ Systematic capability audit across the 9 domains specified in `consept.txt` Sect
 | Capability | Description | Native Engine Source | CommonLib Interface | SKSE / Papyrus Equiv. | Hooks | Threading | Lifetime / Safety | Perf Cost | Runtime | Status |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Detection Level Query | Query stealth detection level | `RE::Actor` | `RequestDetectionLevel` | `GetDetectedBy` | None | Game Thread sync query | Read-only int | Medium | SE + AE | `NATIVE_SUPPORTED` *(compiled; live test pending)* |
-| Package Override Injection | Replace AI behavior without ESP package | `RE::AIProcess` | — | `EvaluatePackage` | Yes | Unsafe | Requires ESP package forms | High | — | `UNSUPPORTED` |
+| Package Override Injection | Replace AI behavior without ESP package | `Character` vfunc `0x49` | `NpcControl`, `PackageFactory` | None | Yes | Game Thread | Undone on release, unload and load: `spf.npc_control` | Low | 1.5.97, 1.6.1170 | `NATIVE_SUPPORTED` |
 
 ## Domain 8: Animation API
 
 | Capability | Description | Native Engine Source | CommonLib Interface | SKSE / Papyrus Equiv. | Hooks | Threading | Lifetime / Safety | Perf Cost | Runtime | Status |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Graph Variables & Anim Events | Read/write behavior graph vars & trigger anim events | `RE::IAnimationGraphManagerHolder` | `GetGraphVariable*`, `SetGraphVariable*`, `NotifyAnimationGraph` | `SetAnimationVariable*` | None | Game Thread | Safe on loaded 3D | Low | SE + AE | `NATIVE_SUPPORTED` *(compiled; live test pending)* |
-| Animation Event Sink | Subscribe to `BSAnimationGraphEvent` | `IAnimationGraphManagerHolder` | `BSTEventSink<BSAnimationGraphEvent>` | `RegisterForAnimationEvent` | Optional per-actor | Engine -> EventBridge | Must unregister on cell detach/death | Medium | SE + AE | `EXPERIMENTAL` *(P2)* |
+| Animation Event Sink | Subscribe to `BSAnimationGraphEvent` | `IAnimationGraphManagerHolder` | `BSTEventSink<BSAnimationGraphEvent>` | `RegisterForAnimationEvent` | Optional per-actor | Engine -> EventBridge | `AnimationEvents`: event `animation` | Medium | SE + AE | `NATIVE_SUPPORTED` |
 
 ## Domain 9: Physics API
 

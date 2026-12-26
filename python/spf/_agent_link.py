@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import math
 import os
 import time
 import traceback
@@ -25,6 +26,7 @@ from typing import Any
 
 from spf._agent_access import Access
 from spf._backend import get_backend
+from spf._owner import release_all
 from spf.tasks import AsyncTask, task_runner
 from spf.timers import scheduler
 from spf.types import EventContext
@@ -35,7 +37,11 @@ OWNER = "spf_ai"
 _IDLE, _BUSY = 0.25, 0.05  # seconds between two looks into the folder
 _ANSWER_BY = 45.0  # Codex gives a tool 60 s: what lasts longer answers "still running"
 _ASK_FOR = 40.0  # how long a call waits for the player to allow its program
+_KEEP = 300.0  # seconds an answer waits for its program
 _ASLEEP = 180.0  # after so long without a call the assistant only looks for the next one
+
+
+_OFF = "The player has turned the assistant off (Control Center, AI Assistant tab)."
 
 
 @dataclass(slots=True)
@@ -107,6 +113,13 @@ class Link:
         data = {"id": call_id, "ok": reply.ok, "text": reply.text, "image": reply.image}
         self._write(self._out / f"{call_id}.json", data)
 
+    def _sweep(self) -> None:
+        """Answers that nobody has come for: their program is gone."""
+        for path in self._out.iterdir():
+            with contextlib.suppress(OSError):
+                if time.time() - path.stat().st_mtime > _KEEP:
+                    path.unlink()
+
     def heartbeat(self) -> None:
         now = time.monotonic()
         backend = get_backend()
@@ -122,43 +135,51 @@ class Link:
             self._beat = now
             with contextlib.suppress(OSError):
                 os.utime(path)
+                self._sweep()
 
     # -- Calls ---------------------------------------------------------------------------------
 
     def poll(self) -> None:
         """Take new calls, look after the running ones. Returns to itself by a timer."""
         try:
-            self.heartbeat()
-            for path in sorted(self._in.glob("*.json")):
-                self._take(path)
-            self._let_in()
-            self._look_after()
-            self._publish()
+            self._work()
         except Exception:  # noqa: BLE001 - the assistant must not stop for one bad file
             get_backend().log_error(f"[ai] {traceback.format_exc()}")
+        finally:  # also after a time limit of the watchdog, which is no Exception
+            busy = self.jobs or time.monotonic() - self._last_call < 20.0
+            pause = _BUSY if busy else _IDLE
+            scheduler.after(pause, self.poll, owner=OWNER, pause_in_menus=False)
+
+    def _work(self) -> None:
+        self.heartbeat()
+        for path in sorted(self._in.glob("*.json"))[:16]:
+            self._take(path)
+        self._let_in()
+        self._look_after()
+        self._publish()
         quiet = time.monotonic() - self._last_call
         if quiet > _ASLEEP and self._awake and not self.jobs:
             from spf import _agent_tools
 
             self._awake = False
             _agent_tools.forget()  # listening to the world costs time: not while nobody asks
-        busy = self.jobs or quiet < 20.0
-        scheduler.after(_BUSY if busy else _IDLE, self.poll, owner=OWNER, pause_in_menus=False)
 
     def _take(self, path: Path) -> None:
         try:
             call = json.loads(path.read_text(encoding="utf-8"))
             path.unlink()
             call_id = str(call["id"])
-            if not call_id.isalnum():
+            if not (call_id.isascii() and call_id.isalnum() and len(call_id) <= 40):
                 raise ValueError("bad id")
+            wait = float(call.get("wait", _ANSWER_BY))
+            str(call["key"]).encode()
             call = {
                 "id": call_id,
                 "key": str(call["key"]),
                 "client": str(call.get("client", "")),
                 "tool": str(call["tool"]),
                 "args": dict(call.get("args") or {}),
-                "wait": float(call.get("wait", _ANSWER_BY)),
+                "wait": wait if math.isfinite(wait) else _ANSWER_BY,
             }
         except PermissionError:
             return  # still being written: next time
@@ -172,8 +193,7 @@ class Link:
         if not call["key"]:
             return self.answer(call_id, Reply("The call has no key.", False))
         if not self.access.options["enabled"]:
-            text = "The player has turned the assistant off (Control Center, AI Assistant tab)."
-            return self.answer(call_id, Reply(text, False))
+            return self.answer(call_id, Reply(_OFF, False))
         known = self.access.id_of(call["key"]) in self.access.clients
         client = self.access.come(call["key"], call["client"])
         if client["access"] == "allowed":
@@ -193,6 +213,11 @@ class Link:
     def _let_in(self) -> None:
         """Calls of programs that the player has not decided about yet."""
         now, still = time.monotonic(), []
+        if not self.access.options["enabled"]:  # turned off while they were waiting
+            for call, _, _ in self._waiting:
+                self.answer(call["id"], Reply(_OFF, False))
+            self._waiting = []
+            return
         for call, client, end in self._waiting:
             if client["access"] == "allowed":
                 self._run(call, client)
@@ -236,9 +261,10 @@ class Link:
                 f"{client['title']} хочет управлять вашей игрой.\n\n"
                 "Разрешить? Больше спрашивать не будем.",
             )
-            options = [_say("Allow", "Разрешить"), _say("Not now", "Не сейчас")]
-            button = await ask(text, options, cancel=1)
-            if button == 0:
+            # "Not now" first: whatever closes windows presses the first button.
+            options = [_say("Not now", "Не сейчас"), _say("Allow", "Разрешить")]
+            button = await ask(text, options, cancel=0)
+            if button == 1:
                 self.access.decide(client["id"], True)
             elif button is not None and client["access"] == "pending":
                 self.access.later(client)
@@ -322,6 +348,16 @@ class Link:
             self.stop(job, why)
         return len(jobs)
 
+    def end_all(self, why: str) -> None:
+        """Give the game back: stop the actions and all they have left behind."""
+        from spf import _agent_tools
+
+        self.stop_all(why)
+        _agent_tools.forget()
+        release_all(OWNER)
+        self._asking = False  # the question went with the tasks: it is asked anew
+        scheduler.after(_BUSY, self.poll, owner=OWNER, pause_in_menus=False)
+
     def _look_after(self) -> None:
         now = time.monotonic()
         ago = float(get_backend().player_own_move_ago())
@@ -361,6 +397,8 @@ class Link:
 
     def _publish(self) -> None:
         state = self.state()
+        if state["last_ago"] >= 60:  # the tab shows the first minute only: no new text every second
+            state["last_ago"] = 9999
         text = json.dumps(state, ensure_ascii=False)
         if text != self._published:
             self._published = text
@@ -397,10 +435,7 @@ class Link:
         at = event.payload
         action, client = str(at.get("action", "")), str(at.get("id", ""))
         if action == "stop":
-            self.stop_all("the player pressed Stop")
-            task_runner.clear_owner(OWNER)
-            scheduler.clear_owner(OWNER)
-            scheduler.after(_BUSY, self.poll, owner=OWNER, pause_in_menus=False)
+            self.end_all("the player pressed Stop")
         elif action in ("allow", "deny"):
             self.access.decide(client, action == "allow")
         elif action == "forget":
@@ -409,7 +444,9 @@ class Link:
             name, value = str(at.get("name", "")), bool(at.get("value"))
             self.access.set_option(name, value)
             if name == "enabled" and not value:
-                self.stop_all("the player turned the assistant off")
+                self.end_all("the player turned the assistant off")
+        if action in ("deny", "forget"):
+            self.end_all("the player took the access away")
         allowed = {c["id"] for c in self.access.clients.values() if c["access"] == "allowed"}
         for job in list(self.jobs.values()):
             if job.client["id"] not in allowed:
@@ -476,7 +513,7 @@ def start() -> None:
         return
     try:
         _link = Link(Path(folder))
-    except OSError as exc:
+    except Exception as exc:  # noqa: BLE001 - scripts must run without the assistant too
         get_backend().log_error(f"[ai] the assistant is off: {exc}")
         return
     _link.poll()
@@ -486,11 +523,9 @@ def start() -> None:
 def stop() -> None:
     global _link
     if _link is not None:
-        from spf import _agent_tools
-
-        _link.stop_all("SPF was reloaded. Call again")
+        _link.end_all("SPF was reloaded. Call again")
         _link.access.save()
-        _agent_tools.forget()
+        scheduler.clear_owner(OWNER)
     _link = None
 
 

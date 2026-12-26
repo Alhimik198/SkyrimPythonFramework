@@ -505,6 +505,13 @@ namespace SPF::Engine
 		}
 	}
 
+	void GameApi::ForgetSession()
+	{
+		g_doomed.clear();
+		g_anyDoomed = false;
+		RestoreBasePerks();
+	}
+
 	bool GameApi::DeleteReference(RE::FormID a_refId)
 	{
 		if (a_refId == 0 || a_refId == 0x14) {

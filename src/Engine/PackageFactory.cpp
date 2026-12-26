@@ -165,6 +165,19 @@ namespace SPF::Engine::PackageFactory
 			*a_input = static_cast<std::uint8_t>(a_value ? *a_input | 2 : *a_input & ~2);
 		}
 
+		// The game gives low ids to new things anew in every save, while our packages live until it is
+		// closed. They wait at the top of the range, below the clones (FormJournal).
+		void MoveToOwnRange(RE::TESPackage* a_package)
+		{
+			constexpr RE::FormID kFirst = 0xFF3D0000, kLast = 0xFF3DFFFF;
+			static RE::FormID    next = kFirst;
+			while (next <= kLast && RE::TESForm::LookupByID(next)) ++next;
+			if (next > kLast) return;
+			a_package->SetFormID(next, false);
+			if (RE::TESForm::LookupByID(next) != a_package) logger::warn("[PackageFactory] a package did not take the id {:08X}", next);
+			++next;
+		}
+
 		bool Build(Entry& a_entry, RE::FormID a_sourceId)
 		{
 			auto* source = RE::TESForm::LookupByID<RE::TESPackage>(a_sourceId);
@@ -234,6 +247,7 @@ namespace SPF::Engine::PackageFactory
 			// Already in its loaded form: InitItem would read the pointers above as form ids.
 			package->formFlags |= RE::TESForm::RecordFlags::kInitialized;
 
+			MoveToOwnRange(package);
 			package->refCount = kOwnReference;
 			{
 				std::unique_lock lk(g_ownedLock);

@@ -24,19 +24,9 @@ namespace py = pybind11;
 namespace
 {
 	// Converts an event payload straight into Python objects (no JSON text round trip).
-	// Engine strings (form/cell names from localized or LE-ported mods) are not always valid UTF-8;
-		// strict decoding would throw out of the worker loop. Invalid bytes become U+FFFD.
-		py::str Utf8ToPyStr(const std::string& a_s)
-		{
-			PyObject* o = PyUnicode_DecodeUTF8(a_s.data(), static_cast<Py_ssize_t>(a_s.size()), "replace");
-			if (!o) {
-				PyErr_Clear();
-				return py::str("");
-			}
-			return py::reinterpret_steal<py::str>(o);
-		}
+	py::str Utf8ToPyStr(const std::string& a_s) { return py::cast(a_s); }
 
-		py::object JsonToPy(const nlohmann::json& a_j)
+	py::object JsonToPy(const nlohmann::json& a_j)
 	{
 		switch (a_j.type()) {
 		case nlohmann::json::value_t::null:

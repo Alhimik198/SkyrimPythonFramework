@@ -2,8 +2,8 @@
 # ruff: noqa
 from __future__ import annotations
 import time
-from spf.actor_ai import is_hostile_to_actor
-from spf.api import get_actor, get_references_in_range
+from spf.api import get_references_in_range
+from spf.batch import read_many
 from spf.npc_control import block_combat
 from spf.types import PLAYER_FORM_ID
 

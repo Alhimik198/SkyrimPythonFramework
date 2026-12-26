@@ -10,4 +10,5 @@ namespace SPF::Engine::Subtitles
 
 	/// Takes away lines whose time is over. Nobody else would: they have no voice that ends.
 	void OnFrame();
+	void Forget();
 }

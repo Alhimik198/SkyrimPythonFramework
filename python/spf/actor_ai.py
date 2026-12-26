@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
+from spf import _undo
 from spf._backend import get_backend
 from spf.api import call_papyrus_method, get_actor, papyrus_form
 from spf.types import (
@@ -139,6 +143,14 @@ def put_created_package(
 TRAVEL_WALK, TRAVEL_JOG, TRAVEL_RUN, TRAVEL_FAST_WALK = 0, 1, 2, 3
 
 
+def _until_unloaded(what: str, ref: int, on: bool, back: Callable[[], Any]) -> None:
+    key = (what, int(ref)) if ref else (what,)
+    if on:
+        _undo.remember(key, back)
+    else:
+        _undo.forget(key)
+
+
 def travel_to_ref(
     actor_id: int, target_id: int, *, radius: float = 64.0, speed: int = TRAVEL_WALK
 ) -> bool:
@@ -197,7 +209,11 @@ def draw_weapon(actor_id: int, draw: bool = True) -> bool:
 
 
 def set_dont_move(actor_id: int, dont_move: bool = True) -> bool:
-    """Freeze or unfreeze NPC locomotion (`kMovementBlocked` + `StopMoving`)."""
+    """Freeze or unfreeze NPC locomotion (`kMovementBlocked` + `StopMoving`).
+
+    Ends when your module is unloaded, but a save keeps it: `hold_position` is undone there too.
+    """
+    _until_unloaded("dont move", actor_id, dont_move, lambda: set_dont_move(actor_id, False))
     return bool(get_backend().set_dont_move(int(actor_id), bool(dont_move)))
 
 
@@ -207,7 +223,8 @@ def stop_moving(actor_id: int, delta: float = 0.0) -> bool:
 
 
 def enable_ai(actor_id: int, enable: bool = True) -> bool:
-    """Enable or disable full AI processing on `actor_id`."""
+    """Enable or disable full AI processing on `actor_id`. Enabled when your module is unloaded."""
+    _until_unloaded("ai", actor_id, not enable, lambda: enable_ai(actor_id, True))
     return bool(get_backend().enable_ai(int(actor_id), bool(enable)))
 
 
@@ -565,12 +582,16 @@ def add_skill_experience(skill_name: str, amount: float) -> bool:
 
 
 def set_god_mode(enabled: bool = True) -> bool:
-    """Toggle player god mode."""
+    """Toggle player god mode. It ends when your module is unloaded or a save is loaded."""
+    _until_unloaded("god mode", 0, enabled, lambda: get_backend().set_god_mode(False))
     return bool(get_backend().set_god_mode(bool(enabled)))
 
 
 def set_player_ai_driven(enabled: bool = True) -> bool:
-    """Set whether player movement is AI-driven (`SetAIDriven`)."""
+    """Set whether player movement is AI-driven (`SetAIDriven`). The player gets the movement back
+    when your module is unloaded or a save is loaded."""
+    back = get_backend().set_player_ai_driven
+    _until_unloaded("player led by the AI", 0, enabled, lambda: back(False))
     return bool(get_backend().set_player_ai_driven(bool(enabled)))
 
 

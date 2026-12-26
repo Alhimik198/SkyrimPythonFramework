@@ -143,6 +143,12 @@ namespace SPF::Engine::PlayerView
 		});
 	}
 
+	void LetGoAll()
+	{
+		LetGo();
+		g_glide = {};
+	}
+
 	RE::FormID Held() { return g_keptId.load(std::memory_order_relaxed); }
 
 	void OnFrame()

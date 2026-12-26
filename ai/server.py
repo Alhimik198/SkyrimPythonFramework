@@ -90,8 +90,16 @@ def game_state(link: Path | None) -> dict[str, Any] | None:
         return None
 
 
+_key_lock = threading.Lock()
+
+
 def my_key(link: Path, client: str) -> str:
-    """Tells the programs apart; the player allows it once."""
+    """Tells the programs apart; the player allows it once. Two first calls at once get one key."""
+    with _key_lock:
+        return _my_key(link, client)
+
+
+def _my_key(link: Path, client: str) -> str:
     name = re.sub(r"[^a-z0-9-]+", "-", client.casefold()).strip("-")[:40] or "ai"
     path = link / "keys" / f"{name}.txt"
     with contextlib.suppress(OSError):
@@ -99,7 +107,14 @@ def my_key(link: Path, client: str) -> str:
             return key
     path.parent.mkdir(parents=True, exist_ok=True)
     key = secrets.token_hex(24)
-    path.write_text(key, encoding="ascii")
+    try:
+        with path.open("x", encoding="ascii") as file:
+            file.write(key)
+    except FileExistsError:  # another server of the same program was faster, or it is empty
+        time.sleep(0.05)
+        if there := path.read_text(encoding="ascii").strip():
+            return there
+        path.write_text(key, encoding="ascii")
     return key
 
 
@@ -174,8 +189,11 @@ def _sections(text: str) -> list[tuple[str, str]]:
 
 
 def search_manual(query: str, section: str = "") -> str:
-    guide = (HERE / "docs" / "SCRIPTING_GUIDE_EN.md").read_text(encoding="utf-8")
-    api = (HERE / "docs" / "API_REFERENCE.md").read_text(encoding="utf-8")
+    docs = HERE / "docs"
+    if not (docs / "API_REFERENCE.md").is_file():
+        docs = HERE.parent / "docs"  # run from the sources
+    guide = (docs / "SCRIPTING_GUIDE_EN.md").read_text(encoding="utf-8")
+    api = (docs / "API_REFERENCE.md").read_text(encoding="utf-8")
     chapters = _sections(guide)
     if section:
         low = section.casefold()
@@ -411,7 +429,8 @@ def connect(app: str, on: bool = True) -> str:
         if path.is_file():
             try:
                 data = json.loads(path.read_text(encoding="utf-8-sig"))
-                data.setdefault("mcpServers", {})
+                if data.get("mcpServers") is None:
+                    data["mcpServers"] = {}
             except (ValueError, AttributeError) as exc:
                 return f"Cursor: {path} is not valid JSON ({exc}). Nothing was changed."
             shutil.copy2(path, path.with_suffix(".json.spf-backup"))

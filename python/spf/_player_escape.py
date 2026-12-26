@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import time
 
-from spf.actor_ai import is_hostile_to_actor
-from spf.api import get_actor, get_references_in_range
+from spf.api import get_references_in_range
+from spf.batch import read_many
 from spf.npc_control import block_combat
 from spf.types import PLAYER_FORM_ID
 
@@ -27,11 +27,15 @@ class Escape:
             return
         self._next = now + _EVERY
         near = get_references_in_range(PLAYER_FORM_ID, _FAR, 48, actors_only=True) or []
-        for ref in near:
-            if ref.form_id == PLAYER_FORM_ID or ref.is_dead:
-                continue
-            actor = get_actor(ref.form_id)
+        who = [r.form_id for r in near if r.form_id != PLAYER_FORM_ID and not r.is_dead]
+        if not who:
+            return
+        # In one go: a question to the game costs a frame, and the player runs on meanwhile.
+        told = read_many(
+            [("get_actor", i) for i in who] + [("is_hostile_to_actor", i) for i in who]
+        )
+        for form_id, actor, hostile in zip(who, told, told[len(who) :], strict=False):
             if actor is None or actor.is_player_teammate:
                 continue
-            if actor.is_in_combat or is_hostile_to_actor(ref.form_id):
-                block_combat(ref.form_id, _LONG)
+            if actor.is_in_combat or hostile:
+                block_combat(form_id, _LONG)

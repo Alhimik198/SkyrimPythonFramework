@@ -66,6 +66,13 @@ namespace SPF::Engine::Subtitles
 			.value_or(false);
 	}
 
+	void Forget()
+	{
+		std::scoped_lock own(g_lock);
+		g_lines.clear();
+		g_any.store(false, std::memory_order_release);
+	}
+
 	void OnFrame()
 	{
 		if (!g_any.load(std::memory_order_acquire)) return;

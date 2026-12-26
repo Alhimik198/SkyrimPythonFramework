@@ -3,8 +3,7 @@
 from __future__ import annotations
 from spf._player_body import blocked
 from spf._player_fight import attack, block, fight, jump, shoot, shout, sneak
-from spf._player_keys import KEYS as KEYS
-from spf._player_keys import holding, key_of, press
+from spf._player_keys import KEYS, holding, key_of, press
 from spf._player_place import appear, free_spots
 from spf._player_sight import (
     Around,
@@ -61,6 +60,7 @@ from spf._player_watch import Happening, Watch, watch
 __all__ = [
     "Around",
     "Happening",
+    "KEYS",
     "Mark",
     "Me",
     "MenuItem",

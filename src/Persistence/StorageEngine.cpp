@@ -66,6 +66,8 @@ namespace SPF::Persistence
 
 	bool StorageEngine::SaveGlobalToDisk()
 	{
+		static std::mutex fileLock;  // scripts and the save of the game may write at once
+		std::scoped_lock  file(fileLock);
 		nlohmann::json root = nlohmann::json::object();
 		{
 			std::shared_lock lk(mutex_);
@@ -149,13 +151,14 @@ namespace SPF::Persistence
 		}
 
 		const std::string blob = root.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+		const auto len = static_cast<std::uint32_t>(blob.size());
+		if (len > 16u * 1024u * 1024u) {
+			logger::error("[Storage] Save storage is {} bytes (> 16 MiB limit); it is not saved. A script stores too much.", len);
+			return;
+		}
 		if (!a_intfc->OpenRecord(kCosaveRecord, kCosaveVersion)) {
 			logger::error("[Storage] OpenRecord failed for SPFS.");
 			return;
-		}
-		const auto len = static_cast<std::uint32_t>(blob.size());
-		if (len > 16u * 1024u * 1024u) {
-			logger::error("[Storage] Save storage is {} bytes (> 16 MiB limit); it would not load back.", len);
 		}
 		if (!a_intfc->WriteRecordData(&len, sizeof(len)) || (len > 0 && !a_intfc->WriteRecordData(blob.data(), len))) {
 			logger::error("[Storage] WriteRecordData failed for SPFS.");

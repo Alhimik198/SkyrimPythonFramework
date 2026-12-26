@@ -161,6 +161,15 @@ def _read_list(path: Path) -> list[tuple[str, str, str, bool, tuple[str, ...]]]:
     return found
 
 
+def _lists(root: Path) -> list[Path]:
+    return [
+        path
+        for path in sorted((root / "animations").glob("*/*.txt"))
+        if path.name.lower().startswith(("fnis_", "nemesis_"))
+        and path.name.lower().endswith("_list.txt")
+    ]
+
+
 def list_mod_animations(search: str = "", *, actors: str = "character") -> list[ModAnimation]:
     """List the animations installed mods add under names of their own (Nemesis, Pandora, FNIS).
 
@@ -172,12 +181,7 @@ def list_mod_animations(search: str = "", *, actors: str = "character") -> list[
     if not actors or folder.is_absolute() or ".." in folder.parts:
         raise ValueError(f"bad actors folder {actors!r}")
     root = game_data_dir() / "meshes" / "actors" / folder
-    lists = [
-        path
-        for path in sorted((root / "animations").glob("*/*.txt"))
-        if path.name.lower().startswith(("fnis_", "nemesis_"))
-        and path.name.lower().endswith("_list.txt")
-    ]
+    lists = _lists(root)
     if not lists:
         return []
     # The behaviour the game loads first names the behaviours of mods, or their events directly.
@@ -202,7 +206,8 @@ def list_mod_animations(search: str = "", *, actors: str = "character") -> list[
 @lru_cache(maxsize=2)
 def _mod_kinds(data: Path) -> dict[str, str]:
     """Name of an animation of a mod, in lower case -> its kind. `data` only keys the cache."""
-    return {a.name.lower(): a.kind for a in list_mod_animations()}
+    lists = _lists(data / "meshes" / "actors" / "character")  # without the heavy behaviour files
+    return {name.lower(): kind for path in lists for name, _, kind, *_ in _read_list(path)}
 
 
 def _in_furniture(actor: int) -> bool:

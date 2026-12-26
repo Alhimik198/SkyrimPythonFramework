@@ -82,6 +82,12 @@ def pending_papyrus_count() -> int:
     return len(_pending_papyrus_futures)
 
 
+def forget_papyrus_callbacks(owner: str) -> None:
+    """A module is gone: its callbacks of calls still under way must not run."""
+    for fut in _pending_papyrus_futures.values():
+        fut.forget_owner(owner)
+
+
 def clear_pending_papyrus_futures(reason: str = "Papyrus call cancelled") -> None:
     """Fail (not silently drop) every pending future so done-callbacks still fire."""
     pending = list(_pending_papyrus_futures.values())

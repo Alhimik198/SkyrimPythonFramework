@@ -57,6 +57,8 @@ namespace SPF::Engine::Question
 			.value_or(false);
 	}
 
+	void Forget() { g_box.store(nullptr, std::memory_order_release); }
+
 	bool Cancel()
 	{
 		if (!g_box.load(std::memory_order_acquire)) return false;
