@@ -655,7 +655,7 @@ spf.run_console("tcl")
 | `choose(список)` | UIExtensions | список любой длины с прокруткой; номер или `None` |
 | `ask_text("начало")` | UIExtensions | игрок вводит строку |
 
-Остальное вызывается напрямую: `spf.papyrus.script("PO3_SKSEFunctions")`. Что установлено, скажет `spf.papyrus.available_extensions()`. Вызов идёт через Papyrus и занимает несколько кадров: для разовых действий, не для каждого тика.
+Остальное вызывается напрямую: `spf.papyrus.script("PO3_SKSEFunctions")`. Что установлено, скажет `spf.papyrus.available_extensions()`. Лучшие функции каждого мода и поиск по всем собраны в [PAPYRUS_EXTENDERS.md](PAPYRUS_EXTENDERS.md). Вызов идёт через Papyrus и занимает несколько кадров: для разовых действий, не для каждого тика.
 
 ### Управление NPC с возвратом
 

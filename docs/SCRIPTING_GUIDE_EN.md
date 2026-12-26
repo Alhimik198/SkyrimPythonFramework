@@ -655,7 +655,7 @@ The mod in the second column becomes a requirement: put it into `uses_mods` with
 | `choose(options)` | UIExtensions | a scrolling list of any length; the number or `None` |
 | `ask_text("start")` | UIExtensions | the player types a line |
 
-Everything else is called directly: `spf.papyrus.script("PO3_SKSEFunctions")`. `spf.papyrus.available_extensions()` tells what is installed. A call goes through Papyrus and takes a few frames: for single acts, not for every tick.
+Everything else is called directly: `spf.papyrus.script("PO3_SKSEFunctions")`. `spf.papyrus.available_extensions()` tells what is installed. The best functions of each mod are in [PAPYRUS_EXTENDERS.md](PAPYRUS_EXTENDERS.md) (Russian), and `python -m tools.gen_papyrus_index --find "words"` searches them all. A call goes through Papyrus and takes a few frames: for single acts, not for every tick.
 
 ### Reversible NPC control
 
