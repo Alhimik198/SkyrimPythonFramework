@@ -2,6 +2,14 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- **Saves are safer.** Clones of one save never take the place of things in another. What a script changed on an NPC is put back even when the script was unloaded while the NPC was far away, and never on another NPC that got the same id.
+- **A script that is unloaded gives everything back:** held keys and view, god mode, the speed and the settings of the game, `set_dont_move`, `enable_ai`, `set_can_detect`. Loading a save ends what belongs to the player.
+- Cancelled tasks run all their `finally` blocks, as their own module. `together` raises when a part timed out or was cancelled.
+- Names of old translated mods that are not in UTF-8 no longer make functions fail.
+- `player.open_barter` no longer crashes game version 1.5.97. `[UI] enabled = false` turns off the menu only, not the answers of the game.
+- `travel_to_ref` is undone like other orders. `CallPython` takes arguments by name.
+- `spf.MOODS`, `spf.RAY_LAYERS`, `player.KEYS`; `spf.papyrus` is in the API reference.
+- AI Assistant: Stop, Revoke and switching it off end everything the AI has started.
 - **A new Control Center.** Four tabs instead of eight: Scripts, AI Assistant, Settings, For developers. A script has a card with its switch, description, settings, keys and log in one place. Beside the tabs you see whether everything works. The size of the menu can be changed, and it remembers its place.
 - **Scripts can be translated:** `lang/<code>.json` next to the script, and `spf.tr("...")` for its own messages. Settings have "Back to defaults".
 - **AI Assistant: your own Claude, Codex or Cursor plays Skyrim and writes scripts for it.** Connect a program with one button on the new tab of the Control Center, press Allow once in the game, and it connects by itself from then on. It sees the game with numbers on people and things, walks, talks, trades, fights, works in the SPF menu and creates scripts. The tab shows every action and stops it; a movement key does so too. See `CONNECT_AI_EN.md`.
