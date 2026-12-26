@@ -2,6 +2,7 @@
 
 #include "Engine/GameThreadDispatcher.h"
 #include "Engine/ObjectHandle.h"
+#include "Papyrus/PapyrusBridge.h"
 
 #include <queue>
 #include <unordered_map>
@@ -152,8 +153,12 @@ namespace SPF::Engine::PlayerControl
 			auto* ref = ObjectHandle::ResolveRefrByIdOnGameThread(a_actorId);
 			auto* actor = ref ? ref->As<RE::Actor>() : nullptr;
 			if (!actor || actor->IsDeleted() || actor->IsDead() || actor->IsPlayerRef()) return false;
-			RE::BarterMenu::OpenMenu(actor);
-			return true;
+			if (REL::Module::IsAE()) {
+				RE::BarterMenu::OpenMenu(actor);
+				return true;
+			}
+			// CommonLib knows no address for 1.5.97 and would jump to 0: the script function does the same.
+			return Papyrus::PapyrusBridge::DispatchMethodCall(a_actorId, "Actor", "ShowBarterMenu", "[]", {});
 		});
 	}
 

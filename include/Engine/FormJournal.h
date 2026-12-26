@@ -36,9 +36,11 @@ namespace SPF::Engine
 		void Revert();          // game thread: restore originals, clear journal
 		void ReplayPending();   // game thread, after kPostLoadGame
 		void DiscardPending();  // load failed: drop the journal read from the cosave
-		// kPreLoadGame (persistent_clones): read this plugin's journal straight from the save's
-		// .skse file and create clones under their saved FormIDs before the game reads the save.
-		void PreloadClonesFromCosave(std::string_view a_saveName, std::uint32_t a_pluginUid);
+		// kPreLoadGame, before the game reads the save: ends the old session, then reads this plugin's
+		// journal straight from the save's .skse file and gets the FormIDs of its clones ready. A clone
+		// of another save never stays at an id where this one expects something else. With a_create
+		// (persistent_clones) the missing clones are made at once, under their saved ids.
+		void PrepareForLoad(std::string_view a_saveName, std::uint32_t a_pluginUid, bool a_create);
 
 		std::string   JournalJson() const;
 		std::size_t   Size() const;
@@ -48,6 +50,9 @@ namespace SPF::Engine
 	private:
 		FormJournal() = default;
 		RE::TESForm* Apply(const nlohmann::json& a_op, bool a_capture);
+		void         Pool(const std::string& a_poolKey, RE::FormID a_id);  // one id, one key
+		bool         IsOurs(const RE::TESForm* a_form) const;  // by address too: the game may have deleted ours and used the id again
+		bool         MoveClone(RE::FormID a_from, RE::FormID a_to);           // 0 = any free id
 		void         CaptureOriginal(RE::TESForm* a_form, const std::string& a_field, nlohmann::json a_value);
 
 		mutable std::recursive_mutex                   mutex_;
@@ -57,9 +62,9 @@ namespace SPF::Engine
 		std::unordered_map<RE::FormID, std::string>    cloneKeys_;   // live form id -> clone key
 		std::unordered_map<std::string, RE::FormID>    clonePool_;   // "template|key" -> reusable clone
 		std::unordered_map<RE::FormID, std::string>    cloneEditorIds_;  // editor ids we assigned to clones
-		void Compact(nlohmann::json& a_op);  // drop earlier ops a new op supersedes
 		std::vector<std::pair<RE::FormID, std::pair<std::string, nlohmann::json>>> originals_;
 		std::uint32_t                                  nextCloneSeq_{ 1 };
-		std::unordered_set<RE::FormID>                 preloadedIds_;  // restored by persistent_clones for the current load
+		std::unordered_set<RE::FormID>                 preloadedIds_;  // ready for the current load
+		std::unordered_map<RE::FormID, const RE::TESForm*> made_;      // every clone of this game run, of any save
 	};
 }

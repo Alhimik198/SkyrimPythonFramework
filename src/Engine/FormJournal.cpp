@@ -6,6 +6,7 @@
 #include "Engine/EventBridge.h"
 #include "Engine/GameApi.h"
 #include "Engine/ObjectHandle.h"
+#include "Engine/SaveRules.h"
 
 namespace SPF::Engine
 {
@@ -125,11 +126,13 @@ namespace SPF::Engine
 					RE::BGSBlockBashData,
 					RE::BGSKeywordForm,
 					RE::TESDescription>(d, t);
-				auto* ownRanged = d->weaponData.rangedData;  // keep per-form allocation; never share pointers
+				// Never shared: a clone reused for another template would write into this one's bow.
+				auto*       ownRanged = d->weaponData.rangedData;
+				const auto* ranged = t->weaponData.rangedData;
+				if (ranged && (!ownRanged || ownRanged == ranged)) ownRanged = RE::calloc<RE::TESObjectWEAP::RangedData>(1);
 				d->weaponData = t->weaponData;
 				d->weaponData.rangedData = ownRanged;
-				if (ownRanged && t->weaponData.rangedData) *ownRanged = *t->weaponData.rangedData;
-				else if (!ownRanged) d->weaponData.rangedData = t->weaponData.rangedData;  // template data is never freed
+				if (ownRanged && ranged) *ownRanged = *ranged;
 				d->criticalData = t->criticalData;
 				if (!d->scopeArt) d->scopeArt = t->scopeArt;
 				d->firstPersonModelObject = t->firstPersonModelObject;
@@ -239,6 +242,36 @@ namespace SPF::Engine
 		}
 	}
 
+	void FormJournal::Pool(const std::string& a_poolKey, RE::FormID a_id)
+	{
+		std::erase_if(clonePool_, [a_id](const auto& a_it) { return a_it.second == a_id; });
+		clonePool_[a_poolKey] = a_id;
+	}
+
+	bool FormJournal::IsOurs(const RE::TESForm* a_form) const
+	{
+		const auto it = a_form ? made_.find(a_form->GetFormID()) : made_.end();
+		return it != made_.end() && it->second == a_form;
+	}
+
+	bool FormJournal::MoveClone(RE::FormID a_from, RE::FormID a_to)
+	{
+		auto*      form = RE::TESForm::LookupByID(a_from);
+		const auto to = a_to ? a_to : AllocateCloneId();
+		if (!IsOurs(form) || !to || RE::TESForm::LookupByID(to)) return false;
+		form->SetFormID(to, false);
+		if (RE::TESForm::LookupByID(to) != form || RE::TESForm::LookupByID(a_from) == form) {
+			logger::error("[FormJournal] clone {:08X} could not be moved to {:08X}", a_from, to);
+			return false;
+		}
+		made_.erase(a_from);
+		made_[to] = form;
+		for (auto& [key, id] : clonePool_) {
+			if (id == a_from) id = to;
+		}
+		return true;
+	}
+
 	RE::TESForm* FormJournal::Apply(const nlohmann::json& a_op, bool a_capture)
 	{
 		const auto op = a_op.value("op", "");
@@ -254,6 +287,8 @@ namespace SPF::Engine
 				// just restored for this load. Older game-assigned ids would collide next session.
 				const bool stableId = (it->second >= kCloneIdFirst && it->second <= kCloneIdLast) || preloadedIds_.contains(it->second);
 				if (!stableId) dup = nullptr;
+				// Another clone of this very save lives under the same id.
+				if (const auto user = cloneKeys_.find(it->second); user != cloneKeys_.end() && user->second != key) dup = nullptr;
 				if (dup && dup != tmpl) {
 					// A pooled duplicate still carries the state of the save that created it
 					// (template edits made before cloning there). Refresh it from the template,
@@ -265,7 +300,8 @@ namespace SPF::Engine
 				dup = tmpl->CreateDuplicateForm(false, nullptr);
 				if (!dup) return nullptr;
 				MoveToCloneRange(dup);
-				clonePool_[poolKey] = dup->GetFormID();
+				made_[dup->GetFormID()] = dup;
+				Pool(poolKey, dup->GetFormID());
 			}
 			FixupClonedForm(dup, tmpl);
 			const auto editorId = a_op.value("editor_id", "");
@@ -360,40 +396,10 @@ namespace SPF::Engine
 					a_op["keyword_key"] = ObjectHandle::MakeStableFormKey(kw);
 				}
 			}
-			Compact(a_op);
+			SaveRules::Compact(ops_, a_op);
 			ops_.push_back(std::move(a_op));
 		}
 		return form;
-	}
-
-	void FormJournal::Compact(nlohmann::json& a_op)
-	{
-		const auto op = a_op.value("op", "");
-		if (op == "clone") return;
-		const auto form = a_op.value("form", "");
-		const bool kwOp = op == "kw_add" || op == "kw_remove";
-		const auto kwKey = a_op.value("keyword_key", a_op.value("keyword", ""));
-		const bool merge = op == "weapon" || op == "spell";  // partial updates: fold older fields in
-		nlohmann::json folded = nlohmann::json::object();
-		for (auto it = ops_.begin(); it != ops_.end();) {
-			const auto itOp = it->value("op", "");
-			const bool sameForm = it->value("form", "") == form;
-			bool       superseded = false;
-			if (sameForm && kwOp && (itOp == "kw_add" || itOp == "kw_remove")) {
-				superseded = it->value("keyword_key", it->value("keyword", "")) == kwKey;
-			} else if (sameForm && itOp == op && !kwOp) {
-				superseded = true;
-				if (merge) {
-					for (const auto& [k, v] : it->items()) folded[k] = v;
-				}
-			}
-			it = superseded ? ops_.erase(it) : it + 1;
-		}
-		if (merge && !folded.empty()) {
-			// Re-insert the folded older fields so the new op (pushed after) overrides them.
-			for (const auto& [k, v] : a_op.items()) folded[k] = v;
-			a_op = std::move(folded);
-		}
 	}
 
 	void FormJournal::Revert()
@@ -500,7 +506,10 @@ namespace SPF::Engine
 			return;
 		}
 		std::string blob(len, '\0');
-		if (len && a_intfc->ReadRecordData(blob.data(), len) != len) return;
+		if (len && a_intfc->ReadRecordData(blob.data(), len) != len) {
+			logger::error("[FormJournal] The journal record is cut short; form edits not restored.");
+			return;
+		}
 		try {
 			const auto j = nlohmann::json::parse(blob);
 			std::scoped_lock lk(mutex_);
@@ -560,33 +569,31 @@ namespace SPF::Engine
 		}
 	}
 
-	void FormJournal::PreloadClonesFromCosave(std::string_view a_saveName, std::uint32_t a_pluginUid)
+	void FormJournal::PrepareForLoad(std::string_view a_saveName, std::uint32_t a_pluginUid, bool a_create)
 	{
-		const auto t0 = std::chrono::steady_clock::now();
-		const auto path = CosavePathFor(a_saveName);
-		if (!path) return;
-		const auto record = ReadCosaveRecord(*path, a_pluginUid, kRecordType, kVersion);
-		if (!record) {
-			logger::info("[FormJournal] persistent_clones: no journal in '{}'.", Core::Paths::PathToUtf8(*path));
-			return;
-		}
-		if (record->size() < sizeof(std::uint32_t)) return;
-		std::uint32_t len = 0;
-		std::memcpy(&len, record->data(), sizeof(len));
-		if (len > record->size() - sizeof(len)) return;
-
-		nlohmann::json j;
-		try {
-			j = nlohmann::json::parse(record->substr(sizeof(len), len));
-		} catch (const std::exception& e) {
-			logger::warn("[FormJournal] persistent_clones: journal parse failed: {}", e.what());
-			return;
-		}
-
-		std::size_t restored = 0, reused = 0, skipped = 0;
+		const auto       t0 = std::chrono::steady_clock::now();
 		std::scoped_lock lk(mutex_);
+		Revert();  // now, not only in SKSE's callback: the templates below must be in their own state
+		preloadedIds_.clear();
+		if (!a_create && made_.empty()) return;
+
+		nlohmann::json ops = nlohmann::json::array();
+		if (const auto path = CosavePathFor(a_saveName)) {
+			std::uint32_t len = 0;
+			const auto    record = ReadCosaveRecord(*path, a_pluginUid, kRecordType, kVersion);
+			if (record && record->size() >= sizeof(len)) {
+				std::memcpy(&len, record->data(), sizeof(len));
+				try {
+					if (len <= record->size() - sizeof(len)) ops = nlohmann::json::parse(record->substr(sizeof(len), len)).value("ops", ops);
+				} catch (const std::exception& e) {
+					logger::warn("[FormJournal] The journal of '{}' cannot be read: {}", Core::Paths::PathToUtf8(*path), e.what());
+				}
+			}
+		}
+
+		std::size_t created = 0, reused = 0, moved = 0, skipped = 0;
 		std::unordered_map<std::string, RE::FormID> early;  // clone key -> id, for clone-of-clone templates
-		for (const auto& op : j.value("ops", nlohmann::json::array())) {
+		for (const auto& op : ops) {
 			if (op.value("op", "") != "clone" || !op.contains("form_id")) continue;
 			const auto key = op.value("key", "");
 			const auto want = op.value("form_id", RE::FormID{ 0 });
@@ -597,46 +604,76 @@ namespace SPF::Engine
 			} else {
 				tmpl = ObjectHandle::ResolveStableFormKeyOnGameThread(tmplKey);
 			}
-			if (key.empty() || !tmpl || (want >> 24) != 0xFF) {
+			if (!SaveRules::IsDynamicId(want) || preloadedIds_.contains(want)) {
 				++skipped;
 				continue;
 			}
-			const auto poolKey = std::format("{}|{}", tmpl->GetFormID(), key);
-			if (auto* existing = RE::TESForm::LookupByID(want)) {
-				// Ours from earlier in this session (same id, same type) is fine; anything else is not.
-				bool ours = false;
-				for (const auto& [pk, fid] : clonePool_) ours = ours || fid == want;
-				if (ours && existing->GetFormType() == tmpl->GetFormType()) {
-					clonePool_[poolKey] = want;
-					preloadedIds_.insert(want);
-					early[key] = want;
-					++reused;
-				} else {
-					logger::warn("[FormJournal] persistent_clones: FormID {:08X} for '{}' is taken by another form (type {}); it will be recreated with a new id (items lost).",
-						want, key, static_cast<int>(existing->GetFormType()));
+			auto*      there = RE::TESForm::LookupByID(want);
+			const auto poolKey = std::format("{}|{}", tmpl ? tmpl->GetFormID() : 0, key);
+			const auto step = SaveRules::DecideClone(there, IsOurs(there), there && tmpl && there->GetFormType() == tmpl->GetFormType());
+			if (step == SaveRules::CloneStep::kReplace) {
+				if (!MoveClone(want, 0)) {
 					++skipped;
+					continue;
 				}
-				continue;
+				++moved;
+				there = nullptr;
 			}
-			auto* dup = tmpl->CreateDuplicateForm(false, nullptr);
-			if (!dup) {
+			if (step == SaveRules::CloneStep::kBlocked) {
+				logger::warn("[FormJournal] FormID {:08X} of clone '{}' is taken by another form (type {}); the clone gets a new id, and what lies in bags is lost.",
+					want, key, static_cast<int>(there->GetFormType()));
+			}
+			if (key.empty() || !tmpl || step == SaveRules::CloneStep::kBlocked) {
 				++skipped;
 				continue;
 			}
-			MoveToCloneRange(dup, want);
+
+			// The clone this save made earlier in this game run may have had to move: bring it back.
+			const auto pooled = clonePool_.find(poolKey);
+			const bool same = there && pooled != clonePool_.end() && pooled->second == want;
+			if (!there && pooled != clonePool_.end() && !preloadedIds_.contains(pooled->second)) {
+				const auto* old = RE::TESForm::LookupByID(pooled->second);
+				if (old && old->GetFormType() == tmpl->GetFormType() && MoveClone(pooled->second, want)) there = RE::TESForm::LookupByID(want);
+			}
+			if (there) {
+				if (!same && there != tmpl) {
+					there->Copy(tmpl);
+					FixupClonedForm(there, tmpl);
+				}
+				++reused;
+			} else if (a_create) {
+				there = tmpl->CreateDuplicateForm(false, nullptr);
+				if (!there) {
+					++skipped;
+					continue;
+				}
+				MoveToCloneRange(there, want);
+				made_[there->GetFormID()] = there;
+				if (there->GetFormID() != want || RE::TESForm::LookupByID(want) != there) {
+					logger::warn("[FormJournal] could not assign FormID {:08X} to clone '{}'.", want, key);
+					++skipped;
+					continue;
+				}
+				FixupClonedForm(there, tmpl);
+				++created;
+			} else {
+				continue;  // made after the load, as without persistent_clones after a restart
+			}
+			Pool(poolKey, want);
 			preloadedIds_.insert(want);
-			if (dup->GetFormID() != want || RE::TESForm::LookupByID(want) != dup) {
-				logger::warn("[FormJournal] persistent_clones: could not assign FormID {:08X} to '{}'.", want, key);
-				++skipped;
-				continue;
-			}
-			FixupClonedForm(dup, tmpl);
-			clonePool_[poolKey] = want;
 			early[key] = want;
-			++restored;
 		}
-		logger::info("[FormJournal] persistent_clones: {} clone(s) created, {} reused, {} skipped before load ({:.2f} ms).",
-			restored, reused, skipped, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+
+		// Ids below the reserved block belong to the game: nothing of ours may wait there for another save.
+		std::vector<RE::FormID> low;
+		for (const auto& [id, form] : made_) {
+			if (id < kCloneIdFirst && !preloadedIds_.contains(id)) low.push_back(id);
+		}
+		for (const auto id : low) moved += MoveClone(id, 0);
+		if (created || reused || moved || skipped) {
+			logger::info("[FormJournal] Clones before the load: {} made, {} reused, {} of other saves moved away, {} skipped ({:.2f} ms).",
+				created, reused, moved, skipped, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+		}
 	}
 
 	void FormJournal::ReplayPending()

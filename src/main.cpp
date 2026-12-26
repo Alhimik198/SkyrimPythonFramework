@@ -172,9 +172,7 @@ namespace
 			switch (a_msg->type) {
 			case SKSE::MessagingInterface::kPostPostLoad:
 				SPF::Persistence::StorageEngine::GetSingleton()->LoadGlobalFromDisk();
-				if (cfg.uiEnabled) {
-					SPF::UI::ControlCenter::GetSingleton()->Install();
-				}
+				SPF::UI::ControlCenter::GetSingleton()->Install(cfg.uiEnabled);
 				break;
 
 			case SKSE::MessagingInterface::kDataLoaded:
@@ -202,13 +200,12 @@ namespace
 			}
 
 			case SKSE::MessagingInterface::kPreLoadGame:
-				if (cfg.persistentClones && a_msg->data && a_msg->dataLen > 0) {
-					try {
-						SPF::Engine::FormJournal::GetSingleton()->PreloadClonesFromCosave(
-							std::string_view(static_cast<const char*>(a_msg->data), a_msg->dataLen), kSerializationUniqueId);
-					} catch (const std::exception& e) {
-						logger::error("[FormJournal] persistent_clones preload failed: {}", e.what());
-					}
+				try {
+					const auto* name = static_cast<const char*>(a_msg->data);
+					SPF::Engine::FormJournal::GetSingleton()->PrepareForLoad(
+						name ? std::string_view(name, ::strnlen(name, a_msg->dataLen)) : std::string_view{}, kSerializationUniqueId, cfg.persistentClones);
+				} catch (const std::exception& e) {
+					logger::error("[FormJournal] clones could not be prepared for the load: {}", e.what());
 				}
 				SPF::Core::SessionManager::GetSingleton()->OnPreLoadGame();
 				SPF::Engine::GameThreadDispatcher::GetSingleton()->ClearSessionTasks();

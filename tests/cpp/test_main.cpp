@@ -3,6 +3,7 @@
 #include "Engine/CombatRuleEngine.h"
 #include "Engine/ArmIk.h"
 #include "Engine/PathLine.h"
+#include "Engine/SaveRules.h"
 #include "Runtime/PluginRegistry.h"
 #include "UI/CustomUiManager.h"
 #include "UI/HotkeyInput.h"
@@ -425,8 +426,55 @@ namespace
 	}
 }
 
+namespace
+{
+	void TestSaveRules()
+	{
+		using namespace SPF::Engine::SaveRules;
+		using nlohmann::json;
+
+		// Two saves want different things at one id: ours moves away, somebody else's stays.
+		SPF_CHECK(DecideClone(false, false, false) == CloneStep::kFree);
+		SPF_CHECK(DecideClone(true, true, true) == CloneStep::kAdopt);
+		SPF_CHECK(DecideClone(true, true, false) == CloneStep::kReplace);
+		SPF_CHECK(DecideClone(true, false, true) == CloneStep::kBlocked);
+
+		// An edit made before cloning belongs to the clone too.
+		std::vector<json> ops{ { { "op", "weapon" }, { "form", "sword" }, { "damage", 100 }, { "speed", 2 } },
+			{ { "op", "clone" }, { "template", "sword" }, { "key", "clone:1" } } };
+		json              edit{ { "op", "weapon" }, { "form", "sword" }, { "damage", 20 } };
+		Compact(ops, edit);
+		SPF_CHECK(ops.size() == 2 && ops[0]["damage"] == 100 && !edit.contains("speed"));
+		ops.push_back(edit);
+		edit = { { "op", "weapon" }, { "form", "sword" }, { "speed", 3 } };
+		Compact(ops, edit);
+		SPF_CHECK(ops.size() == 2 && edit["damage"] == 20 && edit["speed"] == 3);
+		// Keywords replace each other one by one, edits of others stay.
+		ops = { { { "op", "kw_add" }, { "form", "a" }, { "keyword", "X" } }, { { "op", "kw_add" }, { "form", "a" }, { "keyword", "Y" } },
+			{ { "op", "name" }, { "form", "a" }, { "value", "n" } }, { { "op", "name" }, { "form", "b" }, { "value", "n" } } };
+		edit = { { "op", "kw_remove" }, { "form", "a" }, { "keyword", "X" } };
+		Compact(ops, edit);
+		SPF_CHECK(ops.size() == 3 && ops[0]["keyword"] == "Y");
+		edit = { { "op", "name" }, { "form", "a" }, { "value", "m" } };
+		Compact(ops, edit);
+		SPF_CHECK(ops.size() == 2 && ops[1]["form"] == "b" && edit["value"] == "m");
+
+		constexpr std::uint32_t kGuard = 0x0001A696, kSpawned = 0xFF000912, kBandit = 0x0003DEFC, kMage = 0x0003DF17;
+		SPF_CHECK(DecideUndo(kGuard, false, false, 0, 0, 999.0f) == UndoStep::kWait);  // a guard comes back some day
+		SPF_CHECK(DecideUndo(kGuard, true, true, 0, 0, 1.0f) == UndoStep::kApply);
+		SPF_CHECK(DecideUndo(kGuard, true, false, 0, 0, 1.0f) == UndoStep::kDrop);
+		SPF_CHECK(DecideUndo(kSpawned, false, false, kBandit, 0, 5.0f) == UndoStep::kWait);
+		SPF_CHECK(DecideUndo(kSpawned, false, false, kBandit, 0, 61.0f) == UndoStep::kDrop);
+		SPF_CHECK(DecideUndo(kSpawned, true, true, kBandit, kBandit, 5.0f) == UndoStep::kApply);
+		SPF_CHECK(DecideUndo(kSpawned, true, true, kBandit, kMage, 5.0f) == UndoStep::kDrop);  // the id went to another
+		SPF_CHECK(DecideUndo(kSpawned, true, true, kBandit, 0, 5.0f) == UndoStep::kDrop);
+		SPF_CHECK(DecideUndo(kSpawned, true, true, 0, kMage, 0.0f) == UndoStep::kApply);  // saves of older versions
+	}
+}
+
 int main()
 {
+	TestSaveRules();
 	TestStringUtils();
 	TestPatchGuard();
 	TestCombatRuleEngine();
@@ -435,6 +483,6 @@ int main()
 	TestHotkeyInput();
 	TestArmIk();
 	TestPathLine();
-	std::cout << "[SPF] All C++ offline unit tests passed (7 suites).\n";
+	std::cout << "[SPF] All C++ offline unit tests passed (9 suites).\n";
 	return 0;
 }

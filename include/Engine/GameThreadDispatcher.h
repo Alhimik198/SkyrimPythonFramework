@@ -19,6 +19,9 @@ namespace SPF::Engine
 		// sync queries fail fast instead of waiting out their timeout.
 		static constexpr std::int64_t kStallThresholdMs = 500;
 		void Heartbeat() noexcept;
+		// The mark of a hook that runs every frame. Without such a hook a pause between two tasks
+		// says nothing, and the game never counts as stalled.
+		void FrameBeat() noexcept;
 		bool IsGameThreadStalled() const noexcept;
 
 		bool PostMutation(std::string a_tag, std::function<void()> a_fn, bool a_sessionBound = true);
@@ -131,6 +134,7 @@ namespace SPF::Engine
 		std::atomic<bool>      drainScheduled_{ false };
 		std::atomic<DWORD>     gameThreadId_{ 0 };
 		std::atomic<std::int64_t> lastBeatMs_{ 0 };
+		std::atomic<bool>         framesBeat_{ false };
 		std::atomic<std::int64_t> stallSinceMs_{ 0 };
 		std::atomic<std::uint64_t> stallSkipped_{ 0 };
 	};

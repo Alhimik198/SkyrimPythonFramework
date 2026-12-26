@@ -48,7 +48,9 @@ namespace SPF::UI
 
 		static ControlCenter* GetSingleton();
 
-		void Install();
+		// Every frame and every input pass through these hooks, for all of SPF. a_draw = false: no
+		// window and no overlay, the rest works.
+		void Install(bool a_draw);
 		void InstallInputHook();
 		void VerifyHooksAtDataLoaded();
 		void InstallFallbackInputSinkIfNeeded();
@@ -184,6 +186,7 @@ namespace SPF::UI
 		std::uintptr_t inputQueueTrampolineTarget_{ 0 };
 
 		std::atomic<bool>          hookInstalled_{ false };
+		std::atomic<bool>          draw_{ true };
 		std::atomic<bool>          inputHookInstalled_{ false };
 		std::atomic<bool>          fallbackSinkInstalled_{ false };
 		std::atomic<bool>          imguiInitialized_{ false };

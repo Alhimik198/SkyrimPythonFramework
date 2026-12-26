@@ -339,8 +339,9 @@ namespace SPF::UI
 		return &instance;
 	}
 
-	void ControlCenter::Install()
+	void ControlCenter::Install(bool a_draw)
 	{
+		draw_.store(a_draw, std::memory_order_release);
 		if (!hookInstalled_.exchange(true, std::memory_order_acq_rel)) {
 			if (REL::Module::IsVR()) {
 				logger::warn("[UI::ControlCenter] VR runtime detected; DX11 EndFrame hook skipped.");
@@ -476,7 +477,7 @@ namespace SPF::UI
 
 	bool ControlCenter::HasInteractiveUiOpen() const noexcept
 	{
-		return IsOpen() || CustomUiManager::GetSingleton()->HasAnyVisibleInteractiveWindow();
+		return draw_.load(std::memory_order_acquire) && (IsOpen() || CustomUiManager::GetSingleton()->HasAnyVisibleInteractiveWindow());
 	}
 
 	void ControlCenter::ResetControlsOnLoad()
@@ -1935,7 +1936,7 @@ namespace SPF::UI
 
 	void ControlCenter::EndFrameHook::thunk(std::uint32_t a_windowID)
 	{
-		Engine::GameThreadDispatcher::GetSingleton()->Heartbeat();
+		Engine::GameThreadDispatcher::GetSingleton()->FrameBeat();
 		Engine::EventBridge::GetSingleton()->RefreshGamePausedState();
 		Engine::ProjectileWatcher::GetSingleton()->OnFrame();
 		Engine::Subtitles::OnFrame();
@@ -1955,7 +1956,8 @@ namespace SPF::UI
 
 		const bool controlOpen = !inLoadingMenu && self->IsOpen();
 		const bool interactive = !inLoadingMenu && self->HasInteractiveUiOpen();
-		const bool hasHud = !inLoadingMenu && CustomUiManager::GetSingleton()->HasAnyVisibleHud();
+		const bool draw = self->draw_.load(std::memory_order_acquire);
+		const bool hasHud = draw && !inLoadingMenu && CustomUiManager::GetSingleton()->HasAnyVisibleHud();
 
 		if (std::exchange(self->wasInteractiveOnFrame_, interactive) != interactive &&
 			self->imguiInitialized_.load(std::memory_order_acquire) &&
@@ -1965,7 +1967,7 @@ namespace SPF::UI
 		}
 
 		if (!interactive && !hasHud) {
-			self->AttachWindowHook();
+			if (draw) self->AttachWindowHook();
 			if (!self->endFrameHeartbeatLogged_.exchange(true, std::memory_order_acq_rel)) {
 				logger::info(
 					"[UI::ControlCenter] First EndFrameHook frame reached (hwnd=0x{:X}, wndProcAttached={}).",

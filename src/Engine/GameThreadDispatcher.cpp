@@ -37,8 +37,15 @@ namespace SPF::Engine
 		}
 	}
 
+	void GameThreadDispatcher::FrameBeat() noexcept
+	{
+		Heartbeat();
+		framesBeat_.store(true, std::memory_order_release);
+	}
+
 	bool GameThreadDispatcher::IsGameThreadStalled() const noexcept
 	{
+		if (!framesBeat_.load(std::memory_order_acquire)) return false;
 		const auto beat = lastBeatMs_.load(std::memory_order_acquire);
 		return beat != 0 && NowMs() - beat > kStallThresholdMs;
 	}

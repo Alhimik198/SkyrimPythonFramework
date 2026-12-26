@@ -19,6 +19,7 @@
 #include "Engine/GameThreadDispatcher.h"
 #include "Engine/ObjectHandle.h"
 #include "Engine/PackageFactory.h"
+#include "Engine/SaveRules.h"
 
 #include <intrin.h>
 #include <set>
@@ -127,6 +128,7 @@ namespace SPF::Engine
 			bool                                 sneakWas{ false };
 			std::optional<Home>                  home;
 			std::map<std::uint32_t, Value>       values;  // ActorValue -> applied delta
+			RE::FormID                           kind{ 0 };  // KindOf the actor
 		};
 		struct BasePackages
 		{
@@ -147,6 +149,10 @@ namespace SPF::Engine
 			bool                           sneak{ false };
 			std::optional<Home>            home;
 			std::map<std::uint32_t, float> values;
+			RE::FormID                     kind{ 0 };       // KindOf the actor
+			float                          since{ -1.0f };  // day of the game, -1 = not known
+
+			bool Empty() const { return !marker && !package && !movement && !sneak && !home && values.empty(); }
 		};
 
 		std::recursive_mutex                         g_coldLock;
@@ -806,13 +812,45 @@ namespace SPF::Engine
 			return static_cast<bool>(a_place.ref);
 		}
 
+		// ------------------------------------------------------------------
+		// Putting back what cannot be put back now: retried, and remembered in saves
+		// ------------------------------------------------------------------
+		float Today()
+		{
+			const auto* calendar = RE::Calendar::GetSingleton();
+			return calendar ? calendar->GetDaysPassed() : 0.0f;
+		}
+
+		void UndoLater(Undo a_undo)
+		{
+			a_undo.since = Today();
+			g_pending.push_back(std::move(a_undo));
+			g_pendingLive.store(true, std::memory_order_release);
+		}
+
+		// Tells apart two NPCs that had the same dynamic id one after the other. 0 for an NPC of a
+		// plugin, whose id is its own for ever, and where nothing lasting is known.
+		RE::FormID KindOf(RE::Actor* a_actor)
+		{
+			if (!SaveRules::IsDynamicId(a_actor->GetFormID())) return 0;
+			if (const auto* leveled = a_actor->extraList.GetByType<RE::ExtraLeveledCreature>(); leveled && leveled->originalBase &&
+				!SaveRules::IsDynamicId(leveled->originalBase->GetFormID())) {
+				return leveled->originalBase->GetFormID();
+			}
+			const auto* base = a_actor->GetActorBase();
+			for (int i = 0; base && i < 8; ++i) {
+				if (!SaveRules::IsDynamicId(base->GetFormID())) return base->GetFormID();
+				base = base->baseTemplateForm ? base->baseTemplateForm->As<RE::TESNPC>() : nullptr;
+			}
+			return 0;
+		}
+
 		void DropMarker(const Order& a_order)
 		{
 			if (!a_order.marker || DeleteMarker(*a_order.marker)) return;
-			Undo later;  // its cell was unloaded: retried, and remembered in saves
+			Undo later;  // its cell was unloaded
 			later.marker = a_order.marker;
-			g_pending.push_back(std::move(later));
-			g_pendingLive.store(true, std::memory_order_release);
+			UndoLater(std::move(later));
 		}
 
 		void EmitTravelEnd(RE::FormID a_id, const Order& a_order, const std::string& a_owner, const char* a_result)
@@ -836,9 +874,55 @@ namespace SPF::Engine
 			if (order.travel && !order.arrived) EmitTravelEnd(a_id, order, a_owner, a_result);
 		}
 
-		void SetPackage(RE::FormID a_id, RE::TESPackage* a_package, std::optional<Order> a_order, const std::string& a_owner)
+		// True when nothing is left to do.
+		bool TryUndo(const Undo& a_undo)
 		{
-			auto&      cold = g_cold[a_id];
+			const auto id = a_undo.marker ? a_undo.marker->id : a_undo.actor;
+			auto*      form = RE::TESForm::LookupByID(id);
+			const bool known = form != nullptr;
+			auto*      actor = form && !a_undo.marker ? form->As<RE::Actor>() : nullptr;
+			const bool alive = a_undo.marker ? form && form->As<RE::TESObjectREFR>() : actor && !actor->IsDeleted();
+			switch (SaveRules::DecideUndo(id, known, alive, a_undo.kind, actor ? KindOf(actor) : 0, Today() - a_undo.since)) {
+			case SaveRules::UndoStep::kWait:
+				return false;  // its cell is not loaded
+			case SaveRules::UndoStep::kDrop:
+				logger::info("[NpcControl] nothing to put back on {:08X}: it is gone", id);
+				return true;
+			case SaveRules::UndoStep::kApply:
+				break;
+			}
+			if (a_undo.marker) return DeleteMarker(*a_undo.marker);
+			if (a_undo.package && actor->IsPlayerRef() && !g_playerDriven.load(std::memory_order_acquire)) RE::PlayerCharacter::GetSingleton()->SetAIDriven(false);
+			if (a_undo.movement && IsVerifiedRuntime()) ReleaseMovement(actor);
+			if (a_undo.sneak) ClearSneakInputs(actor, false);
+			if (a_undo.home) WriteHome(actor, *a_undo.home);
+			for (const auto& [av, delta] : a_undo.values) AddPermanent(actor, av, -delta);
+			Reevaluate(actor);
+			return true;
+		}
+
+		// The state of an actor that is about to be changed. What an earlier control of it has left to
+		// undo is undone first, or it would later undo the new one.
+		Cold& ColdFor(RE::Actor* a_actor)
+		{
+			const auto id = a_actor->GetFormID();
+			std::erase_if(g_pending, [id](const Undo& a_undo) { return !a_undo.marker && a_undo.actor == id && TryUndo(a_undo); });
+			auto&      cold = g_cold[id];
+			const auto kind = KindOf(a_actor);
+			if (cold.kind != 0 && cold.kind != kind) {  // another NPC has got the id
+				EditHot(id, [](Hot& h) { h.package = nullptr; h.pin = {}; h.blockUntil = 0; h.deny = 0; h.sneak = false; });
+				EndOrder(id, cold, cold.owners.contains(NpcControl::kPackage) ? cold.owners[NpcControl::kPackage] : std::string{}, "lost");
+				CancelTurn(id, cold);
+				cold = {};
+			}
+			cold.kind = kind;
+			return cold;
+		}
+
+		void SetPackage(RE::Actor* a_actor, RE::TESPackage* a_package, std::optional<Order> a_order, const std::string& a_owner)
+		{
+			const auto a_id = a_actor->GetFormID();
+			auto&      cold = ColdFor(a_actor);
 			const auto previous = cold.owners.contains(NpcControl::kPackage) ? cold.owners[NpcControl::kPackage] : a_owner;
 			EditHot(a_id, [a_package](Hot& h) { h.package = a_package; });
 			EndOrder(a_id, cold, previous, "cancelled");
@@ -899,7 +983,9 @@ namespace SPF::Engine
 			if (it == g_cold.end()) return;
 			auto& cold = it->second;
 			auto* actor = Orderable(a_id);
-			bool  reevaluate = false;
+			if (actor && cold.kind != 0 && cold.kind != KindOf(actor)) actor = nullptr;  // another NPC has got the id
+			bool reevaluate = false;
+			Undo later{ .actor = a_id, .kind = cold.kind };
 
 			const auto take = [&](std::uint32_t a_facet) {
 				if ((a_facets & a_facet) == 0) return false;
@@ -915,6 +1001,7 @@ namespace SPF::Engine
 				EndOrder(a_id, cold, packageOwner, "cancelled");
 				if (a_id == kPlayerId) DrivePlayer(false);
 				reevaluate = true;
+				later.package = true;
 			}
 			if (take(NpcControl::kTarget)) EditHot(a_id, [](Hot& h) { h.pin = {}; });
 			if (take(NpcControl::kCombat)) EditHot(a_id, [](Hot& h) { h.blockUntil = 0; });
@@ -922,13 +1009,16 @@ namespace SPF::Engine
 			if (take(NpcControl::kSneak)) {
 				EditHot(a_id, [](Hot& h) { h.sneak = false; });
 				if (actor) ClearSneakInputs(actor, cold.sneakWas);
+				later.sneak = !cold.sneakWas;
 			}
 			if (take(NpcControl::kMovement)) {
 				CancelTurn(a_id, cold);
 				if (actor) ReleaseMovement(actor);
+				later.movement = true;
 			}
 			if (take(NpcControl::kHome)) {
 				if (actor && cold.home) WriteHome(actor, *cold.home);
+				later.home = cold.home;
 				cold.home.reset();
 				reevaluate = true;
 			}
@@ -939,11 +1029,14 @@ namespace SPF::Engine
 						continue;
 					}
 					if (actor) AddPermanent(actor, v->first, -v->second.delta);
+					later.values[v->first] = v->second.delta;
 					v = cold.values.erase(v);
 				}
 			}
 			if (cold.owners.empty() && cold.values.empty()) g_cold.erase(it);
 			if (reevaluate) Reevaluate(actor);
+			// Not in memory now, but its cell keeps the changes.
+			if (!actor && !later.Empty() && !RE::TESForm::LookupByID(a_id)) UndoLater(std::move(later));
 		}
 
 		// Watches every journey; ends those that are over.
@@ -978,7 +1071,7 @@ namespace SPF::Engine
 		{
 			const auto id = a_actor->GetFormID();
 			ReleaseActor(id, NpcControl::kMovement, nullptr);
-			SetPackage(id, a_order.package, a_order, a_owner);
+			SetPackage(a_actor, a_order.package, a_order, a_owner);
 			Reevaluate(a_actor);
 		}
 
@@ -1043,20 +1136,6 @@ namespace SPF::Engine
 			g_travelling.store(false, std::memory_order_release);
 			g_turning.store(false, std::memory_order_release);
 			PackageFactory::ForgetSwaps();
-		}
-
-		bool TryUndo(const Undo& a_undo)
-		{
-			if (a_undo.marker) return DeleteMarker(*a_undo.marker);
-			auto* actor = ObjectHandle::ResolveActorByIdOnGameThread(a_undo.actor);
-			if (!actor) return false;  // its cell is not loaded: retried later
-			if (actor->IsDeleted()) return true;
-			if (a_undo.movement && IsVerifiedRuntime()) ReleaseMovement(actor);
-			if (a_undo.sneak) ClearSneakInputs(actor, false);
-			if (a_undo.home) WriteHome(actor, *a_undo.home);
-			for (const auto& [av, delta] : a_undo.values) AddPermanent(actor, av, -delta);
-			Reevaluate(actor);
-			return true;
 		}
 
 		nlohmann::json HomeToJson(const Home& a_home)
@@ -1237,7 +1316,7 @@ namespace SPF::Engine
 			auto* actor = Orderable(a_actorId);
 			auto* pkg = RE::TESForm::LookupByID<RE::TESPackage>(a_packageId);
 			if (!actor || !pkg) return Refused("override_package", a_actorId);
-			SetPackage(a_actorId, pkg, std::nullopt, a_owner);
+			SetPackage(actor, pkg, std::nullopt, a_owner);
 			Reevaluate(actor);
 		});
 	}
@@ -1420,7 +1499,7 @@ namespace SPF::Engine
 		return Post("NpcHoldPosition", [=]() {
 			auto* actor = ControllableNpc(a_actorId);
 			if (!actor || actor->IsDead() || !actor->Is3DLoaded()) return Refused("hold_position", a_actorId);
-			auto& cold = g_cold[a_actorId];
+			auto& cold = ColdFor(actor);
 			CancelTurn(a_actorId, cold);
 			cold.owners[kMovement] = a_owner;
 			StandStill(actor);
@@ -1437,7 +1516,7 @@ namespace SPF::Engine
 				EmitTurnEnd(a_actorId, "refused", 0.0f, a_owner);
 				return Refused("turn_to", a_actorId);
 			}
-			auto& cold = g_cold[a_actorId];
+			auto& cold = ColdFor(actor);
 			if (cold.owners.contains(kMovement)) NativeSetDontMove(actor, false);  // was holding
 			cold.owners[kMovement] = a_owner;
 			CancelTurn(a_actorId, cold);
@@ -1460,8 +1539,9 @@ namespace SPF::Engine
 			if (!actor || !target || actor->IsDead() || !actor->Is3DLoaded() || target->IsDeleted()) {
 				return Refused("follow_with_offset", a_actorId);
 			}
-			auto& owners = g_cold[a_actorId].owners;
-			CancelTurn(a_actorId, g_cold[a_actorId]);
+			auto& cold = ColdFor(actor);
+			auto& owners = cold.owners;
+			CancelTurn(a_actorId, cold);
 			if (owners.contains(kMovement)) NativeSetDontMove(actor, false);  // was holding
 			owners[kMovement] = a_owner;
 			NativeKeepOffset(actor, target->GetHandle(), RE::NiPoint3{ a_x, a_y, a_z },
@@ -1481,7 +1561,7 @@ namespace SPF::Engine
 				return Refused("pin_combat_target", a_actorId);
 			}
 			const RE::ActorHandle handle = target->GetHandle();
-			g_cold[a_actorId].owners[kTarget] = a_owner;
+			ColdFor(actor).owners[kTarget] = a_owner;
 			EditHot(a_actorId, [&](Hot& h) { h.pin = handle; });
 			// The selector only chooses among the group's targets, so make it one first.
 			auto* cc = actor->GetActorRuntimeData().combatController;
@@ -1496,7 +1576,7 @@ namespace SPF::Engine
 		return Post("NpcBlockCombat", [=]() {
 			auto* actor = ControllableNpc(a_actorId);
 			if (!actor) return Refused("block_combat", a_actorId);
-			g_cold[a_actorId].owners[kCombat] = a_owner;
+			ColdFor(actor).owners[kCombat] = a_owner;
 			EditHot(a_actorId, [&](Hot& h) { h.blockUntil = NowMs() + ms; });
 			if (a_stopCurrent && !actor->IsDead()) {
 				if (auto* cc = actor->GetActorRuntimeData().combatController) cc->stoppedCombat = true;
@@ -1512,8 +1592,9 @@ namespace SPF::Engine
 			return false;
 		}
 		return Post("NpcDenyCombatActions", [=]() {
-			if (!ControllableNpc(a_actorId)) return Refused("deny_combat_actions", a_actorId);
-			g_cold[a_actorId].owners[kActions] = a_owner;
+			auto* actor = ControllableNpc(a_actorId);
+			if (!actor) return Refused("deny_combat_actions", a_actorId);
+			ColdFor(actor).owners[kActions] = a_owner;
 			EditHot(a_actorId, [=](Hot& h) { h.deny = a_mask; });
 		});
 	}
@@ -1524,7 +1605,7 @@ namespace SPF::Engine
 		return Post("NpcForceSneak", [=]() {
 			auto* actor = ControllableNpc(a_actorId);
 			if (!actor || actor->IsDead()) return Refused("force_sneak", a_actorId);
-			auto& cold = g_cold[a_actorId];
+			auto& cold = ColdFor(actor);
 			if (!cold.owners.contains(kSneak)) {
 				cold.sneakWas = (ActorState2Bits(actor).load() & kForceSneakBit) != 0;
 			}
@@ -1560,7 +1641,7 @@ namespace SPF::Engine
 			if (!cell->IsInteriorCell()) place = ref->GetWorldspace();
 			if (!place) return Refused("set_npc_home", a_actorId);
 
-			auto& cold = g_cold[a_actorId];
+			auto& cold = ColdFor(actor);
 			if (!cold.home) {
 				const auto& rt = actor->GetActorRuntimeData();
 				cold.home = Home{ rt.editorLocForm ? rt.editorLocForm->GetFormID() : 0, rt.editorLocCoord, rt.editorLocRot };
@@ -1579,8 +1660,8 @@ namespace SPF::Engine
 		return Post("NpcOverrideActorValue", [=]() {
 			auto* actor = ControllableNpc(a_actorId);
 			if (!actor) return Refused("override_actor_values", a_actorId);
+			auto&       value = ColdFor(actor).values[key];  // first: it may still have to undo something
 			const float delta = a_value - actor->AsActorValueOwner()->GetActorValue(static_cast<RE::ActorValue>(key));
-			auto&       value = g_cold[a_actorId].values[key];
 			value.delta += delta;
 			value.owner = a_owner;
 			AddPermanent(actor, key, delta);
@@ -1737,31 +1818,30 @@ namespace SPF::Engine
 		auto list = nlohmann::json::array();
 		{
 			std::scoped_lock lk(g_coldLock);
-			const auto       add = [&](RE::FormID a_id, bool a_movement, bool a_sneak, const std::optional<Home>& a_home,
-									   const std::map<std::uint32_t, float>& a_values) {
-				if (!a_movement && !a_sneak && !a_home && a_values.empty()) return;
-				auto values = nlohmann::json::array();
-				for (const auto& [av, delta] : a_values) values.push_back({ av, delta });
-				nlohmann::json entry{ { "actor", a_id }, { "movement", a_movement }, { "sneak", a_sneak }, { "values", values } };
-				if (a_home) entry["home"] = HomeToJson(*a_home);
+			const auto       add = [&](const Undo& a_undo) {
+				nlohmann::json entry;
+				if (const auto& marker = a_undo.marker) {
+					entry = { { "marker", marker->id }, { "x", marker->pos.x }, { "y", marker->pos.y }, { "z", marker->pos.z } };
+				} else if (!a_undo.Empty()) {
+					auto values = nlohmann::json::array();
+					for (const auto& [av, delta] : a_undo.values) values.push_back({ av, delta });
+					entry = { { "actor", a_undo.actor }, { "package", a_undo.package }, { "movement", a_undo.movement }, { "sneak", a_undo.sneak },
+						{ "values", values }, { "kind", a_undo.kind } };
+					if (a_undo.home) entry["home"] = HomeToJson(*a_undo.home);
+				} else {
+					return;
+				}
+				entry["since"] = a_undo.since < 0.0f ? Today() : a_undo.since;
 				list.push_back(std::move(entry));
 			};
-			const auto addMarker = [&](const std::optional<Marker>& a_marker) {
-				if (a_marker) {
-					list.push_back({ { "marker", a_marker->id }, { "x", a_marker->pos.x }, { "y", a_marker->pos.y }, { "z", a_marker->pos.z } });
-				}
-			};
 			for (const auto& [id, cold] : g_cold) {
-				if (cold.order) {
-					list.push_back({ { "actor", id }, { "package", true }, { "values", nlohmann::json::array() } });
-					addMarker(cold.order->marker);
-				}
-				std::map<std::uint32_t, float> values;
-				for (const auto& [av, value] : cold.values) values[av] = value.delta;
-				add(id, cold.owners.contains(kMovement), cold.owners.contains(kSneak) && !cold.sneakWas, cold.home, values);
+				if (cold.order && cold.order->marker) add({ .marker = cold.order->marker });
+				Undo undo{ .actor = id, .package = cold.owners.contains(kPackage), .movement = cold.owners.contains(kMovement),
+					.sneak = cold.owners.contains(kSneak) && !cold.sneakWas, .home = cold.home, .kind = cold.kind };
+				for (const auto& [av, value] : cold.values) undo.values[av] = value.delta;
+				add(undo);
 			}
-			for (const auto& undo : g_pending) addMarker(undo.marker);
-			for (const auto& undo : g_pending) add(undo.actor, undo.movement, undo.sneak, undo.home, undo.values);
+			for (const auto& undo : g_pending) add(undo);
 		}
 		if (list.empty()) return;
 		if (!a_intfc->OpenRecord(kRecordType, kVersion)) {
@@ -1787,6 +1867,7 @@ namespace SPF::Engine
 			std::vector<Undo> loaded;
 			for (const auto& entry : nlohmann::json::parse(blob)) {
 				Undo undo;
+				undo.since = entry.value("since", -1.0f);
 				if (const auto it = entry.find("marker"); it != entry.end()) {
 					undo.marker = Marker{ it->get<RE::FormID>(),
 						{ entry.at("x").get<float>(), entry.at("y").get<float>(), entry.at("z").get<float>() } };
@@ -1795,6 +1876,7 @@ namespace SPF::Engine
 				}
 				undo.package = entry.value("package", false);
 				if (!a_intfc->ResolveFormID(entry.at("actor").get<RE::FormID>(), undo.actor)) continue;
+				if (const auto kind = entry.value("kind", RE::FormID{ 0 }); kind != 0 && !a_intfc->ResolveFormID(kind, undo.kind)) continue;
 				undo.movement = entry.value("movement", false);
 				undo.sneak = entry.value("sneak", false);
 				for (const auto& v : entry.at("values")) undo.values[v.at(0).get<std::uint32_t>()] = v.at(1).get<float>();
@@ -1815,6 +1897,9 @@ namespace SPF::Engine
 	void NpcControl::ApplyPendingUndo()
 	{
 		std::scoped_lock lk(g_coldLock);
+		for (auto& undo : g_pending) {
+			if (undo.since < 0.0f) undo.since = Today();
+		}
 		std::erase_if(g_pending, [](const Undo& a_undo) { return TryUndo(a_undo); });
 		g_pendingLive.store(!g_pending.empty(), std::memory_order_release);
 	}
