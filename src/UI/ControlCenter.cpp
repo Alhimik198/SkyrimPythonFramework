@@ -1336,8 +1336,8 @@ namespace SPF::UI
 		std::sort(ids.begin(), ids.end());
 		if (moduleLogModule_.empty() && !ids.empty()) moduleLogModule_ = ids.front();
 
-		G::SetNextItemWidth(220.0f);
-		if (G::BeginCombo(T("Script"), moduleLogModule_.empty() ? "-" : tel->NameOfModule(moduleLogModule_).c_str())) {
+		G::SetNextItemWidth(Style::Em(13.0f));
+		if (G::BeginCombo("##script", moduleLogModule_.empty() ? "-" : tel->NameOfModule(moduleLogModule_).c_str())) {
 			for (const auto& id : ids) {
 				const bool loaded = std::any_of(mods.begin(), mods.end(), [&](const auto& m) { return m.id == id && m.active; });
 				const auto label = (loaded ? tel->NameOfModule(id) : tel->NameOfModule(id) + "  (" + T("not running") + ")") + "###" + id;
@@ -1347,17 +1347,17 @@ namespace SPF::UI
 			}
 			G::EndCombo();
 		}
-		G::SameLine();
-		G::SetNextItemWidth(200.0f);
+		Style::Flow(Style::Em(11.0f));
+		G::SetNextItemWidth(Style::Em(11.0f));
 		G::InputTextWithHint("##mlfilter", T("filter text"), moduleLogFilter_, sizeof(moduleLogFilter_));
-		G::SameLine();
+		Style::Flow(Style::BoxWidth(T("Pause")));
 		if (G::Checkbox(T("Pause"), &moduleLogPaused_) && moduleLogPaused_) {
 			moduleLogFrozen_ = tel->GetModuleLog(moduleLogModule_);
 		}
-		G::SameLine();
+		Style::Flow(Style::BoxWidth(T("Follow")));
 		G::Checkbox(T("Follow"), &moduleLogFollow_);
-		G::SameLine();
-		if (G::SmallButton(T("Clear"))) {
+		Style::Flow(Style::BoxWidth(T("Clear")));
+		if (G::Button(T("Clear"))) {
 			tel->ClearModuleLog(moduleLogModule_);
 			moduleLogFrozen_.clear();
 		}
@@ -1369,7 +1369,7 @@ namespace SPF::UI
 		};
 		const char* kindLabels[5] = { T("Log"), T("Warnings"), T("Errors"), T("Events"), T("Framework") };
 		for (int k = 0; k < 5; ++k) {
-			if (k > 0) G::SameLine();
+			if (k > 0) Style::Flow(Style::BoxWidth(kindLabels[k]));
 			G::PushStyleColor(ImGuiCol_Text, kColors[k]);
 			G::Checkbox(kindLabels[k], &moduleLogShow_[k]);
 			G::PopStyleColor();
@@ -1380,8 +1380,8 @@ namespace SPF::UI
 		const auto&            lines = moduleLogPaused_ ? moduleLogFrozen_ : live;
 		const std::string_view filter(moduleLogFilter_);
 
-		G::SameLine();
-		if (G::SmallButton(T("Copy"))) {
+		Style::Flow(Style::BoxWidth(T("Copy")));
+		if (G::Button(T("Copy"))) {
 			std::string all;
 			for (const auto& e : lines) all += std::format("{} [{}] {}\n", e.time, e.kind, e.text);
 			G::SetClipboardText(all.c_str());

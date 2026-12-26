@@ -18,6 +18,10 @@ namespace SPF::UI::Style
 	void Heading(const char* a_text);  // the name of what is shown
 	void Caption(const char* a_text);  // above a part of it
 
+	/// On with the same line when a_need fits there, else on the next one.
+	void  Flow(float a_need);
+	float BoxWidth(const char* a_label);  // of a checkbox or a button
+
 	/// The left side of a line in a form; the control follows at a_right.
 	void FormLabel(const char* a_text, float a_right);
 

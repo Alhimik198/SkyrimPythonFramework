@@ -27,6 +27,14 @@ namespace SPF::UI::Style
 
 	void Caption(const char* a_text) { G::TextColored(kSoft, "%s", a_text); }
 
+	void Flow(float a_need)
+	{
+		G::SameLine();
+		if (!G::InFramework() && ImGui::GetContentRegionAvail().x < a_need) ImGui::NewLine();
+	}
+
+	float BoxWidth(const char* a_label) { return TextWidth(a_label) + Em(1.9f); }
+
 	void FormLabel(const char* a_text, float a_right)
 	{
 		G::AlignTextToFramePadding();

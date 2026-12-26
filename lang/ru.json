@@ -57,8 +57,8 @@
     "Emit Synthetic Event": "Отправить тестовое событие",
     "Emit Test Event": "Тестовое событие",
     "Enable all": "Включить все",
-    "Error": "Ошибка",
     "error": "ошибки",
+    "Error": "Ошибка",
     "Errors": "Ошибки",
     "Event Name": "Имя события",
     "Events": "События",
@@ -193,7 +193,7 @@
     "Version": "Версия",
     "warn": "предупр.",
     "Warnings": "Предупреждения",
-    "What this module logged, the events it received and its errors": "Что модуль записал в лог, какие события получил и его ошибки",
+    "What this module logged, the events it received and its errors": "Что скрипт сообщал, какие события получил и какие были ошибки",
     "Without a group": "Без группы",
     "Working...": "Выполняю...",
     "Yes": "Да"
