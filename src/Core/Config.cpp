@@ -129,6 +129,7 @@ namespace SPF::Core
 		{
 			std::ifstream in(UiSettingsPath(), std::ios::binary);
 			const auto    j = in ? nlohmann::json::parse(in, nullptr, false) : nlohmann::json{};
+			if (j.is_object() && j.contains("scale") && j["scale"].is_number()) loaded.uiScale = std::clamp(j["scale"].get<float>(), 0.6f, 2.5f);
 			if (j.is_object() && j.contains("panel_hotkey") && j["panel_hotkey"].is_object()) {
 				const auto& hk = j["panel_hotkey"];
 				const auto  vk = hk.value("vk", 0u);
@@ -177,6 +178,35 @@ namespace SPF::Core
 		out << j.dump(2);
 		logger::info("[Config] Panel hotkey set to vk=0x{:02X} S={} C={} A={}{}.", a_vk, a_shift, a_ctrl, a_alt,
 			a_persist ? "" : " (INI default)");
+	}
+
+	nlohmann::json ConfigManager::GetUiSetting(const std::string& a_key) const
+	{
+		std::ifstream in(UiSettingsPath(), std::ios::binary);
+		const auto    j = in ? nlohmann::json::parse(in, nullptr, false) : nlohmann::json{};
+		return j.is_object() ? j.value(a_key, nlohmann::json{}) : nlohmann::json{};
+	}
+
+	void ConfigManager::SetUiSetting(const std::string& a_key, nlohmann::json a_value)
+	{
+		const auto     path = UiSettingsPath();
+		nlohmann::json j;
+		if (std::ifstream in(path, std::ios::binary); in) j = nlohmann::json::parse(in, nullptr, false);
+		if (!j.is_object()) j = nlohmann::json::object();
+		j[a_key] = std::move(a_value);
+		std::error_code ec;
+		std::filesystem::create_directories(path.parent_path(), ec);
+		std::ofstream out(path, std::ios::binary | std::ios::trunc);
+		out << j.dump(2);
+	}
+
+	void ConfigManager::SetUiScale(float a_scale)
+	{
+		{
+			std::scoped_lock lk(mutex_);
+			config_.uiScale = a_scale;
+		}
+		SetUiSetting("scale", a_scale);
 	}
 
 	RuntimeConfig ConfigManager::ReadIniOnly() const

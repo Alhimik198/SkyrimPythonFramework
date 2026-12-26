@@ -34,6 +34,7 @@ namespace SPF::Runtime
 		State GetState() const;
 
 		void Connect(std::string a_app, bool a_connect);  // adds the server to a program's settings
+		void Refresh();                                   // which programs are connected; now and then
 		void Check();                                     // the way an AI program goes: out and back
 		void ShowExtension();                             // the .mcpb file in the file manager
 
@@ -48,5 +49,6 @@ namespace SPF::Runtime
 
 		mutable std::mutex mutex_;
 		State              state_;
+		std::uint64_t      refreshed_{ 0 };
 	};
 }

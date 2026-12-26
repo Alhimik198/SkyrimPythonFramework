@@ -53,6 +53,41 @@ namespace SPF::Runtime
 		return categories_;
 	}
 
+	void RuntimeTelemetry::SetModuleTexts(const std::string& a_json)
+	{
+		decltype(texts_) texts;
+		try {
+			nlohmann::json::parse(a_json).get_to(texts);
+		} catch (const std::exception& e) {
+			logger::warn("[UI] translations of scripts: {}", e.what());
+			return;
+		}
+		std::scoped_lock lk(stateMutex_);
+		texts_ = std::move(texts);
+	}
+
+	std::string RuntimeTelemetry::ModuleText(const std::string& a_module, const std::string& a_english) const
+	{
+		if (a_english.empty()) return a_english;
+		std::scoped_lock lk(stateMutex_);
+		const auto module = texts_.find(a_module);
+		if (module == texts_.end()) return a_english;
+		const auto text = module->second.find(a_english);
+		return text == module->second.end() ? a_english : text->second;
+	}
+
+	std::string RuntimeTelemetry::NameOfModule(const std::string& a_module) const
+	{
+		std::string name = a_module;
+		{
+			std::scoped_lock lk(stateMutex_);
+			for (const auto& mod : modules_) {
+				if (mod.id == a_module && !mod.name.empty()) name = mod.name;
+			}
+		}
+		return ModuleText(a_module, name);
+	}
+
 	void RuntimeTelemetry::PublishPythonState(const std::string& a_modulesJson, const std::string& a_mechanicsJson, const std::string& a_categoriesJson)
 	{
 		std::vector<std::string> cats;

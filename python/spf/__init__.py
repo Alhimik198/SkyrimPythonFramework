@@ -272,6 +272,7 @@ from spf.mechanics import (
     register_mechanic,
     registry,
 )
+from spf.module_texts import tr
 from spf.npc_control import (
     NpcAiState,
     block_combat,
@@ -663,6 +664,7 @@ __all__ = [
     "follow_with_offset",
     "follow_actor",
     "force_sneak",
+    "tr",
     "travel_to",
     "turn_to",
     "use_furniture",

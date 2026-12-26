@@ -1,0 +1,4 @@
+{
+  "HUD, MCM & Virtual Behavior Demo": "Пример: надписи и настройки",
+  "Demonstrates click-through HUD overlays, Control Center MCM tab, async coroutines, FormBehavior virtual scripts, and runtime weapon cloning.": "Пример для авторов: надписи на экране, настройки в меню, задачи и копия оружия."
+}

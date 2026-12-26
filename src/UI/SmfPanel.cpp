@@ -25,14 +25,10 @@ namespace SPF::UI::SmfPanel
 			return false;
 		}
 		// Section names stay English: they are registered once at startup, before the language is known.
-		SmfGui::RegisterSection("Python Scrolls/Overview", &Render<Tab::kOverview>);
-		SmfGui::RegisterSection("Python Scrolls/Modules & Mechanics", &Render<Tab::kModules>);
+		SmfGui::RegisterSection("Python Scrolls/Scripts", &Render<Tab::kScripts>);
 		SmfGui::RegisterSection("Python Scrolls/AI Assistant", &Render<Tab::kAgent>);
-		SmfGui::RegisterSection("Python Scrolls/Scripts UI - MCM", &Render<Tab::kMcm>);
-		SmfGui::RegisterSection("Python Scrolls/Events", &Render<Tab::kEvents>);
-		SmfGui::RegisterSection("Python Scrolls/Diagnostics & Console", &Render<Tab::kDiagnostics>);
-		SmfGui::RegisterSection("Python Scrolls/Inspector", &Render<Tab::kInspector>);
-		SmfGui::RegisterSection("Python Scrolls/Papyrus Explorer", &Render<Tab::kPapyrus>);
+		SmfGui::RegisterSection("Python Scrolls/Settings", &Render<Tab::kSettings>);
+		SmfGui::RegisterSection("Python Scrolls/For developers", &Render<Tab::kDeveloper>);
 		SmfGui::RegisterSection("Python Scrolls/Module Log", &Render<Tab::kModuleLog>);
 		return true;
 	}

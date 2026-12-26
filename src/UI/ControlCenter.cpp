@@ -12,6 +12,7 @@
 #include "UI/Localization.h"
 #include "UI/ScriptEditor.h"
 #include "UI/SmfGui.h"
+#include "UI/Style.h"
 #include "Core/Config.h"
 #include "Core/Diagnostics.h"
 #include "Core/PatchGuard.h"
@@ -67,7 +68,7 @@ namespace
 
 		ImVec4* c = a_style.Colors;
 		c[ImGuiCol_Text] = gray(0.86f);
-		c[ImGuiCol_TextDisabled] = gray(0.48f);
+		c[ImGuiCol_TextDisabled] = gray(0.56f);
 		c[ImGuiCol_WindowBg] = ImVec4{ 0.12f, 0.12f, 0.12f, 0.97f };
 		c[ImGuiCol_ChildBg] = ImVec4{ 0.10f, 0.10f, 0.10f, 0.60f };
 		c[ImGuiCol_PopupBg] = ImVec4{ 0.11f, 0.11f, 0.11f, 0.98f };
@@ -175,16 +176,6 @@ namespace SPF::UI
 		}
 
 		// Keys offered by the hotkey editor: F1-F12, A-Z, 0-9, numpad, navigation block.
-		const std::vector<std::uint32_t> kEditableKeys = [] {
-			std::vector<std::uint32_t> v;
-			for (std::uint32_t k = 0x70; k <= 0x7B; ++k) v.push_back(k);
-			for (std::uint32_t k = 'A'; k <= 'Z'; ++k) v.push_back(k);
-			for (std::uint32_t k = '0'; k <= '9'; ++k) v.push_back(k);
-			for (std::uint32_t k = 0x60; k <= 0x69; ++k) v.push_back(k);
-			for (std::uint32_t k : { 0x2Du, 0x2Eu, 0x24u, 0x23u, 0x21u, 0x22u, 0x20u }) v.push_back(k);
-			return v;
-		}();
-
 		std::string FormatCombo(std::uint32_t a_vk, bool a_shift, bool a_ctrl, bool a_alt)
 		{
 			std::string out;
@@ -326,12 +317,16 @@ namespace SPF::UI
 		};
 #define T(a_text) a_text  // names for the language files; translated where they are drawn
 		constexpr std::array kTabs{
-			TabEntry{ "overview", T("Overview"), ControlCenter::MenuTab::kOverview },
-			TabEntry{ "scripts", T("Modules & Mechanics"), ControlCenter::MenuTab::kModules },
+			TabEntry{ "scripts", T("Scripts"), ControlCenter::MenuTab::kScripts },
 			TabEntry{ "ai", T("AI Assistant"), ControlCenter::MenuTab::kAgent },
-			TabEntry{ "settings", T("Scripts UI / MCM"), ControlCenter::MenuTab::kMcm },
+			TabEntry{ "settings", T("Settings"), ControlCenter::MenuTab::kSettings },
+			TabEntry{ "developer", T("For developers"), ControlCenter::MenuTab::kDeveloper }
+		};
+		constexpr std::array kDeveloperTabs{
+			TabEntry{ "overview", T("State"), ControlCenter::MenuTab::kOverview },
+			TabEntry{ "performance", T("Performance"), ControlCenter::MenuTab::kPerformance },
 			TabEntry{ "events", T("Events"), ControlCenter::MenuTab::kEvents },
-			TabEntry{ "diagnostics", T("Diagnostics & Console"), ControlCenter::MenuTab::kDiagnostics },
+			TabEntry{ "diagnostics", T("Console"), ControlCenter::MenuTab::kDiagnostics },
 			TabEntry{ "inspector", T("Inspector"), ControlCenter::MenuTab::kInspector },
 			TabEntry{ "papyrus", T("Papyrus Explorer"), ControlCenter::MenuTab::kPapyrus }
 		};
@@ -862,6 +857,21 @@ namespace SPF::UI
 		}
 	}
 
+	void ControlCenter::ApplyScale()
+	{
+		const float scale = std::clamp(Core::ConfigManager::GetSingleton()->Get().uiScale, 0.6f, 2.5f);
+		if (scale == appliedScale_) return;
+		appliedScale_ = scale;
+		auto&       style = ImGui::GetStyle();
+		const float base = style.FontSizeBase;
+		style = ImGuiStyle();
+		ImGui::StyleColorsDark();
+		ApplyDarkOrangeTheme(style);
+		style.ScaleAllSizes(scale);
+		style.FontSizeBase = base;
+		style.FontScaleMain = scale;
+	}
+
 	bool ControlCenter::InitImGui()
 	{
 		if (imguiInitialized_.load(std::memory_order_acquire)) return true;
@@ -885,7 +895,6 @@ namespace SPF::UI
 		io.IniFilename = nullptr;
 		io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
 
-		const float scale = std::clamp(Core::ConfigManager::GetSingleton()->Get().uiScale, 0.6f, 2.5f);
 		std::error_code ec;
 		constexpr const char* kFontPath = "C:\\Windows\\Fonts\\segoeui.ttf";
 		if (std::filesystem::exists(kFontPath, ec)) {
@@ -894,23 +903,17 @@ namespace SPF::UI
 				0x0400, 0x052F,
 				0
 			};
-			io.Fonts->AddFontFromFileTTF(kFontPath, 16.5f * scale, nullptr, kRanges);
+			io.Fonts->AddFontFromFileTTF(kFontPath, 18.0f, nullptr, kRanges);
 			constexpr const char* kMonoPath = "C:/Windows/Fonts/consola.ttf";
 			if (std::filesystem::exists(kMonoPath, ec)) {
-				monoFont_ = io.Fonts->AddFontFromFileTTF(kMonoPath, 15.0f * scale, nullptr, kRanges);
+				monoFont_ = io.Fonts->AddFontFromFileTTF(kMonoPath, 16.0f, nullptr, kRanges);
 			}
 		} else {
 			io.Fonts->AddFontDefault();
-			io.FontGlobalScale = scale;
 		}
 
-		Localization::Get().Load();
 		ImGui::StyleColorsDark();
-		ImGuiStyle& style = ImGui::GetStyle();
-		ApplyDarkOrangeTheme(style);
-		if (std::abs(scale - 1.0f) > 0.01f) {
-			style.ScaleAllSizes(scale);
-		}
+		ApplyScale();
 
 		const bool win32Ok = ImGui_ImplWin32_Init(hwnd_);
 		if (!win32Ok || !ImGui_ImplDX11_Init(device_, context_)) {
@@ -1014,28 +1017,53 @@ namespace SPF::UI
 			}
 
 			Localization::Get().BeginFrame();
+			ApplyScale();
 			ImGui::NewFrame();
 
 			DrawHudSurfaces(static_cast<float>(width), static_cast<float>(height), a_inMainMenu || a_inMenu, a_gamePaused);
 			DrawStandaloneWindows();
 
 			if (a_controlOpen) {
-				ImGui::SetNextWindowSize(ImVec2(880.0f, 580.0f), ImGuiCond_FirstUseEver);
+				ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.45f), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
+				ImGui::SetNextWindowSize(ImVec2(std::min(Style::Em(60.0f), io.DisplaySize.x * 0.9f), std::min(Style::Em(38.0f), io.DisplaySize.y * 0.85f)), ImGuiCond_FirstUseEver);
+				static const auto kept = Core::ConfigManager::GetSingleton()->GetUiSetting("window");
+				if (kept.is_array() && kept.size() == 4) {  // where the player left it
+					const auto size = ImVec2(kept[2].get<float>(), kept[3].get<float>());
+					const auto pos = ImVec2(std::clamp(kept[0].get<float>(), 0.0f, std::max(0.0f, io.DisplaySize.x - Style::Em(10.0f))), std::clamp(kept[1].get<float>(), 0.0f, std::max(0.0f, io.DisplaySize.y - Style::Em(4.0f))));
+					ImGui::SetNextWindowPos(pos, ImGuiCond_FirstUseEver);
+					ImGui::SetNextWindowSize(size, ImGuiCond_FirstUseEver);
+				}
+				ImGui::SetNextWindowSizeConstraints(ImVec2(Style::Em(38.0f), Style::Em(20.0f)), io.DisplaySize);
 				bool openFlag = IsOpen();
 				const auto& uiCfg = Core::ConfigManager::GetSingleton()->Get();
-				const auto  title = std::format("The Elder Python Scrolls - {} ({})###SPFControlCenter", T("Control Center"),
+				const auto  title = std::format("The Elder Python Scrolls ({})###SPFControlCenter",
 					 FormatCombo(uiCfg.uiToggleVk, uiCfg.uiToggleShift, uiCfg.uiToggleCtrl, uiCfg.uiToggleAlt));
+				static float menuLeft = 0.0f, menuTop = 0.0f, menuRight = 0.0f, menuBottom = 0.0f;
 				if (ImGui::Begin(title.c_str(), &openFlag)) {
-					DrawLanguageSelector();
+					menuLeft = ImGui::GetWindowPos().x;
+					menuTop = ImGui::GetWindowPos().y;
+					menuRight = menuLeft + ImGui::GetWindowWidth();
+					menuBottom = menuTop + ImGui::GetWindowHeight();
+					static ImVec4 saved{};
+					const ImVec4  now{ menuLeft, menuTop, menuRight - menuLeft, menuBottom - menuTop };
+					if (saved.z == 0.0f) saved = now;
+					if (std::memcmp(&saved, &now, sizeof(now)) != 0 && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+						saved = now;
+						Core::ConfigManager::GetSingleton()->SetUiSetting("window", { now.x, now.y, now.z, now.w });
+					}
+					DrawTrouble();
 					if (ImGui::BeginTabBar("SPFTabs")) {
 						std::string wanted;
 						{
 							std::scoped_lock lk(tabMutex_);
 							wanted = std::exchange(wantedTab_, {});
+							if (std::ranges::any_of(kDeveloperTabs, [&](const TabEntry& t) { return t.id == wanted; })) {
+								wantedInner_ = std::exchange(wanted, "developer");
+							}
 						}
 						for (const auto& [id, label, tab] : kTabs) {
 							if (!ImGui::BeginTabItem(T(label), nullptr, wanted == id ? ImGuiTabItemFlags_SetSelected : 0)) continue;
-							{
+							if (tab != MenuTab::kDeveloper) {
 								std::scoped_lock lk(tabMutex_);
 								tab_ = id;
 							}
@@ -1051,8 +1079,20 @@ namespace SPF::UI
 				}
 				ScriptEditor::Get().Draw(monoFont_);
 				if (moduleLogOpen_) {
-					ImGui::SetNextWindowSize(ImVec2(760.0f, 460.0f), ImGuiCond_FirstUseEver);
-					const auto logTitle = std::format("{} - {}###SPFModuleLog", T("Module Log"), moduleLogModule_.empty() ? "-" : moduleLogModule_);
+					// Beside the menu or below it, where there is room; else over its lower part
+					const float side = io.DisplaySize.x - menuRight - 16.0f, under = io.DisplaySize.y - menuBottom - 16.0f;
+					ImVec2      pos(menuLeft + Style::Em(4.0f), menuTop + (menuBottom - menuTop) * 0.45f);
+					ImVec2      size(menuRight - menuLeft - Style::Em(8.0f), (menuBottom - menuTop) * 0.52f);
+					if (side > Style::Em(20.0f)) {
+						pos = ImVec2(menuRight + 8.0f, menuTop);
+						size = ImVec2(std::min(side, Style::Em(42.0f)), menuBottom - menuTop);
+					} else if (under > Style::Em(12.0f)) {
+						pos = ImVec2(menuLeft, menuBottom + 8.0f);
+						size = ImVec2(menuRight - menuLeft, under);
+					}
+					ImGui::SetNextWindowPos(pos, ImGuiCond_Appearing);
+					ImGui::SetNextWindowSize(size, ImGuiCond_Appearing);
+					const auto logTitle = std::format("{}: {}###SPFModuleLog", T("Log"), moduleLogModule_.empty() ? "-" : Runtime::RuntimeTelemetry::GetSingleton()->NameOfModule(moduleLogModule_));
 					if (ImGui::Begin(logTitle.c_str(), &moduleLogOpen_)) {
 						DrawModuleLogBody();
 					}
@@ -1086,11 +1126,11 @@ namespace SPF::UI
 		DrawTab(a_tab);
 	}
 
-	void ControlCenter::ShowTab(std::string a_tab, std::string a_mcmPage)
+	void ControlCenter::ShowTab(std::string a_tab, std::string a_script)
 	{
 		std::scoped_lock lk(tabMutex_);
 		if (!a_tab.empty()) wantedTab_ = std::move(a_tab);
-		if (!a_mcmPage.empty()) wantedMcm_ = std::move(a_mcmPage);
+		if (!a_script.empty()) wantedScript_ = std::move(a_script);
 	}
 
 	std::string ControlCenter::CurrentTab() const
@@ -1102,16 +1142,64 @@ namespace SPF::UI
 	void ControlCenter::DrawTab(MenuTab a_tab)
 	{
 		switch (a_tab) {
-		case MenuTab::kOverview: DrawOverviewTab(); break;
-		case MenuTab::kModules: DrawModulesTab(); break;
+		case MenuTab::kScripts: DrawScriptsTab(); break;
 		case MenuTab::kAgent: AgentTab::Draw(); break;
-		case MenuTab::kMcm: DrawMcmTab(); break;
+		case MenuTab::kSettings: DrawSettingsTab(); break;
+		case MenuTab::kDeveloper: DrawDeveloperTab(); break;
+		case MenuTab::kOverview: DrawOverviewTab(); break;
+		case MenuTab::kPerformance: DrawPerformanceTab(); break;
 		case MenuTab::kEvents: DrawEventsTab(); break;
 		case MenuTab::kDiagnostics: DrawDiagnosticsTab(); break;
 		case MenuTab::kInspector: DrawInspectorTab(); break;
 		case MenuTab::kPapyrus: DrawPapyrusTab(); break;
 		case MenuTab::kModuleLog: DrawModuleLogBody(); break;
 		}
+	}
+
+	/// At the right end of the tabs: whether everything works.
+	void ControlCenter::DrawTrouble()
+	{
+		auto        trouble = Trouble();
+		const bool  fine = trouble.empty();
+		const auto  bar = ImGui::GetCursorPos();
+		const float right = ImGui::GetWindowContentRegionMax().x;
+		if (fine) trouble = T("Everything works");
+		const float dot = Style::Em(0.9f);
+		const float room = right - bar.x - Style::Em(26.0f);  // what the tabs leave
+		const float width = std::min(ImGui::CalcTextSize(trouble.c_str()).x, std::max(room, 0.0f));
+		ImGui::SetCursorPos(ImVec2(right - width - dot, bar.y + ImGui::GetStyle().FramePadding.y));
+		const auto  at = ImGui::GetCursorScreenPos();
+		const float line = ImGui::GetTextLineHeight();
+		const auto  color = ImGui::GetColorU32(fine ? Style::kGood : Style::kBad);
+		if (ImGui::InvisibleButton("##state", ImVec2(width + dot, line)) && !fine) ShowTrouble();
+		if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", trouble.c_str());
+		auto* draw = ImGui::GetWindowDrawList();
+		draw->AddCircleFilled(ImVec2(at.x + line * 0.25f, at.y + line * 0.55f), line * 0.2f, color);
+		draw->PushClipRect(at, ImVec2(at.x + width + dot, at.y + line), true);
+		draw->AddText(ImVec2(at.x + dot, at.y), color, trouble.c_str());
+		draw->PopClipRect();
+		ImGui::SetCursorPos(bar);
+	}
+
+	void ControlCenter::DrawDeveloperTab()
+	{
+		if (!G::BeginTabBar("SPFDeveloperTabs")) return;
+		std::string wanted;
+		{
+			std::scoped_lock lk(tabMutex_);
+			wanted = std::exchange(wantedInner_, {});
+		}
+		for (const auto& [id, label, tab] : kDeveloperTabs) {
+			if (!G::BeginTabItem(T(label), nullptr, wanted == id ? ImGuiTabItemFlags_SetSelected : 0)) continue;
+			{
+				std::scoped_lock lk(tabMutex_);
+				tab_ = id;
+			}
+			G::Spacing();
+			DrawTab(tab);
+			G::EndTabItem();
+		}
+		G::EndTabBar();
 	}
 
 	void ControlCenter::DrawOverviewTab()
@@ -1127,7 +1215,7 @@ namespace SPF::UI
 		G::SameLine();
 		G::TextColored(
 			ready ? ImVec4(0.3f, 0.9f, 0.4f, 1.0f) : ImVec4(0.95f, 0.55f, 0.2f, 1.0f),
-			ready ? "[Python Ready]" : "[Python Initializing / Disabled]");
+			"%s", ready ? T("Python works") : T("Python is starting or disabled"));
 		G::Text(T("Session Generation: %llu | In-Game: %s"), sm->Generation(), sm->IsInGame() ? T("Yes") : T("No"));
 		G::Separator();
 
@@ -1160,519 +1248,6 @@ namespace SPF::UI
 		}
 	}
 
-	void ControlCenter::DrawLanguageSelector()
-	{
-		auto&       loc = Localization::Get();
-		const auto& langs = loc.Languages();
-		std::string current = loc.Code();
-		for (const auto& l : langs) {
-			if (l.code == loc.Code()) current = l.name;
-		}
-		const float width = 150.0f;
-		G::SetCursorPosX(G::GetWindowContentRegionMaxX() - width);
-		G::SetNextItemWidth(width);
-		if (G::BeginCombo("##spf_lang", current.c_str())) {
-			for (const auto& l : langs) {
-				if (G::Selectable(l.name.c_str(), l.code == loc.Code())) loc.RequestLanguage(l.code);
-			}
-			G::EndCombo();
-		}
-		if (G::IsItemHovered()) {
-			G::SetTooltip("%s", T("Interface language. Add your own: copy lang/en.json to lang/<code>.json and translate the values."));
-		}
-	}
-
-	void ControlCenter::DrawModulesTab()
-	{
-		const auto mods = Runtime::RuntimeTelemetry::GetSingleton()->GetModules();
-		const auto mechs = Runtime::RuntimeTelemetry::GetSingleton()->GetMechanics();
-		const auto hotkeys = ListRegisteredHotkeys();
-		const auto cfg = Core::ConfigManager::GetSingleton()->Get();
-
-		auto countMatches = [&](std::uint32_t a_vk, bool a_shift, bool a_ctrl, bool a_alt) {
-			int count = 0;
-			if (cfg.uiEnabled &&
-				cfg.uiToggleVk == a_vk &&
-				cfg.uiToggleShift == a_shift &&
-				cfg.uiToggleCtrl == a_ctrl &&
-				cfg.uiToggleAlt == a_alt) {
-				++count;
-			}
-			for (const auto& hk : hotkeys) {
-				if (hk.MatchesKey(a_vk, a_shift, a_ctrl, a_alt)) {
-					++count;
-				}
-			}
-			return count;
-		};
-
-		auto emit = [](const char* a_name, nlohmann::json a_payload) {
-			Engine::EventBridge::GetSingleton()->EmitSyntheticEvent(a_name, "ui", std::move(a_payload));
-		};
-		const auto categories = Runtime::RuntimeTelemetry::GetSingleton()->GetCategories();
-
-		std::size_t activeCount = 0;
-		for (const auto& mod : mods) activeCount += mod.active ? 1 : 0;
-		G::Text(T("Python Modules: %zu (active %zu)"), mods.size(), activeCount);
-
-		static char filterBuf[64] = {};
-		static int  sortMode = 0;
-		static char newCatBuf[48] = {};
-		G::SetNextItemWidth(180.0f);
-		G::InputTextWithHint("##spf_mod_filter", T("Filter by id / name"), filterBuf, sizeof(filterBuf));
-		G::SameLine();
-		G::SetNextItemWidth(130.0f);
-		{
-			const char* sortItems[] = { T("Name"), T("Status"), T("Slowest first"), T("Most errors") };
-			G::Combo(T("Sort##spf_mod_sort"), &sortMode, sortItems, IM_ARRAYSIZE(sortItems));
-		}
-		G::SameLine();
-		G::SetNextItemWidth(160.0f);
-		const bool addByEnter = G::InputTextWithHint("##spf_new_cat", T("New category"), newCatBuf, sizeof(newCatBuf), ImGuiInputTextFlags_EnterReturnsTrue);
-		G::SameLine();
-		if ((G::Button(T("Add category")) || addByEnter) && newCatBuf[0] != '\0') {
-			emit("_spf_category", nlohmann::json{ { "action", "add" }, { "name", std::string(newCatBuf) } });
-			newCatBuf[0] = '\0';
-		}
-
-		const std::string filter = Core::ToLowerAscii(std::string_view(filterBuf));
-		auto matches = [&](const Runtime::RuntimeModuleSummary& a_mod) {
-			if (filter.empty()) return true;
-			return Core::ToLowerAscii(a_mod.id).find(filter) != std::string::npos ||
-			       Core::ToLowerAscii(a_mod.name).find(filter) != std::string::npos;
-		};
-		auto sortMods = [&](std::vector<const Runtime::RuntimeModuleSummary*>& a_list) {
-			std::stable_sort(a_list.begin(), a_list.end(), [&](const auto* a, const auto* b) {
-				switch (sortMode) {
-				case 1:
-					if (a->active != b->active) return a->active > b->active;
-					if (a->quarantined != b->quarantined) return a->quarantined > b->quarantined;
-					break;
-				case 2:
-					if (a->maxUs != b->maxUs) return a->maxUs > b->maxUs;
-					break;
-				case 3:
-					if (a->errors + a->timeouts != b->errors + b->timeouts) return a->errors + a->timeouts > b->errors + b->timeouts;
-					break;
-				default:
-					break;
-				}
-				return a->id < b->id;
-			});
-		};
-
-		struct HotkeyEditState
-		{
-			std::string moduleId;
-			std::string orig;
-			int         keyIndex{ 0 };
-			bool        shift{ false };
-			bool        ctrl{ false };
-			bool        alt{ false };
-		};
-		static HotkeyEditState hkEdit;
-		auto drawHotkeyPopup = [&]() {
-			G::TextUnformatted(T("New hotkey"));
-			G::SetNextItemWidth(140.0f);
-			const auto preview = FormatCombo(kEditableKeys[hkEdit.keyIndex], false, false, false);
-			if (G::BeginCombo("##hk_key", preview.c_str(), ImGuiComboFlags_HeightLarge)) {
-				for (int ki = 0; ki < static_cast<int>(kEditableKeys.size()); ++ki) {
-					const auto name = FormatCombo(kEditableKeys[ki], false, false, false);
-					if (G::Selectable(name.c_str(), ki == hkEdit.keyIndex)) hkEdit.keyIndex = ki;
-				}
-				G::EndCombo();
-			}
-			G::Checkbox("Shift", &hkEdit.shift);
-			G::SameLine();
-			G::Checkbox("Ctrl", &hkEdit.ctrl);
-			G::SameLine();
-			G::Checkbox("Alt", &hkEdit.alt);
-			const auto vk = kEditableKeys[hkEdit.keyIndex];
-			const bool same = [&] {
-				for (const auto& m : mods) {
-					if (m.id != hkEdit.moduleId) continue;
-					for (const auto& h : m.hotkeys) {
-						if (h.orig == hkEdit.orig) return h.vk == vk && h.shift == hkEdit.shift && h.ctrl == hkEdit.ctrl && h.alt == hkEdit.alt;
-					}
-				}
-				return false;
-			}();
-			if (!same && countMatches(vk, hkEdit.shift, hkEdit.ctrl, hkEdit.alt) > 0) {
-				G::TextColored(ImVec4(0.95f, 0.50f, 0.25f, 1.0f), "%s", T("Already used by another hotkey!"));
-			}
-			if (G::Button(T("Apply"))) {
-				emit("_spf_module_hotkey", nlohmann::json{ { "module_id", hkEdit.moduleId }, { "orig", hkEdit.orig },
-					{ "vk", vk }, { "shift", hkEdit.shift }, { "ctrl", hkEdit.ctrl }, { "alt", hkEdit.alt } });
-				G::CloseCurrentPopup();
-			}
-			G::SameLine();
-			if (G::Button(T("Reset to default"))) {
-				emit("_spf_module_hotkey", nlohmann::json{ { "module_id", hkEdit.moduleId }, { "orig", hkEdit.orig }, { "reset", true } });
-				G::CloseCurrentPopup();
-			}
-			G::SameLine();
-			if (G::Button(T("Cancel"))) G::CloseCurrentPopup();
-			G::TextDisabled("%s", T("The module reloads to apply the change."));
-		};
-
-		auto drawModuleTable = [&](const std::string& a_tableId, const std::vector<const Runtime::RuntimeModuleSummary*>& a_list) {
-			if (!G::BeginTable(a_tableId.c_str(), 10, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) return;
-			G::TableSetupColumn(T("On"), ImGuiTableColumnFlags_WidthFixed, 28.0f);
-			G::TableSetupColumn(T("ID"));
-			G::TableSetupColumn(T("Version"));
-			G::TableSetupColumn(T("Status"));
-			G::TableSetupColumn(T("Trust"));
-			G::TableSetupColumn(T("Calls / Err / TO"));
-			G::TableSetupColumn(T("Avg / Max ms"));
-			G::TableSetupColumn(T("Hotkeys"));
-			G::TableSetupColumn(T("Category"));
-			G::TableSetupColumn(T("Action"));
-			G::TableHeadersRow();
-
-			for (const auto* modPtr : a_list) {
-				const auto& mod = *modPtr;
-				G::PushID(mod.id.c_str());
-				G::TableNextRow();
-				G::TableNextColumn();
-				bool on = mod.enabled;
-				if (G::Checkbox("##on", &on)) {
-					emit("_spf_module_enable", nlohmann::json{ { "module_id", mod.id }, { "enable", on } });
-				}
-				if (G::IsItemHovered()) G::SetTooltip("%s", on ? T("Disable this module (saved in module_settings.json)") : T("Enable this module"));
-				G::TableNextColumn();
-				G::TextUnformatted(mod.id.c_str());
-				if (G::IsItemHovered() && (!mod.description.empty() || mod.name != mod.id)) {
-					G::SetTooltip(T("%s\n\n%s"), mod.name.c_str(), mod.description.c_str());
-				}
-				G::TableNextColumn();
-				G::TextUnformatted(mod.version.c_str());
-				G::TableNextColumn();
-				if (mod.quarantined) {
-					G::TextColored(ImVec4(0.95f, 0.35f, 0.35f, 1.0f), T("Quarantined"));
-					if (!mod.lastError.empty() && G::IsItemHovered()) {
-						G::SetTooltip(T("%s\n\nFix the script and save it (hot reload) or press Reload."), mod.lastError.c_str());
-					}
-				} else if (mod.active && !mod.lastError.empty()) {
-					G::TextColored(ImVec4(0.95f, 0.8f, 0.3f, 1.0f), T("Active (old version)"));
-					if (G::IsItemHovered()) {
-						G::SetTooltip("%s", mod.lastError.c_str());
-					}
-				} else if (mod.active) {
-					G::TextColored(ImVec4(0.4f, 0.9f, 0.4f, 1.0f), T("Active"));
-				} else {
-					G::TextColored(ImVec4(0.6f, 0.6f, 0.6f, 1.0f), T("Disabled"));
-				}
-				G::TableNextColumn();
-				if (mod.trustLevel == "trusted") {
-					G::TextColored(ImVec4(0.95f, 0.75f, 0.3f, 1.0f), T("trusted"));
-					if (G::IsItemHovered()) G::SetTooltip(T("Full access: ctypes, subprocess, native code."));
-				} else {
-					G::TextUnformatted(mod.trustLevel.c_str());
-				}
-				G::TableNextColumn();
-				if (mod.errors || mod.timeouts) {
-					G::TextColored(ImVec4(0.95f, 0.8f, 0.3f, 1.0f), "%llu / %llu / %llu", mod.calls, mod.errors, mod.timeouts);
-				} else {
-					G::Text("%llu / 0 / 0", mod.calls);
-				}
-				G::TableNextColumn();
-				const ImVec4 loadCol = mod.maxUs > 16000.0 ? ImVec4(0.95f, 0.35f, 0.35f, 1.0f)
-				                     : mod.maxUs > 4000.0  ? ImVec4(0.95f, 0.8f, 0.3f, 1.0f)
-				                                           : ImVec4(0.85f, 0.85f, 0.85f, 1.0f);
-				G::TextColored(loadCol, "%.2f / %.1f", mod.avgUs / 1000.0, mod.maxUs / 1000.0);
-				if (G::IsItemHovered()) G::SetTooltip(T("Total Python time: %.1f ms"), mod.totalMs);
-				G::TableNextColumn();
-				if (mod.hotkeys.empty()) {
-					G::TextUnformatted("-");
-				}
-				for (std::size_t hi = 0; hi < mod.hotkeys.size(); ++hi) {
-					const auto& hk = mod.hotkeys[hi];
-					G::PushID(static_cast<int>(hi));
-					if (hi > 0) G::SameLine();
-					const auto label = FormatCombo(hk.vk, hk.shift, hk.ctrl, hk.alt) + (hk.remapped ? "*" : "");
-					if (hk.remapped) G::PushStyleColor(ImGuiCol_Text, ImVec4(0.55f, 0.85f, 1.0f, 1.0f));
-					const bool clicked = G::SmallButton(label.c_str());
-					if (hk.remapped) G::PopStyleColor();
-					if (G::IsItemHovered()) G::SetTooltip("%s", T("Click to change this hotkey. * = changed by you."));
-					if (clicked) {
-						hkEdit.moduleId = mod.id;
-						hkEdit.orig = hk.orig;
-						hkEdit.keyIndex = 0;
-						for (int ki = 0; ki < static_cast<int>(kEditableKeys.size()); ++ki) {
-							if (kEditableKeys[ki] == hk.vk) hkEdit.keyIndex = ki;
-						}
-						hkEdit.shift = hk.shift;
-						hkEdit.ctrl = hk.ctrl;
-						hkEdit.alt = hk.alt;
-						G::OpenPopup("spf_hk_edit");
-					}
-					if (G::BeginPopup("spf_hk_edit")) {
-						drawHotkeyPopup();
-						G::EndPopup();
-					}
-					G::PopID();
-				}
-				G::TableNextColumn();
-				G::SetNextItemWidth(-FLT_MIN);
-				if (G::BeginCombo("##cat", mod.category.empty() ? "-" : mod.category.c_str())) {
-					if (G::Selectable(T("- (none)"), mod.category.empty())) {
-						emit("_spf_module_category", nlohmann::json{ { "module_id", mod.id }, { "category", "" } });
-					}
-					for (const auto& cat : categories) {
-						if (G::Selectable(cat.c_str(), cat == mod.category)) {
-							emit("_spf_module_category", nlohmann::json{ { "module_id", mod.id }, { "category", cat } });
-						}
-					}
-					G::EndCombo();
-				}
-				G::TableNextColumn();
-				if (G::SmallButton(T("Reload"))) {
-					emit("_spf_reload_module", nlohmann::json{ { "module_id", mod.id } });
-				}
-				if (!mod.path.empty()) {
-					G::SameLine();
-					if (G::SmallButton(T("Edit"))) {
-						ScriptEditor::Get().Open(mod.id, mod.path, mod.entry);
-						// The editor lives in our own overlay (monospace font, multiline input):
-						// from SKSE Menu Framework, open our panel so the editor shows up.
-						if (G::InFramework()) SetOpen(true);
-					}
-					if (G::IsItemHovered()) G::SetTooltip("%s", T("Open the module's script in the built-in editor"));
-				}
-				G::SameLine();
-				if (G::SmallButton(T("Log"))) {
-					OpenModuleLog(mod.id);
-				}
-				if (G::IsItemHovered()) G::SetTooltip("%s", T("What this module logged, the events it received and its errors"));
-				if (!mod.path.empty()) {
-					G::SameLine();
-					G::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.45f, 0.45f, 1.0f));
-					if (G::SmallButton(T("Delete"))) {
-						pendingDeleteId_ = mod.id;
-						G::OpenPopup("spf_delete_module");
-					}
-					G::PopStyleColor();
-					if (G::IsItemHovered()) G::SetTooltip("%s", T("Unload the module and move its folder to the Recycle Bin"));
-					if (G::BeginPopup("spf_delete_module")) {
-						G::Text(T("Delete module '%s'?"), pendingDeleteId_.c_str());
-						G::TextDisabled("%s", mod.path.c_str());
-						G::TextWrapped("%s", T("The folder is moved to the Recycle Bin (under MO2: from the mod it really lives in). You can restore it from there."));
-						if (G::Button(T("Delete"))) {
-							emit("_spf_module_delete", nlohmann::json{ { "module_id", pendingDeleteId_ } });
-							pendingDeleteId_.clear();
-							G::CloseCurrentPopup();
-						}
-						G::SameLine();
-						if (G::Button(T("Cancel"))) {
-							pendingDeleteId_.clear();
-							G::CloseCurrentPopup();
-						}
-						G::EndPopup();
-					}
-				}
-				G::PopID();
-			}
-			G::EndTable();
-		};
-
-		static std::string renameTarget;
-		static char        renameBuf[48] = {};
-		std::vector<std::string> sections(categories.begin(), categories.end());
-		sections.emplace_back();  // uncategorized last
-		for (std::size_t ci = 0; ci < sections.size(); ++ci) {
-			const auto& cat = sections[ci];
-			const bool  isUser = !cat.empty();
-			std::vector<const Runtime::RuntimeModuleSummary*> list;
-			std::size_t total = 0, active = 0;
-			for (const auto& mod : mods) {
-				const bool known = mod.category.empty() || std::find(categories.begin(), categories.end(), mod.category) != categories.end();
-				const auto& modCat = known ? mod.category : std::string{};
-				if (modCat != cat) continue;
-				++total;
-				active += mod.active ? 1 : 0;
-				if (matches(mod)) list.push_back(&mod);
-			}
-			if (!isUser && total == 0) continue;
-			sortMods(list);
-
-			G::PushID(static_cast<int>(ci));
-			const std::string header = std::format("{} ({}/{} {})###spf_cat", isUser ? cat : std::string(T("Uncategorized")), active, total, T("active"));
-			const bool open = G::CollapsingHeader(header.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
-			if (open) {
-				G::Indent(6.0f);
-				if (G::SmallButton(T("Enable all"))) {
-					for (const auto* m : list) {
-						if (!m->enabled) emit("_spf_module_enable", nlohmann::json{ { "module_id", m->id }, { "enable", true } });
-					}
-				}
-				G::SameLine();
-				if (G::SmallButton(T("Disable all"))) {
-					for (const auto* m : list) {
-						if (m->enabled) emit("_spf_module_enable", nlohmann::json{ { "module_id", m->id }, { "enable", false } });
-					}
-				}
-				if (isUser) {
-					G::SameLine();
-					G::TextDisabled("|");
-					G::SameLine();
-					if (G::SmallButton(T("Up"))) emit("_spf_category", nlohmann::json{ { "action", "up" }, { "name", cat } });
-					G::SameLine();
-					if (G::SmallButton(T("Down"))) emit("_spf_category", nlohmann::json{ { "action", "down" }, { "name", cat } });
-					G::SameLine();
-					if (G::SmallButton(T("Rename"))) {
-						renameTarget = cat;
-						std::snprintf(renameBuf, sizeof(renameBuf), "%s", cat.c_str());
-						G::OpenPopup("spf_rename_cat");
-					}
-					G::SameLine();
-					if (G::SmallButton(T("Delete"))) emit("_spf_category", nlohmann::json{ { "action", "remove" }, { "name", cat } });
-					if (G::IsItemHovered()) G::SetTooltip(T("Remove the category; its modules move to Uncategorized."));
-					if (G::BeginPopup("spf_rename_cat")) {
-						G::SetNextItemWidth(200.0f);
-						const bool enter = G::InputText("##rename", renameBuf, sizeof(renameBuf), ImGuiInputTextFlags_EnterReturnsTrue);
-						G::SameLine();
-						if ((G::Button(T("OK")) || enter) && renameBuf[0] != '\0') {
-							emit("_spf_category", nlohmann::json{ { "action", "rename" }, { "name", renameTarget }, { "new_name", std::string(renameBuf) } });
-							G::CloseCurrentPopup();
-						}
-						G::EndPopup();
-					}
-				}
-				if (list.empty()) {
-					G::TextDisabled("%s", total == 0 ? T("No modules. Assign one with the Category column.") : T("No modules match the filter."));
-				} else {
-					drawModuleTable("SPFModulesTable", list);
-				}
-				G::Unindent(6.0f);
-			}
-			G::PopID();
-		}
-
-		G::Spacing();
-		G::Text(T("Registered Mechanics (%zu)"), mechs.size());
-		if (G::BeginTable("SPFMechanicsTable", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
-			G::TableSetupColumn(T("ID"));
-			G::TableSetupColumn(T("Owner"));
-			G::TableSetupColumn(T("State"));
-			G::TableSetupColumn(T("Action"));
-			G::TableHeadersRow();
-
-			for (const auto& mech : mechs) {
-				G::TableNextRow();
-				G::TableNextColumn();
-				G::TextUnformatted(mech.id.c_str());
-				G::TableNextColumn();
-				G::TextUnformatted(mech.owner.c_str());
-				G::TableNextColumn();
-				G::TextUnformatted(mech.enabled ? T("Enabled") : T("Disabled"));
-				G::TableNextColumn();
-				G::PushID(mech.id.c_str());
-				if (G::SmallButton(mech.enabled ? T("Disable") : T("Enable"))) {
-					Engine::EventBridge::GetSingleton()->EmitSyntheticEvent(
-						"_spf_toggle_mechanic",
-						"ui",
-						nlohmann::json{ { "mechanic_id", mech.id }, { "enable", !mech.enabled } });
-				}
-				G::PopID();
-			}
-			G::EndTable();
-		}
-
-		G::Spacing();
-		const std::size_t totalHotkeys = hotkeys.size() + (cfg.uiEnabled ? 1u : 0u);
-		G::Text(T("Registered Hotkeys (%zu)"), totalHotkeys);
-		if (G::BeginTable("SPFHotkeysTable", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
-			G::TableSetupColumn(T("Combo"));
-			G::TableSetupColumn(T("Owner"));
-			G::TableSetupColumn(T("VK"));
-			G::TableSetupColumn(T("Status"));
-			G::TableHeadersRow();
-
-			if (cfg.uiEnabled) {
-				const auto combo = FormatCombo(cfg.uiToggleVk, cfg.uiToggleShift, cfg.uiToggleCtrl, cfg.uiToggleAlt);
-				const bool conflict = countMatches(cfg.uiToggleVk, cfg.uiToggleShift, cfg.uiToggleCtrl, cfg.uiToggleAlt) > 1;
-				G::TableNextRow();
-				G::TableNextColumn();
-				G::TextUnformatted(combo.c_str());
-				G::TableNextColumn();
-				G::TextUnformatted(T("Control Center"));
-				G::TableNextColumn();
-				G::Text(T("0x%02X"), cfg.uiToggleVk);
-				G::TableNextColumn();
-				G::TextColored(
-					conflict ? ImVec4(0.95f, 0.50f, 0.25f, 1.0f) : ImVec4(0.4f, 0.9f, 0.4f, 1.0f),
-					conflict ? T("Conflict!") : T("Active"));
-				G::SameLine();
-				static int  panelKeyIndex = 0;
-				static bool panelShift = false, panelCtrl = false, panelAlt = false;
-				if (G::SmallButton(T("Change##panel_hotkey"))) {
-					panelKeyIndex = 0;
-					for (int ki = 0; ki < static_cast<int>(kEditableKeys.size()); ++ki) {
-						if (kEditableKeys[ki] == cfg.uiToggleVk) panelKeyIndex = ki;
-					}
-					panelShift = cfg.uiToggleShift;
-					panelCtrl = cfg.uiToggleCtrl;
-					panelAlt = cfg.uiToggleAlt;
-					G::OpenPopup("spf_panel_hotkey");
-				}
-				if (G::BeginPopup("spf_panel_hotkey")) {
-					G::TextUnformatted(T("Control Center hotkey"));
-					G::SetNextItemWidth(140.0f);
-					const auto preview = FormatCombo(kEditableKeys[panelKeyIndex], false, false, false);
-					if (G::BeginCombo("##panel_key", preview.c_str(), ImGuiComboFlags_HeightLarge)) {
-						for (int ki = 0; ki < static_cast<int>(kEditableKeys.size()); ++ki) {
-							const auto name = FormatCombo(kEditableKeys[ki], false, false, false);
-							if (G::Selectable(name.c_str(), ki == panelKeyIndex)) panelKeyIndex = ki;
-						}
-						G::EndCombo();
-					}
-					G::Checkbox("Shift##panel", &panelShift);
-					G::SameLine();
-					G::Checkbox("Ctrl##panel", &panelCtrl);
-					G::SameLine();
-					G::Checkbox("Alt##panel", &panelAlt);
-					const auto vk = kEditableKeys[panelKeyIndex];
-					const bool same = vk == cfg.uiToggleVk && panelShift == cfg.uiToggleShift &&
-					                  panelCtrl == cfg.uiToggleCtrl && panelAlt == cfg.uiToggleAlt;
-					if (!same && countMatches(vk, panelShift, panelCtrl, panelAlt) > 0) {
-						G::TextColored(ImVec4(0.95f, 0.50f, 0.25f, 1.0f), "%s", T("Already used by another hotkey!"));
-					}
-					if (G::Button(T("Apply"))) {
-						Core::ConfigManager::GetSingleton()->SetUiToggle(vk, panelShift, panelCtrl, panelAlt, true);
-						G::CloseCurrentPopup();
-					}
-					G::SameLine();
-					if (G::Button(T("Reset to default"))) {
-						const auto ini = Core::ConfigManager::GetSingleton()->ReadIniOnly();
-						Core::ConfigManager::GetSingleton()->SetUiToggle(ini.uiToggleVk, ini.uiToggleShift, ini.uiToggleCtrl, ini.uiToggleAlt, false);
-						G::CloseCurrentPopup();
-					}
-					G::SameLine();
-					if (G::Button(T("Cancel"))) G::CloseCurrentPopup();
-					G::TextDisabled("%s", T("Saved to ui_settings.json; overrides toggle_vk in the INI."));
-					G::EndPopup();
-				}
-			}
-
-			for (const auto& hk : hotkeys) {
-				const auto combo = FormatCombo(hk.vk, hk.shift, hk.ctrl, hk.alt);
-				const bool conflict = countMatches(hk.vk, hk.shift, hk.ctrl, hk.alt) > 1;
-				G::TableNextRow();
-				G::TableNextColumn();
-				G::TextUnformatted(combo.c_str());
-				G::TableNextColumn();
-				G::TextUnformatted(hk.owner.empty() ? "<global>" : hk.owner.c_str());
-				G::TableNextColumn();
-				G::Text(T("0x%02X"), hk.vk);
-				G::TableNextColumn();
-				G::TextColored(
-					conflict ? ImVec4(0.95f, 0.50f, 0.25f, 1.0f) : ImVec4(0.4f, 0.9f, 0.4f, 1.0f),
-					conflict ? T("Conflict!") : T("Active"));
-			}
-			G::EndTable();
-		}
-	}
-
 	namespace
 	{
 		bool ContainsCaseInsensitive(std::string_view a_hay, std::string_view a_needle)
@@ -1686,7 +1261,9 @@ namespace SPF::UI
 
 	void ControlCenter::DrawEventsTab()
 	{
+		G::SetNextItemWidth(Style::Em(22.0f));
 		G::InputText(T("Event Name"), syntheticNameBuf_, sizeof(syntheticNameBuf_));
+		G::SetNextItemWidth(Style::Em(22.0f));
 		G::InputText(T("Payload JSON"), syntheticJsonBuf_, sizeof(syntheticJsonBuf_));
 		if (G::Button(T("Emit Synthetic Event"))) {
 			nlohmann::json payload = nlohmann::json::object();
@@ -1760,10 +1337,10 @@ namespace SPF::UI
 		if (moduleLogModule_.empty() && !ids.empty()) moduleLogModule_ = ids.front();
 
 		G::SetNextItemWidth(220.0f);
-		if (G::BeginCombo(T("Module"), moduleLogModule_.empty() ? "-" : moduleLogModule_.c_str())) {
+		if (G::BeginCombo(T("Script"), moduleLogModule_.empty() ? "-" : tel->NameOfModule(moduleLogModule_).c_str())) {
 			for (const auto& id : ids) {
 				const bool loaded = std::any_of(mods.begin(), mods.end(), [&](const auto& m) { return m.id == id && m.active; });
-				const auto label = loaded ? id : id + "  (" + T("not running") + ")";
+				const auto label = (loaded ? tel->NameOfModule(id) : tel->NameOfModule(id) + "  (" + T("not running") + ")") + "###" + id;
 				if (G::Selectable(label.c_str(), id == moduleLogModule_)) {
 					OpenModuleLog(id);
 				}
@@ -1923,6 +1500,7 @@ namespace SPF::UI
 
 	void ControlCenter::DrawInspectorTab()
 	{
+		G::SetNextItemWidth(Style::Em(8.0f));
 		G::InputText(T("Target FormID (hex)"), inspectorHexBuf_, sizeof(inspectorHexBuf_));
 		G::SameLine();
 		if (G::Button(T("Inspect Player (0x14)"))) {
@@ -2152,7 +1730,7 @@ namespace SPF::UI
 		}
 	}
 
-	void ControlCenter::DrawCustomWidgets(const SurfaceSpec& a_surface, bool a_interactive)
+	void ControlCenter::DrawCustomWidgets(const SurfaceSpec& a_surface, bool a_interactive, bool a_form)
 	{
 		auto emitAction = [&](const WidgetSpec& a_w, nlohmann::json a_value) {
 			CustomUiManager::GetSingleton()->UpdateWidgetValue(a_surface.id, a_w.id, a_value);
@@ -2168,8 +1746,24 @@ namespace SPF::UI
 				});
 		};
 
+		// In a form names stand on the left and controls below each other on the right.
+		const auto* telemetry = Runtime::RuntimeTelemetry::GetSingleton();
+		const float column = a_form ? std::clamp(G::GetContentRegionAvail().x * 0.55f, Style::Em(9.0f), Style::Em(24.0f)) : 0.0f;
+		const auto  place = [&](const char* a_label, float a_width) {
+			if (!a_form) {
+				if (a_width > 0.0f) G::SetNextItemWidth(a_width);
+				return a_label;
+			}
+			Style::FormLabel(a_label, column);
+			G::SetNextItemWidth(std::min(Style::Em(13.0f), G::GetContentRegionAvail().x));
+			return "##value";
+		};
+
 		bool sectionOpen = true;
-		for (const auto& w : a_surface.widgets) {
+		for (const auto& raw : a_surface.widgets) {
+			auto w = raw;
+			w.label = telemetry->ModuleText(a_surface.owner, w.label);
+			w.text = w.kind == "input_text" ? w.text : telemetry->ModuleText(a_surface.owner, w.text);
 			if (w.kind == "collapsing_header") {
 				G::PushID(w.id.c_str());
 				const char* lbl = !w.label.empty() ? w.label.c_str() : (!w.text.empty() ? w.text.c_str() : w.id.c_str());
@@ -2190,7 +1784,8 @@ namespace SPF::UI
 			} else if (w.kind == "same_line") {
 				G::SameLine();
 			} else if (w.kind == "text") {
-				G::TextUnformatted(w.text.c_str());
+				if (a_form) G::TextWrapped("%s", w.text.c_str());
+				else G::TextUnformatted(w.text.c_str());
 			} else if (w.kind == "colored_text") {
 				G::TextColored(ImVec4(w.color[0], w.color[1], w.color[2], w.color[3]), "%s", w.text.c_str());
 			} else if (w.kind == "progress_bar") {
@@ -2211,33 +1806,30 @@ namespace SPF::UI
 				}
 			} else if (a_interactive && w.kind == "slider_float") {
 				float val = w.floatVal;
-				if (w.width > 0.0f) G::SetNextItemWidth(w.width);
 				const char* fmt = w.format.empty() ? "%.2f" : w.format.c_str();
-				if (G::SliderFloat(labelStr, &val, w.minVal, w.maxVal, fmt)) {
+				if (G::SliderFloat(place(labelStr, w.width), &val, w.minVal, w.maxVal, fmt)) {
 					emitAction(w, val);
 				}
 			} else if (a_interactive && w.kind == "slider_int") {
 				int         val = w.intVal;
 				const int   minI = static_cast<int>(w.minVal);
 				const int   maxI = static_cast<int>(w.maxVal);
-				if (w.width > 0.0f) G::SetNextItemWidth(w.width);
-				if (G::SliderInt(labelStr, &val, minI, maxI)) {
+				if (G::SliderInt(place(labelStr, w.width), &val, minI, maxI)) {
 					emitAction(w, val);
 				}
 			} else if (a_interactive && w.kind == "input_text") {
 				std::array<char, 512> buf{};
 				std::snprintf(buf.data(), buf.size(), "%s", w.text.c_str());
-				if (w.width > 0.0f) G::SetNextItemWidth(w.width);
-				if (G::InputText(labelStr, buf.data(), buf.size())) {
+				if (G::InputText(place(labelStr, w.width), buf.data(), buf.size())) {
 					emitAction(w, std::string(buf.data()));
 				}
 			} else if (a_interactive && w.kind == "combo") {
 				int idx = (!w.options.empty())
 					? std::clamp(w.intVal, 0, static_cast<int>(w.options.size()) - 1)
 					: -1;
+				for (auto& option : w.options) option = telemetry->ModuleText(a_surface.owner, option);
 				const char* preview = (idx >= 0) ? w.options[static_cast<std::size_t>(idx)].c_str() : "";
-				if (w.width > 0.0f) G::SetNextItemWidth(w.width);
-				if (G::BeginCombo(labelStr, preview)) {
+				if (G::BeginCombo(place(labelStr, w.width), preview)) {
 					for (int i = 0; i < static_cast<int>(w.options.size()); ++i) {
 						const bool isSel = (i == idx);
 						if (G::Selectable(w.options[static_cast<std::size_t>(i)].c_str(), isSel)) {
@@ -2252,62 +1844,6 @@ namespace SPF::UI
 			}
 			G::PopID();
 		}
-	}
-
-	void ControlCenter::DrawMcmTab()
-	{
-		const auto pages = CustomUiManager::GetSingleton()->SnapshotByKind(SurfaceKind::kMcm);
-		if (pages.empty()) {
-			G::TextDisabled(T("No Python MCM pages registered. Use spf.McmPage(...) in a script module."));
-			return;
-		}
-
-		{
-			std::scoped_lock lk(tabMutex_);
-			if (!wantedMcm_.empty()) selectedMcmId_ = std::exchange(wantedMcm_, {});
-		}
-		bool foundSelected = false;
-		for (const auto& p : pages) {
-			if (p.id == selectedMcmId_) {
-				foundSelected = true;
-				break;
-			}
-		}
-		if (!foundSelected) {
-			selectedMcmId_ = pages.front().id;
-		}
-
-		if (G::BeginChild("SPFMcmList", ImVec2(220.0f, 0.0f), true)) {
-			for (const auto& p : pages) {
-				const bool isSel = (p.id == selectedMcmId_);
-				G::PushID(p.id.c_str());
-				if (G::Selectable(p.title.c_str(), isSel)) {
-					selectedMcmId_ = p.id;
-				}
-				if (!p.owner.empty() && G::IsItemHovered()) {
-					G::SetTooltip(T("Module: %s"), p.owner.c_str());
-				}
-				G::PopID();
-			}
-		}
-		G::EndChild();
-
-		G::SameLine();
-
-		if (G::BeginChild("SPFMcmContent", ImVec2(0.0f, 0.0f), true)) {
-			for (const auto& p : pages) {
-				if (p.id != selectedMcmId_) continue;
-				G::Text("%s", p.title.c_str());
-				if (!p.owner.empty()) {
-					G::SameLine();
-					G::TextDisabled("[%s]", p.owner.c_str());
-				}
-				G::Separator();
-				DrawCustomWidgets(p, true);
-				break;
-			}
-		}
-		G::EndChild();
 	}
 
 	void ControlCenter::DrawHudSurfaces(float a_displayW, float a_displayH, bool a_inMenu, bool a_gamePaused)

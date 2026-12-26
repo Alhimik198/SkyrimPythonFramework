@@ -30,6 +30,7 @@ class InMemoryAiMixin:
         self.held_look = 0
         self.own_move_ago = -1.0
         self.agent_state = "{}"
+        self.module_texts = "{}"
         self.control_center = (False, "")
         self.menu_language = "en"
         self.ray_hit: dict[str, Any] = {}  # laid over a free way
@@ -105,6 +106,9 @@ class InMemoryAiMixin:
 
     def player_own_move_ago(self) -> float:
         return self.own_move_ago
+
+    def publish_module_texts(self, texts_json: str) -> None:
+        self.module_texts = texts_json
 
     def publish_agent_state(self, state_json: str) -> None:
         self.agent_state = state_json

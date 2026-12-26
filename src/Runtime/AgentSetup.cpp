@@ -200,6 +200,16 @@ namespace SPF::Runtime
 		});
 	}
 
+	void AgentSetup::Refresh()
+	{
+		{
+			std::scoped_lock lk(mutex_);
+			if (state_.busy || !state_.ready || ::GetTickCount64() - refreshed_ < 10000) return;
+			refreshed_ = ::GetTickCount64();
+		}
+		std::thread([this] { RefreshApps(); }).detach();
+	}
+
 	void AgentSetup::Check()
 	{
 		Work([this] {

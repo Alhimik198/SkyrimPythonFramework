@@ -4,6 +4,7 @@
 #include "Runtime/AgentSetup.h"
 #include "UI/Localization.h"
 #include "UI/SmfGui.h"
+#include "UI/Style.h"
 
 namespace SPF::UI::AgentTab
 {
@@ -49,7 +50,7 @@ namespace SPF::UI::AgentTab
 
 			G::BeginDisabled(!now.is_object());
 			G::PushStyleColor(ImGuiCol_Button, ImVec4(0.6f, 0.15f, 0.15f, 1.0f));
-			if (G::Button(T("Stop"), ImVec2(120.0f, 0.0f))) Send({ { "action", "stop" } });
+			if (G::Button(T("Stop"), ImVec2(Style::Em(7.0f), 0.0f))) Send({ { "action", "stop" } });
 			G::PopStyleColor();
 			G::EndDisabled();
 			G::SameLine();
@@ -103,6 +104,7 @@ namespace SPF::UI::AgentTab
 		void DrawConnect()
 		{
 			auto*      setup = Runtime::AgentSetup::GetSingleton();
+			setup->Refresh();  // it may have been connected by hand
 			const auto state = setup->GetState();
 			if (!state.ready) {
 				if (state.busy) G::TextColored(kWait, "%s", T("Preparing files..."));
@@ -121,11 +123,12 @@ namespace SPF::UI::AgentTab
 					if (G::Button("Claude Desktop")) setup->ShowExtension();
 					if (G::IsItemHovered()) G::SetTooltip("%s", T("Shows the extension file. Double-click it and press Install."));
 				} else if (app.connected) {
+					G::AlignTextToFramePadding();
 					G::TextColored(kGood, "%s", app.title.c_str());
 					G::SameLine();
 					G::TextUnformatted(T("connected"));
 					G::SameLine();
-					if (G::SmallButton(T("Disconnect"))) setup->Connect(app.id, false);
+					if (G::Button(T("Disconnect"))) setup->Connect(app.id, false);
 				} else if (G::Button(std::format("{} {}", T("Connect"), app.title).c_str())) {
 					setup->Connect(app.id, true);
 				}

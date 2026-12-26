@@ -94,6 +94,10 @@ namespace SPF::Runtime
 
 		void PublishPythonState(const std::string& a_modulesJson, const std::string& a_mechanicsJson, const std::string& a_categoriesJson = "[]");
 		std::vector<std::string>            GetCategories() const;
+		/// Translations that scripts bring along (`module_texts.py`): {module: {English: other}}.
+		void        SetModuleTexts(const std::string& a_json);
+		std::string ModuleText(const std::string& a_module, const std::string& a_english) const;
+		std::string NameOfModule(const std::string& a_module) const;
 		std::vector<RuntimeModuleSummary>   GetModules() const;
 		std::vector<RuntimeMechanicSummary> GetMechanics() const;
 
@@ -115,6 +119,7 @@ namespace SPF::Runtime
 		mutable std::mutex                  stateMutex_;
 		std::vector<RuntimeModuleSummary>   modules_;
 		std::vector<std::string>            categories_;
+		std::unordered_map<std::string, std::unordered_map<std::string, std::string>> texts_;
 		std::vector<RuntimeMechanicSummary> mechanics_;
 
 		mutable std::mutex                                           moduleLogMutex_;

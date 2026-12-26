@@ -370,6 +370,10 @@
 - `register_mechanic(mechanic: 'Mechanic', *, auto_activate: 'bool' = True) -> 'Mechanic'` — Register and optionally activate a Mechanic instance under the current module owner.
 - `registry` — экземпляр `MechanicRegistry` (глобальный синглтон)
 
+## `spf.module_texts`
+
+- `tr(text: 'str', owner: 'str | None' = None) -> 'str'` — The text in the player's language, from `lang/<code>.json` of the calling script.
+
 ## `spf.npc_control`
 
 - **class `NpcAiState`** — What an NPC's AI is doing now, and which controls SPF holds on it.
@@ -660,6 +664,7 @@
   - `clear_all(self) -> 'None'`
   - `clear_owner(self, owner: 'str') -> 'int'`
   - `list_surfaces(self) -> 'list[dict[str, Any]]'`
+  - `reset_page(self, surface_id: 'str') -> 'None'` — The button "Back to defaults" of the Control Center.
 - **class `UiSurface`** — Declarative ImGui surface synchronized with C++ `CustomUiManager`.
   - `bind_storage(self, storage: 'ScopedStorage', *, prefix: 'str' = '') -> 'UiSurface'` — Bind `ScopedStorage` to persist and restore widget states automatically.
   - `button(self, widget_id: 'str', label: 'str', *, width: 'float' = 0.0, height: 'float' = 0.0, on_click: 'UiActionCallback | None' = None) -> 'UiSurface'`
@@ -674,6 +679,7 @@
   - `input_text(self, widget_id: 'str', label: 'str', value: 'str' = '', *, width: 'float' = 0.0, on_change: 'UiActionCallback | None' = None) -> 'UiSurface'`
   - `progress_bar(self, fraction: 'float', *, overlay_text: 'str' = '', width: 'float' = 0.0, height: 'float' = 0.0, widget_id: 'str | None' = None) -> 'UiSurface'`
   - `render(self) -> 'bool'`
+  - `reset(self) -> 'UiSurface'` — Put every setting back to the value the script gave it, as if the player had done it.
   - `same_line(self, *, widget_id: 'str | None' = None) -> 'UiSurface'`
   - `separator(self, *, widget_id: 'str | None' = None) -> 'UiSurface'`
   - `set_widget_value(self, widget_id: 'str', value: 'Any') -> 'bool'`

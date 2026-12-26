@@ -16,6 +16,15 @@ from spf.types import EventContext
 UiActionCallback = Callable[[Any], Any]
 
 
+_VALUE_OF = {
+    "checkbox": "bool_val",
+    "slider_float": "float_val",
+    "slider_int": "int_val",
+    "combo": "int_val",
+    "input_text": "text",
+}
+
+
 class UiSurface:
     """Declarative ImGui surface synchronized with C++ `CustomUiManager`."""
 
@@ -115,6 +124,8 @@ class UiSurface:
         spec: dict[str, Any],
         callback: UiActionCallback | None = None,
     ) -> UiSurface:
+        if (value := _VALUE_OF.get(str(spec.get("kind")))) is not None:
+            spec["default"] = spec.get(value)
         self._hydrate_widget_from_storage(spec)
         self._widgets.append(spec)
         if callback is not None:
@@ -349,6 +360,14 @@ class UiSurface:
             return True
         return False
 
+    def reset(self) -> UiSurface:
+        """Put every setting back to the value the script gave it, as if the player had done it."""
+        for widget in list(self._widgets):
+            if "default" in widget and self.get_widget_value(widget["id"]) != widget["default"]:
+                self._handle_action(str(widget["id"]), widget["default"], str(widget["kind"]))
+        self.update()
+        return self
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "id": self.id,
@@ -553,6 +572,11 @@ class UiManager:
         surf = self._surfaces.get(sid)
         if surf is not None:
             surf.visible = False
+
+    def reset_page(self, surface_id: str) -> None:
+        """The button "Back to defaults" of the Control Center."""
+        if (surface := self._surfaces.get(surface_id)) is not None:
+            surface.reset()
 
     def clear_owner(self, owner: str) -> int:
         to_del = [sid for sid, surf in self._surfaces.items() if surf.owner == owner]

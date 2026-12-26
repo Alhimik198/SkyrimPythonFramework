@@ -420,6 +420,7 @@
        "category",
        "settings",
        "set",
+       "defaults",
        "log",
        "problems"
       ],
@@ -428,10 +429,12 @@
      "tab": {
       "type": "string",
       "enum": [
-       "overview",
        "scripts",
        "ai",
        "settings",
+       "developer",
+       "overview",
+       "performance",
        "events",
        "diagnostics",
        "inspector",
@@ -441,7 +444,7 @@
      },
      "script": {
       "type": "string",
-      "description": "Id or name of a script"
+      "description": "Id or name of a script. With show: opens its card with the settings"
      },
      "page": {
       "type": "string",

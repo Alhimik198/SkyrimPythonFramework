@@ -2,6 +2,8 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- **A new Control Center.** Four tabs instead of eight: Scripts, AI Assistant, Settings, For developers. A script has a card with its switch, description, settings, keys and log in one place. Beside the tabs you see whether everything works. The size of the menu can be changed, and it remembers its place.
+- **Scripts can be translated:** `lang/<code>.json` next to the script, and `spf.tr("...")` for its own messages. Settings have "Back to defaults".
 - **AI Assistant: your own Claude, Codex or Cursor plays Skyrim and writes scripts for it.** Connect a program with one button on the new tab of the Control Center, press Allow once in the game, and it connects by itself from then on. It sees the game with numbers on people and things, walks, talks, trades, fights, works in the SPF menu and creates scripts. The tab shows every action and stops it; a movement key does so too. See `CONNECT_AI_EN.md`.
 - The Control Center starts in the language of the game until another is chosen.
 - **21 more events:** `furniture_use`, `player_cell`, `location_changed`, `weather_changed`, `open_close`, `object_grabbed`, `npc_line`, `tracked_stat`, `item_crafted` and others. Scripts need not ask again and again.

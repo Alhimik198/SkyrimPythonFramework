@@ -10,6 +10,7 @@
 #include "Engine/StolenItems.h"
 #include "Engine/Subtitles.h"
 #include "Engine/WorldFacts.h"
+#include "Runtime/RuntimeTelemetry.h"
 #include "UI/AgentTab.h"
 #include "UI/ControlCenter.h"
 #include "UI/Localization.h"
@@ -478,6 +479,7 @@ namespace SPF::Runtime
 			return SPF::Engine::Observe::RequestScreenshot(std::move(a_name), a_maxWidth, std::move(labels));
 		}, py::arg("name"), py::arg("max_width"), py::arg("labels") = py::list());
 		a_m.def("player_own_move_ago", &SPF::Engine::PlayerControl::OwnMoveAgo);
+		a_m.def("publish_module_texts", [](const std::string& a_json) { SPF::Runtime::RuntimeTelemetry::GetSingleton()->SetModuleTexts(a_json); });
 		a_m.def("publish_agent_state", &SPF::UI::AgentTab::Publish);
 		a_m.def("control_center_show", [](bool a_open, std::string a_tab, std::string a_page) {
 			auto* center = SPF::UI::ControlCenter::GetSingleton();

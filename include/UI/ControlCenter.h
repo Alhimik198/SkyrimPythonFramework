@@ -28,6 +28,14 @@ namespace SPF::UI
 		bool operator==(const HotkeyBinding&) const noexcept = default;
 	};
 
+	struct HotkeyChoice
+	{
+		std::uint32_t vk{ 0 };
+		bool          shift{ false }, ctrl{ false }, alt{ false };
+
+		bool operator==(const HotkeyChoice&) const noexcept = default;
+	};
+
 	class ControlCenter
 	{
 	public:
@@ -46,13 +54,13 @@ namespace SPF::UI
 		void InstallFallbackInputSinkIfNeeded();
 		void InstallSafetyInputSink();
 
-		enum class MenuTab { kOverview, kModules, kAgent, kMcm, kEvents, kDiagnostics, kInspector, kPapyrus, kModuleLog };
+		enum class MenuTab { kScripts, kAgent, kSettings, kDeveloper, kOverview, kPerformance, kEvents, kDiagnostics, kInspector, kPapyrus, kModuleLog };
 		// Draws one Control Center tab inside SKSE Menu Framework (its ImGui context, via SmfGui).
 		void DrawTabInMenuFramework(MenuTab a_tab);
 
 		void SetOpen(bool a_open);
-		// For scripts and AI assistants. An empty tab or page changes nothing.
-		void        ShowTab(std::string a_tab, std::string a_mcmPage);
+		// For scripts and AI assistants. What is empty stays as it is.
+		void        ShowTab(std::string a_tab, std::string a_script);
 		std::string CurrentTab() const;
 		bool IsOpen() const noexcept;
 		bool HasInteractiveUiOpen() const noexcept;
@@ -116,16 +124,28 @@ namespace SPF::UI
 			bool a_gamePaused);
 		void DrawTab(MenuTab a_tab);
 		void DrawOverviewTab();
-		void DrawModulesTab();
-		void DrawLanguageSelector();
-		void DrawMcmTab();
+		void DrawScriptsTab();
+		void DrawScriptGroup(const std::string& a_category, std::vector<const Runtime::RuntimeModuleSummary*> a_list, std::size_t a_total, bool a_filtered);
+		void DrawScriptCard(const Runtime::RuntimeModuleSummary& a_mod);
+		void DrawScriptHotkeys(const Runtime::RuntimeModuleSummary& a_mod);
+		void DrawScriptMenu(const Runtime::RuntimeModuleSummary& a_mod);
+		void DrawPage(const SurfaceSpec& a_page);
+		void DrawSettingsTab();
+		void DrawDeveloperTab();
+		void DrawPerformanceTab();
+		std::string Trouble() const;
+		void        ShowTrouble();
+		void        DrawTrouble();
+		int         HotkeyUses(std::uint32_t a_vk, bool a_shift, bool a_ctrl, bool a_alt) const;
+		int         DrawHotkeyPicker(HotkeyChoice& a_choice, const HotkeyChoice& a_now);
+		void        ApplyScale();  // the size of the menu, when it was changed
 		void DrawEventsTab();
 		void DrawDiagnosticsTab();
 		void DrawInspectorTab();
 		void DrawPapyrusTab();
 		void DrawModuleLogBody();
 		void OpenModuleLog(const std::string& a_module);
-		void DrawCustomWidgets(const SurfaceSpec& a_surface, bool a_interactive);
+		void DrawCustomWidgets(const SurfaceSpec& a_surface, bool a_interactive, bool a_form = false);
 		void DrawHudSurfaces(float a_displayW, float a_displayH, bool a_inMenu, bool a_gamePaused);
 		void DrawStandaloneWindows();
 		void LockGameControls(bool a_lock);
@@ -152,9 +172,11 @@ namespace SPF::UI
 		bool                    wasInteractiveOnFrame_{ false };
 		::ImFont*               monoFont_{ nullptr };
 		std::atomic<bool>       textInputActive_{ false };
-		std::string             selectedMcmId_;
+		std::string             selectedScript_;
+		bool                    scrollToScript_{ false };
+		float                   appliedScale_{ 0.0f };
 		mutable std::mutex      tabMutex_;
-		std::string             tab_, wantedTab_, wantedMcm_;
+		std::string             tab_, wantedTab_, wantedInner_, wantedScript_;
 
 		std::uintptr_t endFrameSite_{ 0 };
 		std::uintptr_t endFrameTrampolineTarget_{ 0 };
@@ -202,7 +224,6 @@ namespace SPF::UI
 		bool                                  moduleLogFollow_{ true };
 		std::uint64_t                         moduleLogLastSeq_{ 0 };
 		std::vector<Runtime::ModuleLogEntry>  moduleLogFrozen_;
-		std::string                           pendingDeleteId_;
 
 		// Papyrus Explorer
 		char                     papyrusScriptBuf_[128]{ "Debug" };

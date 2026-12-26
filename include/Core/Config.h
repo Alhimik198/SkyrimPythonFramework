@@ -46,6 +46,9 @@ namespace SPF::Core
 		// Changes the Control Center hotkey now. a_persist=true saves it to ui_settings.json,
 		// false removes the saved override (the INI value applies again on next start).
 		void SetUiToggle(std::uint32_t a_vk, bool a_shift, bool a_ctrl, bool a_alt, bool a_persist);
+		nlohmann::json GetUiSetting(const std::string& a_key) const;  // ui_settings.json
+		void           SetUiSetting(const std::string& a_key, nlohmann::json a_value);
+		void SetUiScale(float a_scale);  // chosen in the menu, kept in ui_settings.json
 		static std::filesystem::path UiSettingsPath();
 
 	private:

@@ -111,6 +111,8 @@ set(CORE_SOURCES
     src/UI/SmfGui.cpp
     src/UI/SmfPanel.cpp
     src/UI/ScriptEditor.cpp
+    src/UI/ScriptsTab.cpp
+    src/UI/Style.cpp
     src/UI/CustomUiManager.cpp
     src/main.cpp
 )

@@ -21,6 +21,7 @@
 #include "Runtime/PythonRuntime.h"
 #include "SDK/SpfPluginApi.h"
 #include "UI/ControlCenter.h"
+#include "UI/Localization.h"
 #include "UI/SmfPanel.h"
 
 namespace
@@ -194,6 +195,7 @@ namespace
 					SPF::Engine::CombatHook::GetSingleton()->Install();
 				}
 				SPF::Engine::EventBridge::GetSingleton()->EmitLifecycleEvent("data_loaded");
+				SPF::UI::Localization::Get().Load();  // scripts ask for the language before the menu opens
 				SPF::Runtime::PythonRuntime::GetSingleton()->Start();
 				SPF::Runtime::AgentSetup::GetSingleton()->Start();
 				break;

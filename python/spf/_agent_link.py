@@ -425,8 +425,18 @@ def _version() -> str:
     return str(__version__)
 
 
+_LONG = ("code", "text", "find")
+
+
 def _brief(args: dict[str, Any]) -> str:
-    parts = [str(v) if k in ("target", "npc") else f"{k}={v}" for k, v in args.items()]
+    parts = []
+    for key, value in args.items():
+        if key in ("target", "npc"):
+            parts.append(str(value))
+        elif key not in _LONG:
+            parts.append(f"{key}={value}")
+        elif len(str(value)) < 40:
+            parts.append(str(value))
     return " ".join(" ".join(parts).split())[:100]
 
 

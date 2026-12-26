@@ -17,7 +17,19 @@ if TYPE_CHECKING:
     from spf._agent_link import Link
     from spf.hot_reload import ModuleManager
 
-TABS = ("overview", "scripts", "ai", "settings", "events", "diagnostics", "inspector", "papyrus")
+TABS = (
+    "scripts",
+    "ai",
+    "settings",
+    "developer",
+    "overview",
+    "performance",
+    "events",
+    "diagnostics",
+    "inspector",
+    "papyrus",
+)
+"""The last six are inside "developer"."""
 _VALUES = ("checkbox", "slider_float", "slider_int", "input_text", "combo")
 
 
@@ -113,9 +125,11 @@ async def menu(link: Link, args: dict[str, Any]) -> Reply:
     what, backend = str(args["what"]), get_backend()
     manager = _manager()
     if what in ("show", "hide"):
-        tab, page = str(args.get("tab", "")), str(args.get("page", ""))
+        tab, page = str(args.get("tab", "")), str(args.get("script", ""))
         if page:
-            tab, page = "settings", _page(page).id
+            tab, page = "scripts", _known(page)
+        elif args.get("page"):  # settings are on the card of their script
+            tab, page = "scripts", _page(str(args["page"])).owner
         if tab and tab not in TABS:
             raise ValueError(f"tab is one of {', '.join(TABS)}")
         backend.control_center_show(what == "show", tab, page)
@@ -157,6 +171,10 @@ async def menu(link: Link, args: dict[str, Any]) -> Reply:
     if what == "set":
         page = _page(str(args["page"]))
         return Reply(_set(page, str(args["setting"]), args.get("value", True)))
+    if what == "defaults":
+        page = _page(str(args["page"])).reset()
+        lines = filter(None, (_widget_line(page, w) for w in page._widgets))
+        return Reply("Back to defaults:\n" + "\n".join(lines))
     if what == "log":
         read = getattr(backend, "module_log_read", None)
         lines = read(_known(str(args["script"]))) if callable(read) else []

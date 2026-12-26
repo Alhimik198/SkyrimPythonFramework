@@ -80,7 +80,7 @@ def on_load() -> None:
 
 Launch the game and load a save: the greeting will appear, and Shift+F6 will heal the player. If the game is already running, save the file and the module will reload automatically (see [Section 21](#21-hot-reload)).
 
-You can verify that the module loaded in the Control Center (Shift+F5), on the "Modules & Mechanics" tab. Details are logged in `Documents/My Games/Skyrim Special Edition/SKSE/SkyrimPythonFramework.log`.
+You can verify that the module loaded in the Control Center (Shift+F5), on the "Scripts" tab. Details are logged in `Documents/My Games/Skyrim Special Edition/SKSE/SkyrimPythonFramework.log`.
 
 ---
 
@@ -333,7 +333,7 @@ def _c(_ev): ...
 - `throttle_sec` defaults to 0.25 s to protect against key repeat when holding a key down.
 - A registered combo is intercepted and **not passed to the game**. If you bind a key without modifiers (for example, plain `K`), its in-game action will stop working. Prefer Shift/Ctrl/Alt combos.
 - Shift+F5 is reserved by the Control Center (changeable in the UI: Modules tab → "Registered Hotkeys" → "Change", or `toggle_vk` in the INI).
-- To view taken combos: Control Center → "Modules & Mechanics" → "Registered Hotkeys", or call `spf.list_registered_hotkeys()`.
+- To view taken combos: Control Center → "Settings", or call `spf.list_registered_hotkeys()`.
 - The handler receives a `key_down` event with `payload`: `vk`, `scan_code`, `key`, `shift`, `ctrl`, `alt`.
 - Players can rebind hotkeys directly in the Control Center by clicking a combo in the "Hotkeys" column. The override is saved to `module_settings.json` and applied by `on_hotkey` when the module loads, so script code needs no changes. `payload` receives the rebound key, so rely on the decorator instead of comparing `vk` manually.
 
@@ -1410,7 +1410,7 @@ It returns the number of the button, from 0. There may be 1 to 10 buttons; more 
 
 ### Settings Page (MCM)
 
-The page appears in the Control Center under the "Scripts UI / MCM" tab:
+The page appears in the Control Center on the card of the script. The button "Back to defaults" below it restores the values from the code:
 
 ```python
 _cfg = spf.get_global_storage()
@@ -1630,6 +1630,21 @@ def on_load() -> None:
         _init_world()
 ```
 
+### Translating a script
+
+Write the name, the description and the labels of settings in English: every player will cope with it. Put translations next to the script, in `lang/<code>.json`, for example `lang/ru.json`:
+
+```json
+{
+  "Hands Off": "Руки прочь",
+  "Fine, at least (gold)": "Наименьший штраф, золотых"
+}
+```
+
+- The key is the English text word for word, as in `spf_module.json` or in the `McmPage`. The Control Center shows the translation in the language of the menu by itself.
+- Translate your own messages with `spf.tr`: `spf.show_notification(spf.tr("The guard is coming"))`.
+- What the file does not have stays English. Changes in the file are seen within a second, without a restart.
+
 ---
 
 ## 22. Debugging and Control Center
@@ -1638,15 +1653,14 @@ def on_load() -> None:
 
 | Tab | Contents |
 |---|---|
-| Overview | Runtime status, queues, performance counters. |
-| Modules & Mechanics | Modules grouped by category: enable checkbox, status, call counts, errors, timeouts, handler timings (`Avg / Max ms`), hotkeys, category selector, Reload, Edit, **Log** (module log) and **Delete** (remove the module). Filter, sort, create/rename/reorder/delete categories, "Enable all / Disable all" per category. Mechanics (enable/disable). |
-| Scripts UI / MCM | `McmPage` pages. |
-| Events | Recent events and handler statistics. |
-| Diagnostics & Console | Filterable log and Python console (shared namespace with `spf` already imported). |
-| Inspector | Form and reference inspector (under crosshair or by FormID). |
-| Papyrus Explorer | Scripts and functions in the VM. |
+| Scripts | On the left a list by groups with a search. On the right the card of the selected script: the switch, the description, its `McmPage` pages, keys, Log, Edit the code. The "..." button restarts it, moves it to another group or deletes it. The "..." of a group turns it on or off as a whole, renames and moves it. |
+| AI Assistant | Connecting Claude and other AIs, and what they do: [CONNECT_AI_EN.md](CONNECT_AI_EN.md). |
+| Settings | Language, size of the menu, all hotkeys, restarting all scripts. |
+| For developers | State of the runtime, load by scripts, events, the Python console, the inspector, the Papyrus explorer. |
 
-**Module log** (the **Log** button in a module row) is a separate window showing what one module does. Pick the module in the list at the top. It collects:
+To the right of the tabs you see whether everything works. If a script has an error, its name is there, and a click opens its card.
+
+**Log of a script** (the **Log** button on its card) is a separate window showing what one module does. Pick the module in the list at the top. It collects:
 
 - everything the module writes with `spf.log_*` and `print`;
 - every event its handlers received, one line with the fields (`ref_id=0x000A2C94 pos=(...)`);
@@ -1655,9 +1669,9 @@ def on_load() -> None:
 
 Lines are coloured by kind, and each kind can be hidden with its checkbox. There is a text filter, Pause, Follow (scroll with new lines), Clear and Copy (to the clipboard). The last 1000 lines per module are kept until the game is restarted. In SKSE Menu Framework this is the "Module Log" page.
 
-**Deleting a module** (the **Delete** button, with a confirmation). The module is unloaded and its folder is moved to the Windows Recycle Bin, where it can be restored. Under MO2 the real folder inside the mod that holds the script is removed. The module's Control Center settings (enabled, category, remapped hotkeys) are forgotten too. Only a module folder directly inside `PythonScripts` can be deleted.
+**Deleting a script** ("..." → "Delete the script", with a confirmation). The module is unloaded and its folder is moved to the Windows Recycle Bin, where it can be restored. Under MO2 the real folder inside the mod that holds the script is removed. The module's Control Center settings (enabled, category, remapped hotkeys) are forgotten too. Only a module folder directly inside `PythonScripts` can be deleted.
 
-**SKSE Menu Framework.** If SKSE Menu Framework is installed, all of these tabs also appear inside its menu under the **Python Scrolls** section. Your `McmPage` pages show up there automatically ("Scripts UI - MCM" page)—no extra registration required. Differences:
+**SKSE Menu Framework.** If SKSE Menu Framework is installed, all of these tabs also appear inside its menu under the **Python Scrolls** section. Your `McmPage` pages show up there automatically ("Scripts" page)—no extra registration required. Differences:
 
 - the **Edit** button opens our panel with the script editor (close the SMF menu manually afterward);
 - SMF is built against an older Dear ImGui (1.90.8): all widgets listed above work, though custom element colors may render slightly differently;

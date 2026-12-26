@@ -6,7 +6,15 @@ import json
 from pathlib import Path
 from typing import Any
 
-from spf import _agent_link, _self_reload, exports, guard, module_log, sandbox
+from spf import (
+    _agent_link,
+    _self_reload,
+    exports,
+    guard,
+    module_log,
+    module_texts,
+    sandbox,
+)
 from spf._backend import get_backend
 from spf.api import (
     clear_pending_papyrus_futures,
@@ -38,6 +46,7 @@ def _publish_state_snapshot() -> None:
     mechs_json = json.dumps(registry.list_mechanics(), ensure_ascii=False)
     cats_json = json.dumps(_manager.settings.categories if _manager else [], ensure_ascii=False)
     get_backend().publish_runtime_state(mods_json, mechs_json, cats_json)
+    module_texts.refresh(_manager)
 
 
 def _handle_control_event(event: EventContext) -> bool:
@@ -119,6 +128,10 @@ def _handle_control_event(event: EventContext) -> bool:
 
     if event.name == "_spf_python_call":
         exports.handle_call(event.payload)
+        return True
+
+    if event.name == "_spf_page_reset":
+        ui_manager.reset_page(str(event.payload.get("surface_id", "")))
         return True
 
     if _agent_link.handle(event):
@@ -305,6 +318,7 @@ def shutdown() -> None:
         _manager.shutdown()
         _manager = None
     exports.clear_all()
+    module_texts.forget()
     sandbox.uninstall()
     registry.deactivate_all()
     behavior_manager.clear_all()
