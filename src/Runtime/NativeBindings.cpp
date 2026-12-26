@@ -3,6 +3,7 @@
 #include "Core/Config.h"
 #include "Core/Diagnostics.h"
 #include "Core/Paths.h"
+#include "Runtime/AgentSetup.h"
 #include "Core/SessionManager.h"
 #include "Engine/CombatRuleEngine.h"
 #include "Engine/EventBridge.h"
@@ -358,6 +359,11 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 	m.def("module_log_push", [](const std::string& a_module, const std::string& a_kind, const std::string& a_text) {
 		SPF::Runtime::RuntimeTelemetry::GetSingleton()->PushModuleLog(a_module, a_kind, a_text);
 	});
+	m.def("module_log_read", [](const std::string& a_module) {
+		std::vector<std::tuple<std::string, std::string, std::string>> out;
+		for (auto& line : SPF::Runtime::RuntimeTelemetry::GetSingleton()->GetModuleLog(a_module)) out.emplace_back(line.time, line.kind, line.text);
+		return out;
+	});
 	m.def("module_log_clear", [](const std::string& a_module) {
 		SPF::Runtime::RuntimeTelemetry::GetSingleton()->ClearModuleLog(a_module);
 	});
@@ -388,6 +394,7 @@ PYBIND11_MODULE_EXEC(_spf_native, m)
 		d["storage_dir"] = SPF::Core::Paths::PathToUtf8(SPF::Core::Paths::GetStorageDir());
 		d["bundled_python_dir"] = SPF::Core::Paths::PathToUtf8(SPF::Core::Paths::GetBundledPythonDir());
 		d["config_path"] = SPF::Core::Paths::PathToUtf8(SPF::Core::Paths::GetConfigPath());
+		d["agent_dir"] = SPF::Core::Paths::PathToUtf8(SPF::Runtime::AgentSetup::LinkFolder());
 		return d;
 	});
 

@@ -17,6 +17,7 @@
 #include "Papyrus/PythonCall.h"
 #include "Persistence/StorageEngine.h"
 #include "Runtime/PluginRegistry.h"
+#include "Runtime/AgentSetup.h"
 #include "Runtime/PythonRuntime.h"
 #include "SDK/SpfPluginApi.h"
 #include "UI/ControlCenter.h"
@@ -194,6 +195,7 @@ namespace
 				}
 				SPF::Engine::EventBridge::GetSingleton()->EmitLifecycleEvent("data_loaded");
 				SPF::Runtime::PythonRuntime::GetSingleton()->Start();
+				SPF::Runtime::AgentSetup::GetSingleton()->Start();
 				break;
 			}
 

@@ -16,7 +16,8 @@ namespace SPF::Engine::Observe
 		struct Request
 		{
 			std::string   name;
-			std::uint32_t maxWidth{ 0 };
+			std::uint32_t      maxWidth{ 0 };
+			std::vector<Label> labels;
 		};
 
 		std::mutex           g_lock;
@@ -77,6 +78,44 @@ namespace SPF::Engine::Observe
 			return true;
 		}
 
+		constexpr std::uint16_t kDigits[10] = {  // three by five, the top left dot is the highest bit
+			0b111101101101111, 0b010110010010111, 0b111001111100111, 0b111001111001111, 0b101101111001001,
+			0b111100111001111, 0b111100111101111, 0b111001010010010, 0b111101111101111, 0b111101111001111
+		};
+
+		void Fill(Picture& a_to, int a_x, int a_y, int a_w, int a_h, std::uint32_t a_color)
+		{
+			for (int y = std::max(a_y, 0); y < std::min(a_y + a_h, static_cast<int>(a_to.height)); ++y) {
+				for (int x = std::max(a_x, 0); x < std::min(a_x + a_w, static_cast<int>(a_to.width)); ++x) {
+					auto* at = &a_to.bgr[(static_cast<std::size_t>(y) * a_to.width + x) * 3];
+					at[0] = static_cast<std::uint8_t>(a_color);
+					at[1] = static_cast<std::uint8_t>(a_color >> 8);
+					at[2] = static_cast<std::uint8_t>(a_color >> 16);
+				}
+			}
+		}
+
+		void Mark(Picture& a_to, const Request& a_request)
+		{
+			// Drawn before the picture is made smaller, so the dots are as much bigger.
+			const auto wide = a_request.maxWidth ? std::min(a_request.maxWidth, a_to.width) : a_to.width;
+			const int  dot = std::max(1, static_cast<int>(std::lround(2.4 * a_to.width / wide * std::max(wide, 900u) / 1280.0)));
+			for (const auto& label : a_request.labels) {
+				const int n = static_cast<int>(label.digits.size());
+				const int w = (n * 4 + 3) * dot, h = 9 * dot;
+				const int x = static_cast<int>(label.x * a_to.width) - w / 2, y = static_cast<int>(label.y * a_to.height) - h / 2;
+				Fill(a_to, x, y, w, h, label.color);
+				Fill(a_to, x + dot / 2 + 1, y + dot / 2 + 1, w - dot - 2, h - dot - 2, 0);
+				for (int i = 0; i < n; ++i) {
+					const auto digit = label.digits[i] - '0';
+					if (digit < 0 || digit > 9) continue;
+					for (int bit = 0; bit < 15; ++bit) {
+						if (kDigits[digit] >> (14 - bit) & 1) Fill(a_to, x + (2 + i * 4 + bit % 3) * dot, y + (2 + bit / 3) * dot, dot, dot, label.color);
+					}
+				}
+			}
+		}
+
 		std::string Encode(const Picture& a_picture, const std::filesystem::path& a_file, std::uint32_t a_maxWidth, std::uint32_t& a_width, std::uint32_t& a_height)
 		{
 			ComPtr<IWICImagingFactory>    factory;
@@ -124,7 +163,13 @@ namespace SPF::Engine::Observe
 						std::filesystem::create_directories(folder);
 						const auto file = folder / (request.name + ".jpg");
 						const auto part = folder / (request.name + ".part");
-						error = Encode(a_picture, part, request.maxWidth, width, height);
+						if (request.labels.empty()) {
+							error = Encode(a_picture, part, request.maxWidth, width, height);
+						} else {
+							auto marked = a_picture;
+							Mark(marked, request);
+							error = Encode(marked, part, request.maxWidth, width, height);
+						}
 						if (error.empty()) {
 							std::filesystem::rename(part, file);  // a reader never sees half a picture
 							const auto text = file.u8string();
@@ -195,7 +240,7 @@ namespace SPF::Engine::Observe
 		}
 	}
 
-	bool RequestScreenshot(std::string a_name, std::uint32_t a_maxWidth)
+	bool RequestScreenshot(std::string a_name, std::uint32_t a_maxWidth, std::vector<Label> a_labels)
 	{
 		const bool good = !a_name.empty() && a_name.size() <= 64 && std::ranges::all_of(a_name, [](char c) {
 			return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
@@ -203,7 +248,7 @@ namespace SPF::Engine::Observe
 		if (!good || REL::Module::IsVR()) return false;
 		std::scoped_lock lk(g_lock);
 		if (g_requests.size() >= 8) return false;
-		g_requests.push_back({ std::move(a_name), a_maxWidth });
+		g_requests.push_back({ std::move(a_name), a_maxWidth, std::move(a_labels) });
 		g_active.store(true, std::memory_order_release);
 		return true;
 	}

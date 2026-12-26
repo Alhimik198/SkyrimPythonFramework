@@ -5,3 +5,5 @@ __pycache__/
 *.pyc
 .ruff_cache/
 papyrus_index.json
+ai/docs/
+ai/python/

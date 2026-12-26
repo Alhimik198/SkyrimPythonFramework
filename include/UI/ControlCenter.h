@@ -46,11 +46,14 @@ namespace SPF::UI
 		void InstallFallbackInputSinkIfNeeded();
 		void InstallSafetyInputSink();
 
-		enum class MenuTab { kOverview, kModules, kMcm, kEvents, kDiagnostics, kInspector, kPapyrus, kModuleLog };
+		enum class MenuTab { kOverview, kModules, kAgent, kMcm, kEvents, kDiagnostics, kInspector, kPapyrus, kModuleLog };
 		// Draws one Control Center tab inside SKSE Menu Framework (its ImGui context, via SmfGui).
 		void DrawTabInMenuFramework(MenuTab a_tab);
 
 		void SetOpen(bool a_open);
+		// For scripts and AI assistants. An empty tab or page changes nothing.
+		void        ShowTab(std::string a_tab, std::string a_mcmPage);
+		std::string CurrentTab() const;
 		bool IsOpen() const noexcept;
 		bool HasInteractiveUiOpen() const noexcept;
 		void ResetControlsOnLoad();
@@ -111,6 +114,7 @@ namespace SPF::UI
 			bool a_inMainMenu,
 			bool a_inMenu,
 			bool a_gamePaused);
+		void DrawTab(MenuTab a_tab);
 		void DrawOverviewTab();
 		void DrawModulesTab();
 		void DrawLanguageSelector();
@@ -149,6 +153,8 @@ namespace SPF::UI
 		::ImFont*               monoFont_{ nullptr };
 		std::atomic<bool>       textInputActive_{ false };
 		std::string             selectedMcmId_;
+		mutable std::mutex      tabMutex_;
+		std::string             tab_, wantedTab_, wantedMcm_;
 
 		std::uintptr_t endFrameSite_{ 0 };
 		std::uintptr_t endFrameTrampolineTarget_{ 0 };

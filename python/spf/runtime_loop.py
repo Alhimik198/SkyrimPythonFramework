@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from spf import _self_reload, exports, guard, module_log, sandbox
+from spf import _agent_link, _self_reload, exports, guard, module_log, sandbox
 from spf._backend import get_backend
 from spf.api import (
     clear_pending_papyrus_futures,
@@ -121,6 +121,9 @@ def _handle_control_event(event: EventContext) -> bool:
         exports.handle_call(event.payload)
         return True
 
+    if _agent_link.handle(event):
+        return True
+
     if event.name == "_spf_eval":
         code = str(event.payload.get("code", "")).strip()
         if code:
@@ -205,6 +208,7 @@ def bootstrap(scripts_dir: str, settings_dir: str = "") -> None:
     bus._sync_subscriptions()
     _last_state_pub_sec = -1.0
     _publish_state_snapshot()
+    _agent_link.start()
     get_backend().log_info(f"SPF Python bootstrap completed: {loaded} module(s) loaded from {path}")
 
 
@@ -295,6 +299,7 @@ def tick(
 def shutdown() -> None:
     """Cleanly unload all modules, mechanics, timers, tasks, behaviors, UI, and subscriptions."""
     global _manager
+    _agent_link.stop()
     clear_pending_papyrus_futures("SPF runtime shutting down")
     if _manager is not None:
         _manager.shutdown()

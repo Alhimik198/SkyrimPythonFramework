@@ -291,6 +291,32 @@ namespace SPF::Engine::PlayerControl
 		return true;
 	}
 
+	namespace
+	{
+		std::atomic<std::uint64_t> g_ownMove{ 0 };
+	}
+
+	RE::InputEvent* NoteOwnKeys(RE::InputEvent* a_first)
+	{
+		const auto* names = RE::UserEvents::GetSingleton();
+		for (auto* event = a_first; names && event; event = event->next) {
+			const auto* named = event->AsIDEvent();
+			const auto* button = event->AsButtonEvent();
+			if (!named || button && button->Value() == 0.0f) continue;
+			const auto& what = named->QUserEvent();
+			if (what == names->forward || what == names->back || what == names->strafeLeft || what == names->strafeRight || what == names->move) {
+				g_ownMove.store(::GetTickCount64(), std::memory_order_relaxed);
+			}
+		}
+		return a_first;
+	}
+
+	double OwnMoveAgo()
+	{
+		const auto at = g_ownMove.load(std::memory_order_relaxed);
+		return at ? static_cast<double>(::GetTickCount64() - at) / 1000.0 : -1.0;
+	}
+
 	RE::InputEvent* AddKeys(RE::InputEvent* a_first)
 	{
 		if (!g_anyKey.load(std::memory_order_acquire)) return a_first;

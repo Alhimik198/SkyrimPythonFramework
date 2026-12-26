@@ -163,6 +163,9 @@ class InMemoryBackend(InMemoryAiMixin):
     def module_log_push(self, module: str, kind: str, text: str) -> None:
         self.module_logs.setdefault(module, []).append((kind, text))
 
+    def module_log_read(self, module: str) -> list[tuple[str, str, str]]:
+        return [("", kind, text) for kind, text in self.module_logs.get(module, [])]
+
     def module_log_clear(self, module: str) -> None:
         if module:
             self.module_logs.pop(module, None)

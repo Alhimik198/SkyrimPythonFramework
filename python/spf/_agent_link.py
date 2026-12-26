@@ -1,0 +1,493 @@
+"""The AI assistant: programs outside the game play and work in it through here.
+
+An AI program (Claude, Codex, Cursor...) starts `ai/server.py`, which speaks MCP with it and passes
+the calls on through a folder next to the SKSE logs. Files, no port: nothing to open in a firewall,
+and it works the same with any mod manager.
+
+    in/<id>.json     {"id", "key", "client", "tool", "args", "wait"}: a call, deleted when taken
+    out/<id>.json    {"id", "ok", "text", "image"}: its answer, deleted by the server
+    status.json      {"pid", "version", "state"}; its time tells that the game is alive
+
+What the calls do is in `_agent_tools` and `_agent_menu`, who may call in `_agent_access`.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import time
+import traceback
+from collections import deque
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from spf._agent_access import Access
+from spf._backend import get_backend
+from spf.tasks import AsyncTask, task_runner
+from spf.timers import scheduler
+from spf.types import EventContext
+
+OWNER = "spf_ai"
+"""Owner of everything that agents start: tasks, timers, subscriptions, windows."""
+
+_IDLE, _BUSY = 0.25, 0.05  # seconds between two looks into the folder
+_ANSWER_BY = 45.0  # Codex gives a tool 60 s: what lasts longer answers "still running"
+_ASK_FOR = 40.0  # how long a call waits for the player to allow its program
+_ONLINE = 60.0
+
+
+@dataclass(slots=True)
+class Reply:
+    """What an action tells the AI."""
+
+    text: str
+    ok: bool = True
+    image: str = ""
+
+
+@dataclass(slots=True)
+class Job:
+    """A call that runs. `alone`: it moves the player, so there may be only one."""
+
+    id: str
+    client: dict[str, Any]
+    tool: str
+    args: dict[str, Any]
+    alone: bool
+    answer_by: float
+    start: float = field(default_factory=time.monotonic)
+    task: AsyncTask | None = None
+    reply: Reply | None = None
+    answered: bool = False
+    stopped: str = ""  # why it was cut short
+
+    @property
+    def seconds(self) -> float:
+        return time.monotonic() - self.start
+
+
+class Link:
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+        self._in, self._out = folder / "in", folder / "out"
+        for path in (self._in, self._out):
+            path.mkdir(parents=True, exist_ok=True)
+            for old in path.iterdir():  # never run what was left from an earlier game
+                with contextlib.suppress(OSError):
+                    old.unlink()
+        self.access = Access(folder)
+        self.jobs: dict[str, Job] = {}
+        self.finished: deque[Job] = deque(maxlen=8)
+        self._waiting: list[tuple[dict[str, Any], dict[str, Any], float]] = []
+        self.journal: deque[dict[str, Any]] = deque(maxlen=100)
+        self.done = self.failed = 0
+        self._last_call = float("-inf")
+        self._last_client = ""
+        self._status = ""
+        self._beat = float("-inf")
+        self._published = ""
+        self._asking = False
+        self._hud: Any = None
+        self._hud_text = ""
+
+    # -- Files ---------------------------------------------------------------------------------
+
+    def _write(self, path: Path, data: dict[str, Any]) -> None:
+        part = path.with_suffix(".part")
+        try:
+            part.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            os.replace(part, path)
+        except OSError as exc:
+            get_backend().log_warn(f"[ai] cannot write {path.name}: {exc}")
+
+    def answer(self, call_id: str, reply: Reply) -> None:
+        data = {"id": call_id, "ok": reply.ok, "text": reply.text, "image": reply.image}
+        self._write(self._out / f"{call_id}.json", data)
+
+    def heartbeat(self) -> None:
+        now = time.monotonic()
+        backend = get_backend()
+        state = "game" if backend.get_session_info().get("in_game") else "menu"
+        status = json.dumps(
+            {"pid": os.getpid(), "version": _version(), "state": state, "protocol": 1}
+        )
+        path = self.folder / "status.json"
+        if status != self._status:
+            self._status = status
+            self._write(path, json.loads(status))
+        elif now - self._beat >= 2.0:
+            self._beat = now
+            with contextlib.suppress(OSError):
+                os.utime(path)
+
+    # -- Calls ---------------------------------------------------------------------------------
+
+    def poll(self) -> None:
+        """Take new calls, look after the running ones. Returns to itself by a timer."""
+        try:
+            self.heartbeat()
+            for path in sorted(self._in.glob("*.json")):
+                self._take(path)
+            self._let_in()
+            self._look_after()
+            self._publish()
+        except Exception:  # noqa: BLE001 - the assistant must not stop for one bad file
+            get_backend().log_error(f"[ai] {traceback.format_exc()}")
+        busy = self.jobs or time.monotonic() - self._last_call < 20.0
+        scheduler.after(_BUSY if busy else _IDLE, self.poll, owner=OWNER, pause_in_menus=False)
+
+    def _take(self, path: Path) -> None:
+        try:
+            call = json.loads(path.read_text(encoding="utf-8"))
+            path.unlink()
+            call_id = str(call["id"])
+            if not call_id.isalnum():
+                raise ValueError("bad id")
+            call = {
+                "id": call_id,
+                "key": str(call["key"]),
+                "client": str(call.get("client", "")),
+                "tool": str(call["tool"]),
+                "args": dict(call.get("args") or {}),
+                "wait": float(call.get("wait", _ANSWER_BY)),
+            }
+        except PermissionError:
+            return  # still being written: next time
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            get_backend().log_warn(f"[ai] bad call ignored: {exc}")
+            with contextlib.suppress(OSError):
+                path.unlink()
+            return
+        if call["tool"] == "_ping":  # "Test the connection": tells nothing and does nothing
+            return self.answer(call_id, Reply("pong"))
+        if not call["key"]:
+            return self.answer(call_id, Reply("The call has no key.", False))
+        if not self.access.options["enabled"]:
+            text = "The player has turned the assistant off (Control Center, AI Assistant tab)."
+            return self.answer(call_id, Reply(text, False))
+        known = self.access.id_of(call["key"]) in self.access.clients
+        client = self.access.come(call["key"], call["client"])
+        if client["access"] == "allowed":
+            return self._run(call, client)
+        if call["tool"] == "_cancel":
+            return None
+        if not known:
+            get_backend().log_info(f"[ai] {client['title']} asks for access")
+        if client["access"] != "pending":
+            text = (
+                "The player has not allowed this program. Ask them to press Allow in the game: "
+                "Control Center (Shift+F5), AI Assistant tab. Do not retry before that."
+            )
+            return self.answer(call_id, Reply(text, False))
+        self._waiting.append((call, client, time.monotonic() + _ASK_FOR))
+
+    def _let_in(self) -> None:
+        """Calls of programs that the player has not decided about yet."""
+        now, still = time.monotonic(), []
+        for call, client, end in self._waiting:
+            if client["access"] == "allowed":
+                self._run(call, client)
+            elif client["access"] != "pending":
+                self.answer(call["id"], Reply("The player pressed 'Not now'.", False))
+            elif now >= end:
+                text = (
+                    "Waiting for the player's permission: they must press Allow in the game. The "
+                    "question is shown when a save is loaded and no menu is open; it is also in "
+                    "Control Center (Shift+F5), AI Assistant tab. Tell them, then call again."
+                )
+                self.answer(call["id"], Reply(text, False))
+            else:
+                still.append((call, client, end))
+        self._waiting = still
+        if self.access.waiting() and not self._asking:
+            self._asking = True
+            task = task_runner.spawn(self._ask(), owner=OWNER, name="ai.ask", session_bound=False)
+            task.add_done_callback(lambda _: setattr(self, "_asking", False))
+
+    async def _ask(self) -> None:
+        from spf._player_ui import _LOADING, get_ui
+        from spf.question import ask
+        from spf.tasks import sleep
+
+        for client in self.access.waiting():
+            while client["access"] == "pending":
+                ui = get_ui() if get_backend().get_session_info().get("in_game") else None
+                if ui is not None and not ui.is_paused and not ui.is_open(_LOADING):
+                    break
+                await sleep(1.0, pause_in_menus=False)
+            if client["access"] != "pending":
+                continue  # decided in the Control Center meanwhile
+            text = _say(
+                f"{client['title']} wants to play and work in your game.\n\n"
+                "Allow it? You will not be asked again.",
+                f"{client['title']} хочет управлять вашей игрой.\n\n"
+                "Разрешить? Больше спрашивать не будем.",
+            )
+            options = [_say("Allow", "Разрешить"), _say("Not now", "Не сейчас")]
+            button = await ask(text, options, cancel=1)
+            if button == 0:
+                self.access.decide(client["id"], True)
+            elif button is not None and client["access"] == "pending":
+                self.access.later(client)
+
+    def _run(self, call: dict[str, Any], client: dict[str, Any]) -> None:
+        from spf._agent_tools import ACTIONS, ALONE
+
+        self._last_call, self._last_client = time.monotonic(), client["title"]
+        tool, args = call["tool"], call["args"]
+        if tool == "_cancel":  # the AI program gave up on a call
+            job = self.jobs.get(str(args.get("id")))
+            if job is not None and job.client is client:
+                job.answered = True
+                self.stop(job, "cancelled")
+            return
+        action = ACTIONS.get(tool)
+        if action is None:
+            return self.answer(call["id"], Reply(f"No such action: {tool}", False))
+        alone = tool in ALONE
+        note = ""
+        for other in [j for j in self.jobs.values() if alone and j.alone]:
+            if other.client is not client:
+                text = f"Busy: {other.client['title']} controls the player now ({other.tool})."
+                return self.answer(call["id"], Reply(text, False))
+            self.stop(other, "replaced by a new action")
+            note = f"(stopped the previous action: {other.tool})\n"
+        wait = min(max(call["wait"], 0.0), _ANSWER_BY)
+        job = Job(call["id"], client, tool, args, alone, time.monotonic() + wait)
+        self.jobs[job.id] = job
+
+        async def work() -> Reply:
+            try:
+                reply = await action(self, args)
+            except (KeyError, TypeError, ValueError) as exc:
+                hint = "Read the description of the action."
+                return Reply(f"Bad arguments: {type(exc).__name__}: {exc}. {hint}", False)
+            except Exception:  # noqa: BLE001
+                return Reply(traceback.format_exc(limit=-4), False)
+            reply.text = note + reply.text
+            return reply
+
+        job.task = task_runner.spawn(work(), owner=OWNER, name=f"ai.{tool}", session_bound=False)
+        job.task.add_done_callback(lambda task: self._ended(job, task))
+
+    def _ended(self, job: Job, task: AsyncTask) -> None:
+        self.jobs.pop(job.id, None)
+        if isinstance(task.result, Reply):
+            job.reply = task.result
+        else:
+            job.reply = Reply(f"Stopped: {job.stopped or task.error}.", False)
+        self.done += 1
+        self.failed += not job.reply.ok
+        self.finished.append(job)
+        self.journal.append(
+            {
+                "time": time.strftime("%H:%M:%S"),
+                "client": job.client["title"],
+                "tool": job.tool,
+                "args": _brief(job.args),
+                "ok": job.reply.ok,
+                "answer": " ".join(job.reply.text.split())[:120],
+                "full": job.reply.text[:1500],
+                "seconds": round(job.seconds, 1),
+            }
+        )
+        if not job.answered:
+            job.answered = True
+            self.answer(job.id, job.reply)
+
+    def stop(self, job: Job, why: str) -> None:
+        job.stopped = why
+        if job.task is not None:
+            job.task.cancel()
+
+    def stop_all(self, why: str, but: str = "") -> int:
+        """Cut everything short, also what the actions have left running."""
+        jobs = [j for j in self.jobs.values() if j.id != but]
+        for job in jobs:
+            self.stop(job, why)
+        return len(jobs)
+
+    def _look_after(self) -> None:
+        now = time.monotonic()
+        ago = float(get_backend().player_own_move_ago())
+        for job in list(self.jobs.values()):
+            taken = 0.0 <= ago < min(0.6, job.seconds)
+            if job.alone and taken and self.access.options["interrupt"]:
+                self.stop(job, "the player took the movement keys. Ask before you go on")
+            elif not job.answered and now >= job.answer_by:
+                job.answered = True
+                text = (
+                    f"Still running after {job.seconds:.0f} s: {job.tool} {_brief(job.args)}. "
+                    f'spf_wait with job "{job.id}" waits for its end, spf_stop stops it.'
+                )
+                self.answer(job.id, Reply(text))
+
+    # -- What the player sees ------------------------------------------------------------------
+
+    def state(self) -> dict[str, Any]:
+        now = None
+        job = next((j for j in reversed(self.jobs.values()) if j.tool != "spf_wait"), None)
+        if job is not None:
+            text = f"{doing(job.tool)} {_brief(job.args)}"
+            seconds = round(job.seconds)
+            now = {"client": job.client["title"], "text": text, "seconds": seconds}
+        return {
+            **self.access.options,
+            "now": now,
+            "last_client": self._last_client,
+            "last_ago": min(round(time.monotonic() - self._last_call), 9999)
+            if self._last_client
+            else 9999,
+            "clients": list(self.access.clients.values()),
+            "journal": list(self.journal),
+            "done": self.done,
+            "failed": self.failed,
+        }
+
+    def _publish(self) -> None:
+        state = self.state()
+        text = json.dumps(state, ensure_ascii=False)
+        if text != self._published:
+            self._published = text
+            get_backend().publish_agent_state(text)
+        self._show_sign(state)
+
+    def _show_sign(self, state: dict[str, Any]) -> None:
+        from spf.ui import HudPanel
+
+        now, text = state["now"], ""
+        if state["hud"] and state["enabled"]:
+            if now is not None:
+                text = f"{now['client']}: {now['text']}"
+            elif state["last_ago"] < 15:
+                text = f"{state['last_client']}: " + _say("thinks", "думает")
+        if text == self._hud_text:
+            return
+        self._hud_text = text
+        if self._hud is None:
+            self._hud = HudPanel(
+                "spf_ai_sign", owner=OWNER, x=0.5, y=0.015, pivot_x=0.5, hide_when_paused=False
+            )
+        self._hud.clear_widgets()
+        if text:
+            self._hud.colored_text(text[:90], color=(1.0, 0.8, 0.35, 1.0))
+            self._hud.show()
+        else:
+            self._hud.hide()
+
+    # -- The Control Center --------------------------------------------------------------------
+
+    def on_control(self, event: EventContext) -> None:
+        """Buttons of the AI Assistant tab."""
+        at = event.payload
+        action, client = str(at.get("action", "")), str(at.get("id", ""))
+        if action == "stop":
+            self.stop_all("the player pressed Stop")
+            task_runner.clear_owner(OWNER)
+            scheduler.clear_owner(OWNER)
+            scheduler.after(_BUSY, self.poll, owner=OWNER, pause_in_menus=False)
+        elif action in ("allow", "deny"):
+            self.access.decide(client, action == "allow")
+        elif action == "forget":
+            self.access.forget(client)
+        elif action == "option":
+            name, value = str(at.get("name", "")), bool(at.get("value"))
+            self.access.set_option(name, value)
+            if name == "enabled" and not value:
+                self.stop_all("the player turned the assistant off")
+        allowed = {c["id"] for c in self.access.clients.values() if c["access"] == "allowed"}
+        for job in list(self.jobs.values()):
+            if job.client["id"] not in allowed:
+                self.stop(job, "the player took the access away")
+
+
+_link: Link | None = None
+
+
+def _version() -> str:
+    from spf import __version__
+
+    return str(__version__)
+
+
+def _brief(args: dict[str, Any]) -> str:
+    parts = [str(v) if k in ("target", "npc") else f"{k}={v}" for k, v in args.items()]
+    return " ".join(" ".join(parts).split())[:100]
+
+
+_DOING = {
+    "spf_look": ("looks around", "осматривается"),
+    "spf_status": ("looks around", "осматривается"),
+    "spf_go": ("walks to", "идёт:"),
+    "spf_use": ("uses", "использует:"),
+    "spf_talk": ("talks", "разговаривает:"),
+    "spf_fight": ("fights", "сражается:"),
+    "spf_items": ("sorts items", "разбирает вещи:"),
+    "spf_menu": ("works in the SPF menu", "работает в меню SPF:"),
+    "spf_script": ("works on a script", "пишет скрипт:"),
+    "spf_run_python": ("runs code", "выполняет код:"),
+}
+
+
+def doing(tool: str) -> str:
+    return _say(*_DOING.get(tool, (tool.removeprefix("spf_"),) * 2))
+
+
+_russian: bool | None = None
+
+
+def _say(english: str, russian: str) -> str:
+    """In the language of the Control Center, or of the game when none was chosen."""
+    global _russian
+    if _russian is None:
+        root = Path(str(get_backend().get_paths().get("data_root") or "."))
+        code = ""
+        with contextlib.suppress(OSError, ValueError, AttributeError):
+            code = json.loads((root / "ui_settings.json").read_text("utf-8")).get("language", "")
+        if not code:
+            if not get_backend().get_session_info().get("in_game"):
+                return english  # the game answers questions only when a save is loaded
+            code = str(get_backend().get_ini_setting("sLanguage:General") or "")[:2]
+        _russian = code.casefold() == "ru"
+    return russian if _russian else english
+
+
+def get_link() -> Link | None:
+    return _link
+
+
+def start() -> None:
+    """Called at every start of the runtime."""
+    global _link
+    _link = None
+    folder = str(get_backend().get_paths().get("agent_dir") or "")
+    if not folder:
+        return
+    try:
+        _link = Link(Path(folder))
+    except OSError as exc:
+        get_backend().log_error(f"[ai] the assistant is off: {exc}")
+        return
+    _link.poll()
+    get_backend().log_info(f"[ai] waiting for programs in {folder}")
+
+
+def stop() -> None:
+    global _link, _russian
+    if _link is not None:
+        from spf import _agent_tools
+
+        _link.stop_all("SPF was reloaded. Call again")
+        _link.access.save()
+        _agent_tools.forget()
+    _link, _russian = None, None
+
+
+def handle(event: EventContext) -> bool:
+    if event.name != "_spf_agent":
+        return False
+    if _link is not None:
+        _link.on_control(event)
+    return True

@@ -85,5 +85,9 @@ namespace SPF::Engine::PlayerControl
 
 	/// From the hook on the game's input queue: adds the pressed keys to the events of this frame.
 	RE::InputEvent* AddKeys(RE::InputEvent* a_first);
+	/// Before AddKeys, so that only what the person presses is seen. Returns its argument.
+	RE::InputEvent* NoteOwnKeys(RE::InputEvent* a_first);
+	/// Seconds since the person last held a movement key or the stick; negative: not yet.
+	double OwnMoveAgo();
 	void            ForgetKeys();
 }

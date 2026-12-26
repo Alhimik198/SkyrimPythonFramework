@@ -1,0 +1,202 @@
+#include "UI/AgentTab.h"
+
+#include "Engine/EventBridge.h"
+#include "Runtime/AgentSetup.h"
+#include "UI/Localization.h"
+#include "UI/SmfGui.h"
+
+namespace SPF::UI::AgentTab
+{
+	namespace
+	{
+		using json = nlohmann::json;
+		namespace G = SmfGui;
+
+		std::mutex g_lock;
+		json       g_state = json::object();
+
+		constexpr ImVec4 kGood{ 0.35f, 0.9f, 0.45f, 1.0f };
+		constexpr ImVec4 kWait{ 1.0f, 0.75f, 0.3f, 1.0f };
+		constexpr ImVec4 kBad{ 0.95f, 0.4f, 0.35f, 1.0f };
+		constexpr ImVec4 kDim{ 0.6f, 0.6f, 0.6f, 1.0f };
+
+		void Send(json a_payload) { Engine::EventBridge::GetSingleton()->EmitSyntheticEvent("_spf_agent", "ui", std::move(a_payload)); }
+
+		std::string Str(const json& a_from, const char* a_key) { return a_from.is_object() ? a_from.value(a_key, std::string{}) : std::string{}; }
+
+		void Option(const json& a_state, const char* a_key, const char* a_label, const char* a_tip)
+		{
+			bool on = a_state.value(a_key, true);
+			if (G::Checkbox(a_label, &on)) Send({ { "action", "option" }, { "name", a_key }, { "value", on } });
+			if (G::IsItemHovered()) G::SetTooltip("%s", a_tip);
+		}
+
+		void DrawNow(const json& a_state)
+		{
+			const auto now = a_state.contains("now") ? a_state["now"] : json{};
+			const auto last = Str(a_state, "last_client");
+			if (!a_state.value("enabled", true)) {
+				G::TextColored(kBad, "%s", T("The assistant is off."));
+			} else if (now.is_object()) {
+				G::TextColored(kGood, T("%s is in control"), Str(now, "client").c_str());
+				G::SameLine();
+				G::Text("%s  %.0f s", Str(now, "text").c_str(), now.value("seconds", 0.0));
+			} else if (!last.empty() && a_state.value("last_ago", 1e9) < 60.0) {
+				G::TextColored(kGood, T("%s is connected and thinks"), last.c_str());
+			} else {
+				G::TextColored(kDim, "%s", T("Nobody plays now. Write to your AI: \"Look around in Skyrim\"."));
+			}
+
+			G::BeginDisabled(!now.is_object());
+			G::PushStyleColor(ImGuiCol_Button, ImVec4(0.6f, 0.15f, 0.15f, 1.0f));
+			if (G::Button(T("Stop"), ImVec2(120.0f, 0.0f))) Send({ { "action", "stop" } });
+			G::PopStyleColor();
+			G::EndDisabled();
+			G::SameLine();
+			Option(a_state, "enabled", T("Assistant on"), T("Off: no program outside the game can do anything."));
+			G::SameLine();
+			Option(a_state, "hud", T("Sign on the screen"), T("Shows what the AI does while it plays."));
+			G::SameLine();
+			Option(a_state, "interrupt", T("My movement keys stop it"), T("Press a movement key and control is yours again."));
+		}
+
+		void DrawPrograms(const json& a_state)
+		{
+			const auto clients = a_state.contains("clients") ? a_state["clients"] : json::array();
+			if (clients.empty()) {
+				G::TextDisabled("%s", T("No program has asked for access yet."));
+				return;
+			}
+			if (!G::BeginTable("SPFAgents", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) return;
+			G::TableSetupColumn(T("Program"));
+			G::TableSetupColumn(T("Access"));
+			G::TableSetupColumn(T("Last seen"));
+			G::TableSetupColumn("##do");
+			G::TableHeadersRow();
+			for (const auto& c : clients) {
+				const auto id = Str(c, "id");
+				const auto access = Str(c, "access");
+				G::PushID(id.c_str());
+				G::TableNextRow();
+				G::TableNextColumn();
+				G::TextUnformatted(Str(c, "title").c_str());
+				G::TableNextColumn();
+				if (access == "allowed") G::TextColored(kGood, "%s", T("Allowed for good"));
+				else if (access == "pending") G::TextColored(kWait, "%s", T("Asks for access"));
+				else G::TextColored(kBad, "%s", T("Not allowed"));
+				G::TableNextColumn();
+				G::Text("%s  (%d)", Str(c, "last").c_str(), c.value("calls", 0));
+				G::TableNextColumn();
+				if (access != "allowed") {
+					if (G::SmallButton(T("Allow"))) Send({ { "action", "allow" }, { "id", id } });
+					G::SameLine();
+				} else {
+					if (G::SmallButton(T("Revoke"))) Send({ { "action", "deny" }, { "id", id } });
+					G::SameLine();
+				}
+				if (G::SmallButton(T("Forget"))) Send({ { "action", "forget" }, { "id", id } });
+				G::PopID();
+			}
+			G::EndTable();
+		}
+
+		void DrawConnect()
+		{
+			auto*      setup = Runtime::AgentSetup::GetSingleton();
+			const auto state = setup->GetState();
+			if (!state.ready) {
+				if (state.busy) G::TextColored(kWait, "%s", T("Preparing files..."));
+				else G::TextColored(kBad, T("The files are not ready: %s"), state.error.c_str());
+				if (!state.busy && G::Button(T("Try again"))) setup->Start();
+				return;
+			}
+			G::TextWrapped("%s", T("Press a button once. After that the program connects by itself, each time you play."));
+			G::BeginDisabled(state.busy);
+			for (const auto& app : state.apps) {
+				if (!app.found) continue;
+				G::PushID(app.id.c_str());
+				if (app.id == "claude-desktop") {
+					if (G::Button("Claude Desktop")) setup->ShowExtension();
+					if (G::IsItemHovered()) G::SetTooltip("%s", T("Shows the extension file. Double-click it and press Install."));
+				} else if (app.connected) {
+					G::TextColored(kGood, "%s", app.title.c_str());
+					G::SameLine();
+					G::TextUnformatted(T("connected"));
+					G::SameLine();
+					if (G::SmallButton(T("Disconnect"))) setup->Connect(app.id, false);
+				} else if (G::Button(std::format("{} {}", T("Connect"), app.title).c_str())) {
+					setup->Connect(app.id, true);
+				}
+				G::PopID();
+			}
+			if (G::Button(T("Copy the command for Claude Code"))) G::SetClipboardText(setup->Command().c_str());
+			G::SameLine();
+			if (G::Button(T("Copy the settings for other programs"))) G::SetClipboardText(setup->Settings().c_str());
+			G::SameLine();
+			if (G::Button(T("Test the connection"))) setup->Check();
+			G::EndDisabled();
+			if (state.busy) G::TextColored(kWait, "%s", T("Working..."));
+			else if (!state.answer.empty()) G::TextWrapped("%s", state.answer.c_str());
+		}
+
+		void DrawJournal(const json& a_state)
+		{
+			const auto journal = a_state.contains("journal") ? a_state["journal"] : json::array();
+			G::Text(T("Actions: %d, failed: %d"), a_state.value("done", 0), a_state.value("failed", 0));
+			G::SameLine();
+			if (G::SmallButton(T("Copy"))) {
+				std::string all;
+				for (const auto& j : journal) {
+					all += std::format("{} {} {} {} -> {} ({:.1f} s)\n", Str(j, "time"), Str(j, "client"), Str(j, "tool"), Str(j, "args"), Str(j, "answer"), j.value("seconds", 0.0));
+				}
+				G::SetClipboardText(all.c_str());
+			}
+			if (!G::BeginTable("SPFAgentJournal", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp)) return;
+			G::TableSetupScrollFreeze(0, 1);
+			G::TableSetupColumn(T("Time"), ImGuiTableColumnFlags_WidthFixed, 70.0f);
+			G::TableSetupColumn(T("Action"));
+			G::TableSetupColumn(T("Answer"));
+			G::TableSetupColumn(T("Seconds"), ImGuiTableColumnFlags_WidthFixed, 60.0f);
+			G::TableHeadersRow();
+			for (auto it = journal.rbegin(); it != journal.rend(); ++it) {
+				const auto tool = Str(*it, "tool"), args = Str(*it, "args"), answer = Str(*it, "answer");
+				G::TableNextRow();
+				G::TableNextColumn();
+				G::TextUnformatted(Str(*it, "time").c_str());
+				if (G::IsItemHovered()) G::SetTooltip("%s", Str(*it, "client").c_str());
+				G::TableNextColumn();
+				G::Text("%s %s", tool.c_str(), args.c_str());
+				G::TableNextColumn();
+				if (it->value("ok", true)) G::TextUnformatted(answer.c_str());
+				else G::TextColored(kBad, "%s", answer.c_str());
+				if (G::IsItemHovered()) G::SetTooltip("%s", Str(*it, "full").c_str());
+				G::TableNextColumn();
+				G::Text("%.1f", it->value("seconds", 0.0));
+			}
+			G::EndTable();
+		}
+	}
+
+	void Publish(const std::string& a_json)
+	{
+		auto state = json::parse(a_json, nullptr, false);
+		if (!state.is_object()) return;
+		std::scoped_lock lk(g_lock);
+		g_state = std::move(state);
+	}
+
+	void Draw()
+	{
+		json state;
+		{
+			std::scoped_lock lk(g_lock);
+			state = g_state;
+		}
+		DrawNow(state);
+		G::Separator();
+		if (G::CollapsingHeader(T("Programs with access"), ImGuiTreeNodeFlags_DefaultOpen)) DrawPrograms(state);
+		if (G::CollapsingHeader(T("Connect a program"), ImGuiTreeNodeFlags_DefaultOpen)) DrawConnect();
+		G::Separator();
+		DrawJournal(state);
+	}
+}

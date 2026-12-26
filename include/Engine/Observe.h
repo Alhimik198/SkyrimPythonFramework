@@ -51,7 +51,14 @@ namespace SPF::Engine::Observe
 	std::optional<std::vector<float>> GetNavmesh(RE::NiPoint3 a_center, float a_radius);
 
 	/// Asks for a picture of the next frame. The event `screenshot_saved` tells how it went.
-	bool RequestScreenshot(std::string a_name, std::uint32_t a_maxWidth);
+	/// Labels are numbers in small boxes, for pictures that an AI looks at.
+	struct Label
+	{
+		float         x{ 0.0f }, y{ 0.0f };  // 0..1 from the top left corner
+		std::string   digits;
+		std::uint32_t color{ 0xFFFFFF };     // 0xRRGGBB
+	};
+	bool RequestScreenshot(std::string a_name, std::uint32_t a_maxWidth, std::vector<Label> a_labels = {});
 	/// Render thread, just before the frame is shown.
 	void OnFrameReady() noexcept;
 }

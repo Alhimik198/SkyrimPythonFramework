@@ -28,6 +28,9 @@ class InMemoryAiMixin:
         self.nav_path: dict[str, Any] | None = None  # None = a straight way
         self.navmesh: list[float] = []
         self.held_look = 0
+        self.own_move_ago = -1.0
+        self.agent_state = "{}"
+        self.control_center = (False, "")
         self.ray_hit: dict[str, Any] = {}  # laid over a free way
         self.marks: list[dict[str, Any]] = []
         self.hostility: dict[tuple[int, int], bool] = {}
@@ -99,7 +102,19 @@ class InMemoryAiMixin:
     def get_navmesh(self, center: list[float], radius: float) -> list[float] | None:
         return list(self.navmesh)
 
-    def request_screenshot(self, name: str, max_width: int) -> bool:
+    def player_own_move_ago(self) -> float:
+        return self.own_move_ago
+
+    def publish_agent_state(self, state_json: str) -> None:
+        self.agent_state = state_json
+
+    def control_center_show(self, is_open: bool, tab: str = "", page: str = "") -> None:
+        self.control_center = (bool(is_open), tab or self.control_center[1])
+
+    def control_center_state(self) -> tuple[bool, str]:
+        return self.control_center
+
+    def request_screenshot(self, name: str, max_width: int, labels: Any = ()) -> bool:
         return bool(name) and self._record_ai("request_screenshot", name, max_width)
 
     def is_hostile_to_actor(self, actor_id: int, target_id: int) -> bool | None:

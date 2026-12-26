@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
-from spf import _self_reload, exports, guard, module_log, sandbox
+from spf import _agent_link, _self_reload, exports, guard, module_log, sandbox
 from spf.api import clear_pending_papyrus_futures, expire_papyrus_futures, resolve_papyrus_future
 from spf.behaviors import behavior_manager
 from spf.events import bus

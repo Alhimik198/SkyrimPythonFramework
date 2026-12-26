@@ -96,6 +96,7 @@ set(CORE_SOURCES
     src/Papyrus/PapyrusEventHook.cpp
     src/Papyrus/PythonCall.cpp
     src/Persistence/StorageEngine.cpp
+    src/Runtime/AgentSetup.cpp
     src/Runtime/FileWatcher.cpp
     src/Runtime/NativeBindings.cpp
     src/Runtime/ScriptWatchdog.cpp
@@ -104,6 +105,7 @@ set(CORE_SOURCES
     src/Runtime/PythonLoader.cpp
     src/Runtime/PythonRuntime.cpp
     src/Runtime/RuntimeTelemetry.cpp
+    src/UI/AgentTab.cpp
     src/UI/ControlCenter.cpp
     src/UI/Localization.cpp
     src/UI/SmfGui.cpp

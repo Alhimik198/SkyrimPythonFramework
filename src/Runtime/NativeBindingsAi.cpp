@@ -10,6 +10,8 @@
 #include "Engine/StolenItems.h"
 #include "Engine/Subtitles.h"
 #include "Engine/WorldFacts.h"
+#include "UI/AgentTab.h"
+#include "UI/ControlCenter.h"
 
 #pragma warning(push)
 #pragma warning(disable : 4127 4456 4457 4458 4459 4996)
@@ -469,7 +471,22 @@ namespace SPF::Runtime
 			}
 			return res ? py::cast(*res) : py::object(py::none());
 		}, py::arg("center"), py::arg("radius"));
-		a_m.def("request_screenshot", &SPF::Engine::Observe::RequestScreenshot, py::arg("name"), py::arg("max_width"));
+		a_m.def("request_screenshot", [](std::string a_name, std::uint32_t a_maxWidth, const std::vector<std::tuple<float, float, std::string, std::uint32_t>>& a_labels) {
+			std::vector<SPF::Engine::Observe::Label> labels;
+			for (const auto& [x, y, digits, color] : a_labels) labels.push_back({ x, y, digits, color });
+			return SPF::Engine::Observe::RequestScreenshot(std::move(a_name), a_maxWidth, std::move(labels));
+		}, py::arg("name"), py::arg("max_width"), py::arg("labels") = py::list());
+		a_m.def("player_own_move_ago", &SPF::Engine::PlayerControl::OwnMoveAgo);
+		a_m.def("publish_agent_state", &SPF::UI::AgentTab::Publish);
+		a_m.def("control_center_show", [](bool a_open, std::string a_tab, std::string a_page) {
+			auto* center = SPF::UI::ControlCenter::GetSingleton();
+			center->ShowTab(std::move(a_tab), std::move(a_page));
+			center->SetOpen(a_open);
+		}, py::arg("open"), py::arg("tab") = "", py::arg("page") = "");
+		a_m.def("control_center_state", []() {
+			const auto* center = SPF::UI::ControlCenter::GetSingleton();
+			return std::make_pair(center->IsOpen(), center->CurrentTab());
+		});
 
 		namespace Pc = SPF::Engine::PlayerControl;
 		using Released = py::call_guard<SPF::Runtime::WorkerRelease>;

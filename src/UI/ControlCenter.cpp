@@ -7,6 +7,7 @@
 #include "Engine/ProjectileWatcher.h"
 #include "Engine/Question.h"
 #include "Engine/Subtitles.h"
+#include "UI/AgentTab.h"
 #include "UI/ControlCenter.h"
 #include "UI/Localization.h"
 #include "UI/ScriptEditor.h"
@@ -313,6 +314,28 @@ namespace SPF::UI
 		if (switched_) {
 			ImGui::SetCurrentContext(previous_);
 		}
+	}
+
+	namespace
+	{
+		struct TabEntry
+		{
+			std::string_view       id;
+			const char*            label;
+			ControlCenter::MenuTab tab;
+		};
+#define T(a_text) a_text  // names for the language files; translated where they are drawn
+		constexpr std::array kTabs{
+			TabEntry{ "overview", T("Overview"), ControlCenter::MenuTab::kOverview },
+			TabEntry{ "scripts", T("Modules & Mechanics"), ControlCenter::MenuTab::kModules },
+			TabEntry{ "ai", T("AI Assistant"), ControlCenter::MenuTab::kAgent },
+			TabEntry{ "settings", T("Scripts UI / MCM"), ControlCenter::MenuTab::kMcm },
+			TabEntry{ "events", T("Events"), ControlCenter::MenuTab::kEvents },
+			TabEntry{ "diagnostics", T("Diagnostics & Console"), ControlCenter::MenuTab::kDiagnostics },
+			TabEntry{ "inspector", T("Inspector"), ControlCenter::MenuTab::kInspector },
+			TabEntry{ "papyrus", T("Papyrus Explorer"), ControlCenter::MenuTab::kPapyrus }
+		};
+#undef T
 	}
 
 	ControlCenter* ControlCenter::GetSingleton()
@@ -1005,32 +1028,18 @@ namespace SPF::UI
 				if (ImGui::Begin(title.c_str(), &openFlag)) {
 					DrawLanguageSelector();
 					if (ImGui::BeginTabBar("SPFTabs")) {
-						if (ImGui::BeginTabItem(T("Overview"))) {
-							DrawOverviewTab();
-							ImGui::EndTabItem();
+						std::string wanted;
+						{
+							std::scoped_lock lk(tabMutex_);
+							wanted = std::exchange(wantedTab_, {});
 						}
-						if (ImGui::BeginTabItem(T("Modules & Mechanics"))) {
-							DrawModulesTab();
-							ImGui::EndTabItem();
-						}
-						if (ImGui::BeginTabItem(T("Scripts UI / MCM"))) {
-							DrawMcmTab();
-							ImGui::EndTabItem();
-						}
-						if (ImGui::BeginTabItem(T("Events"))) {
-							DrawEventsTab();
-							ImGui::EndTabItem();
-						}
-						if (ImGui::BeginTabItem(T("Diagnostics & Console"))) {
-							DrawDiagnosticsTab();
-							ImGui::EndTabItem();
-						}
-						if (ImGui::BeginTabItem(T("Inspector"))) {
-							DrawInspectorTab();
-							ImGui::EndTabItem();
-						}
-						if (ImGui::BeginTabItem(T("Papyrus Explorer"))) {
-							DrawPapyrusTab();
+						for (const auto& [id, label, tab] : kTabs) {
+							if (!ImGui::BeginTabItem(T(label), nullptr, wanted == id ? ImGuiTabItemFlags_SetSelected : 0)) continue;
+							{
+								std::scoped_lock lk(tabMutex_);
+								tab_ = id;
+							}
+							DrawTab(tab);
 							ImGui::EndTabItem();
 						}
 						ImGui::EndTabBar();
@@ -1074,9 +1083,28 @@ namespace SPF::UI
 	void ControlCenter::DrawTabInMenuFramework(MenuTab a_tab)
 	{
 		G::ScopedFramework fw;
+		DrawTab(a_tab);
+	}
+
+	void ControlCenter::ShowTab(std::string a_tab, std::string a_mcmPage)
+	{
+		std::scoped_lock lk(tabMutex_);
+		if (!a_tab.empty()) wantedTab_ = std::move(a_tab);
+		if (!a_mcmPage.empty()) wantedMcm_ = std::move(a_mcmPage);
+	}
+
+	std::string ControlCenter::CurrentTab() const
+	{
+		std::scoped_lock lk(tabMutex_);
+		return tab_;
+	}
+
+	void ControlCenter::DrawTab(MenuTab a_tab)
+	{
 		switch (a_tab) {
 		case MenuTab::kOverview: DrawOverviewTab(); break;
 		case MenuTab::kModules: DrawModulesTab(); break;
+		case MenuTab::kAgent: AgentTab::Draw(); break;
 		case MenuTab::kMcm: DrawMcmTab(); break;
 		case MenuTab::kEvents: DrawEventsTab(); break;
 		case MenuTab::kDiagnostics: DrawDiagnosticsTab(); break;
@@ -2234,6 +2262,10 @@ namespace SPF::UI
 			return;
 		}
 
+		{
+			std::scoped_lock lk(tabMutex_);
+			if (!wantedMcm_.empty()) selectedMcmId_ = std::exchange(wantedMcm_, {});
+		}
 		bool foundSelected = false;
 		for (const auto& p : pages) {
 			if (p.id == selectedMcmId_) {
@@ -2433,7 +2465,7 @@ namespace SPF::UI
 		auto*      ui = RE::UI::GetSingleton();
 		const bool loading = ui && ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME);
 		if (loading) Engine::PlayerControl::ForgetKeys();
-		RE::InputEvent* const events = Engine::PlayerControl::AddKeys(a_events ? *a_events : nullptr);
+		RE::InputEvent* const events = Engine::PlayerControl::AddKeys(Engine::PlayerControl::NoteOwnKeys(a_events ? *a_events : nullptr));
 
 		const auto send = [a_dispatcher](RE::InputEvent* a_first) {
 			RE::InputEvent* const out[] = { a_first };
