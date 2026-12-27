@@ -323,6 +323,15 @@ from spf.observe import (
     take_film,
     take_screenshot,
 )
+from spf.overlaps import (
+    Overlap,
+    body_overlaps,
+    find_overlaps,
+    highlight,
+    highlight_off,
+    overlaps_near,
+    show_overlaps,
+)
 from spf.plugins import (
     generate_plugin_stubs,
     invoke_plugin_command,
@@ -410,6 +419,13 @@ from spf.ui import HudPanel, McmPage, UiManager, UiSurface, UiWindow, on_ui_acti
 __version__ = "0.1.3"
 
 __all__ = [
+    "Overlap",
+    "body_overlaps",
+    "find_overlaps",
+    "highlight",
+    "highlight_off",
+    "overlaps_near",
+    "show_overlaps",
     "Fault",
     "SpaceThing",
     "Survey",

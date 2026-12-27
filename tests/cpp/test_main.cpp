@@ -2,6 +2,7 @@
 #include "Core/StringUtils.h"
 #include "Engine/CombatRuleEngine.h"
 #include "Engine/ArmIk.h"
+#include "Engine/Overlap.h"
 #include "Engine/PathLine.h"
 #include "Engine/Picture.h"
 #include "Engine/PumpUntil.h"
@@ -594,8 +595,51 @@ namespace
 	}
 }
 
+namespace
+{
+	void TestOverlap()
+	{
+		using namespace SPF::Engine::Overlap;
+		const std::array<Vec, 3> straight{ Vec{ 1, 0, 0 }, Vec{ 0, 1, 0 }, Vec{ 0, 0, 1 } };
+		const auto               close = [](double a, double b) { return std::abs(a - b) < 0.02; };
+		const auto               cube = [&](double x, double y, double z, double half) { return MakeBox({ x, y, z }, straight, { half, half, half }); };
+
+		SPF_CHECK(close(Touch(cube(0, 0, 0, 10), cube(17, 0, 0, 10)).depth, 3.0));
+		SPF_CHECK(Touch(cube(0, 0, 0, 10), cube(21, 0, 0, 10)).depth == 0.0);
+		SPF_CHECK(close(Touch(cube(0, 0, 0, 10), cube(0, 0, 0, 2)).depth, 12.0));  // one inside the other
+		// Far from the middle of the world the answer is the same.
+		SPF_CHECK(close(Touch(cube(170000, -96000, 11000, 10), cube(170017, -96000, 11000, 10)).depth, 3.0));
+
+		// Turned by 45 degrees: a corner reaches farther than a side, and the boxes around them lie.
+		const double             s = std::sqrt(0.5);
+		const std::array<Vec, 3> turned{ Vec{ s, s, 0 }, Vec{ -s, s, 0 }, Vec{ 0, 0, 1 } };
+		SPF_CHECK(close(Touch(MakeBox({ 0, 0, 0 }, turned, { 10, 10, 10 }), cube(22, 0, 0, 10)).depth, 10 * std::sqrt(2.0) - 12));
+		SPF_CHECK(Touch(MakeBox({ 0, 0, 0 }, turned, { 10, 10, 10 }), cube(18, 18, 0, 10)).depth == 0.0);
+
+		// A leg beside a wall, touching it, and with its bone in it.
+		const auto wall = MakeTriangle({ 0, -100, 0 }, { 0, 100, 0 }, { 0, 0, 200 });
+		SPF_CHECK(Touch(MakeCapsule({ 12, 0, 20 }, { 12, 0, 60 }, 10), wall).depth == 0.0);
+		const auto touch = Touch(MakeCapsule({ 6, 0, 20 }, { 6, 0, 60 }, 10), wall);
+		SPF_CHECK(close(touch.depth, 4.0) && std::abs(touch.pos.x) < 4 && touch.pos.z > 19 && touch.pos.z < 61);
+		SPF_CHECK(close(Touch(MakeCapsule({ -3, 0, 30 }, { 40, 0, 30 }, 10), wall).depth, 13.0));
+		SPF_CHECK(Touch(MakeCapsule({ -3, 150, 30 }, { 40, 150, 30 }, 10), wall).depth == 0.0);  // past its edge
+
+		// A hull without a list of edges finds nearly the same as the box it is.
+		std::vector<Vec> corners;
+		for (int i = 0; i < 8; ++i) corners.push_back({ i & 1 ? 10.0 : -10.0, i & 2 ? 10.0 : -10.0, i & 4 ? 10.0 : -10.0 });
+		const auto hull = MakeHull(corners, {});
+		SPF_CHECK(close(Touch(hull, cube(17, 0, 0, 10)).depth, 3.0));
+		SPF_CHECK(std::abs(Touch(MakeBox({ 0, 0, 0 }, turned, { 10, 10, 10 }), MakeHull(MakeBox({ 22, 0, 0 }, straight, { 10, 10, 10 }).points, {})).depth - 2.142) < 0.1);
+		SPF_CHECK(close(Touch(MakeCapsule({ 0, 0, 12 }, { 0, 0, 12 }, 5), hull).depth, 3.0));
+
+		const auto meeting = Meet({ cube(0, 0, 0, 10), cube(100, 0, 0, 10) }, { cube(17, 0, 0, 10), cube(119, 0, 0, 10), cube(500, 0, 0, 10) }, 2.0);
+		SPF_CHECK(meeting.count == 1 && close(meeting.depth, 3.0));  // the second contact is 1 deep
+	}
+}
+
 int main()
 {
+	TestOverlap();
 	TestSavingRules();
 	TestPumpUntil();
 	TestPicture();
@@ -609,6 +653,6 @@ int main()
 	TestHotkeyInput();
 	TestArmIk();
 	TestPathLine();
-	std::cout << "[SPF] All C++ offline unit tests passed (13 suites).\n";
+	std::cout << "[SPF] All C++ offline unit tests passed (14 suites).\n";
 	return 0;
 }

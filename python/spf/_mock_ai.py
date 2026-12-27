@@ -34,6 +34,7 @@ class InMemoryAiMixin:
         self.control_center = (False, "")
         self.menu_language = "en"
         self.ray_hit: dict[str, Any] = {}  # laid over a free way
+        self.overlaps: list[dict[str, Any]] | None = []  # what find_overlaps finds
         self.marks: list[dict[str, Any]] = []
         self.hostility: dict[tuple[int, int], bool] = {}
         self.ui_state: dict[str, Any] = {
@@ -690,6 +691,31 @@ class InMemoryAiMixin:
         self._record_ai("cast_rays", rays, layer)
         free = {"hit": False, "distance": 0.0, "ref_id": 0, "layer": -1, "normal": {}}
         return [{**free, "pos": dict(zip("xyz", r[3:], strict=True)), **self.ray_hit} for r in rays]
+
+    def find_overlaps(
+        self,
+        ref_id: int,
+        center: list[float],
+        radius: float,
+        capsules: list[list[float]],
+        ignore: list[int],
+        min_depth: float,
+    ) -> dict[str, Any] | None:
+        self._record_ai("find_overlaps", ref_id, center, radius, capsules, ignore, min_depth)
+        if self.overlaps is None:
+            return None
+        return {"found": [dict(f) for f in self.overlaps if f["two"] not in ignore], "unread": 0}
+
+    def highlight(self, refs: list[int], color: list[float], seconds: float) -> bool:
+        return self._record_ai("highlight", sorted(refs), color, seconds) and bool(refs)
+
+    def highlight_frame(
+        self, low: list[float], high: list[float], label: str, color: list[float], seconds: float
+    ) -> None:
+        self._record_ai("highlight_frame", low, high, label, color, seconds)
+
+    def highlight_clear(self) -> None:
+        self._record_ai("highlight_clear")
 
     def player_marks(self, refs: list[int]) -> list[dict[str, Any]] | None:
         return [dict(m) for m in self.marks if m["ref_id"] in refs]

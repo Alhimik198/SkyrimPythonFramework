@@ -4,6 +4,7 @@
 #include "Engine/NpcControl.h"
 #include "Engine/PlayerControl.h"
 #include "Engine/PlayerView.h"
+#include "Engine/Highlight.h"
 #include "Engine/ProjectileWatcher.h"
 #include "Engine/Question.h"
 #include "Engine/Subtitles.h"
@@ -1029,6 +1030,7 @@ namespace SPF::UI
 			Localization::Get().BeginFrame();
 			ApplyScale();
 			ImGui::NewFrame();
+			if (!a_inMainMenu && !a_inMenu) Engine::Highlight::DrawFrames();
 
 			DrawHudSurfaces(static_cast<float>(width), static_cast<float>(height), a_inMainMenu || a_inMenu, a_gamePaused);
 			DrawStandaloneWindows();
@@ -1957,7 +1959,7 @@ namespace SPF::UI
 		const bool controlOpen = !inLoadingMenu && self->IsOpen();
 		const bool interactive = !inLoadingMenu && self->HasInteractiveUiOpen();
 		const bool draw = self->draw_.load(std::memory_order_acquire);
-		const bool hasHud = draw && !inLoadingMenu && CustomUiManager::GetSingleton()->HasAnyVisibleHud();
+		const bool hasHud = draw && !inLoadingMenu && (CustomUiManager::GetSingleton()->HasAnyVisibleHud() || Engine::Highlight::HasFrames());
 
 		if (std::exchange(self->wasInteractiveOnFrame_, interactive) != interactive &&
 			self->imguiInitialized_.load(std::memory_order_acquire) &&
@@ -2013,6 +2015,7 @@ namespace SPF::UI
 		Engine::NpcControl::GetSingleton()->OnFrame();
 		Engine::GameApi::OnFrame();
 		Engine::PlayerView::OnFrame();
+		Engine::Highlight::OnFrame();
 		auto* self = GetSingleton();
 		self->MarkDirectInputAlive();
 		ScopedQueueHookGuard guard(self->inQueueHookDepth_);

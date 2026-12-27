@@ -428,6 +428,16 @@
 - `take_film(name: 'str' = '', seconds: 'float' = 5.0, frames: 'int' = 6, *, ahead: 'bool' = False, zoom: 'float' = 1.0, max_width: 'int' = 1440) -> 'Path | None'` — Several moments of the game on one JPEG, each with its time in seconds; None when it failed.
 - `take_screenshot(name: 'str' = '', max_width: 'int' = 1280, *, window: 'bool' = False) -> 'Path | None'` — Save what is on the game's screen as a JPEG and return its path, or None when it failed.
 
+## `spf.overlaps`
+
+- **class `Overlap`** — Two things in each other, by the shapes they collide with.
+- `body_overlaps(place: 'int | Sequence[float] | Vec3', yaw: 'float' = 0.0, pose: 'str' = 'stand', *, min_depth: 'float' = 2.0, ignore: 'Iterable[int]' = ()) -> 'list[Overlap] | None'` — What would be in the body of a person at a place, and how deep; poses as in `body_fits`.
+- `find_overlaps(ref_id: 'int', min_depth: 'float' = 2.0) -> 'list[Overlap] | None'` — What a thing is in, the deepest first. Exact shapes, not rays, so nothing thin slips through.
+- `highlight(refs: 'int | Iterable[int]', color: 'str | Sequence[float]' = 'yellow', seconds: 'float' = 10.0) -> 'bool'` — Paint things in a colour for some time (ten minutes at most); it goes out by itself.
+- `highlight_off() -> 'None'` — Put out all colours and frames now, also those of other scripts.
+- `overlaps_near(place: 'int | Sequence[float] | Vec3', radius: 'float' = 300.0, *, min_depth: 'float' = 4.0, min_share: 'float' = 0.34) -> 'list[Overlap] | None'` — Which things around a place are in each other so much that somebody put them there wrongly.
+- `show_overlaps(found: 'Iterable[Overlap]', seconds: 'float' = 15.0) -> 'None'` — Show overlaps on the screen: the things in yellow and blue, and where they meet a red frame with the depth. The frames are seen through walls and are on pictures and films too.
+
 ## `spf.papyrus`
 
 - `KNOWN_EXTENSIONS = {'SKSE64': ('SKSE', 'StringUtil', 'Input', 'UI', 'ModEvent', 'Math', 'NetImmerse'), "powerofthree's Papyrus Extender": ('PO3_SKSEFunctions', 'PO3_Events_Form', 'PO3_Events_Alias'), 'PapyrusUtil': ('PapyrusUtil', 'StorageUtil', 'JsonUtil', 'MiscUtil', 'ActorUtil', 'ObjectUtil'), 'JContainers': ('JValue', 'JArray', 'JMap', 'JFormMap', 'JIntMap', 'JDB', 'JFormDB', 'JString'), 'ConsoleUtil': ('ConsoleUtil',), 'RaceMenu / NiOverride': ('NiOverride', 'CharGen', 'NetImmerse'), 'MfgFix': ('MfgConsoleFunc',), 'Dynamic Persistent Forms': ('DPF_Functions',), 'Papyrus Ini Manipulator': ('PapyrusIniManipulator',), 'UIExtensions': ('UIExtensions',), "powerofthree's Tweaks": ('PO3_Tweaks',), 'SPF': ('SPF_Bridge',)}`

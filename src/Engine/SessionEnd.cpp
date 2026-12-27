@@ -2,6 +2,7 @@
 
 #include "Engine/ArmReach.h"
 #include "Engine/GameApi.h"
+#include "Engine/Highlight.h"
 #include "Engine/MoreEvents.h"
 #include "Engine/PlayerControl.h"
 #include "Engine/PlayerView.h"
@@ -14,6 +15,7 @@ namespace SPF::Engine
 	{
 		ArmReach::Clear();
 		GameApi::ForgetSession();
+		Highlight::Forget();
 		MoreEvents::ForgetWeather();
 		PlayerControl::ForgetKeys();
 		PlayerView::LetGoAll();

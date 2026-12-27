@@ -7,6 +7,8 @@
 #include "Engine/Observe.h"
 #include "Engine/PlayerControl.h"
 #include "Engine/PlayerView.h"
+#include "Engine/Highlight.h"
+#include "Engine/Shapes.h"
 #include "Engine/Question.h"
 #include "Engine/ItemMoves.h"
 #include "Engine/StolenItems.h"
@@ -705,6 +707,50 @@ namespace SPF::Runtime
 			}
 			return out;
 		});
+		a_m.def("find_overlaps", [](RE::FormID a_ref, std::array<float, 3> a_center, float a_radius, const std::vector<std::array<float, 7>>& a_capsules, std::vector<RE::FormID> a_ignore, float a_minDepth) -> py::object {
+			namespace Shapes = SPF::Engine::Shapes;
+			namespace Overlap = SPF::Engine::Overlap;
+			std::optional<Shapes::Result> res;
+			{
+				SPF::Runtime::WorkerRelease release;
+				if (a_capsules.empty()) {
+					res = Shapes::Find(a_ref, { a_center[0], a_center[1], a_center[2] }, a_radius, a_minDepth);
+				} else {
+					std::vector<Overlap::Piece> capsules;
+					for (const auto& c : a_capsules) capsules.push_back(Overlap::MakeCapsule({ c[0], c[1], c[2] }, { c[3], c[4], c[5] }, c[6]));
+					res = Shapes::FindInCapsules(std::move(capsules), std::move(a_ignore), a_minDepth);
+				}
+			}
+			if (!res) return py::none();
+			const auto point = [](const Overlap::Vec& v) {
+				return PointToDict({ static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z) });
+			};
+			py::list found;
+			for (const auto& f : res->found) {
+				const bool met = f.meeting.count > 0;
+				py::dict   d;
+				d["one"] = f.one;
+				d["part"] = f.part;
+				d["two"] = f.two;
+				d["depth"] = f.meeting.depth;
+				d["share"] = f.share;
+				d["twins"] = f.twins;
+				d["pos"] = point(f.meeting.pos);
+				d["low"] = point(met ? f.meeting.where.low : Overlap::Vec{});
+				d["high"] = point(met ? f.meeting.where.high : Overlap::Vec{});
+				found.append(d);
+			}
+			py::dict out;
+			out["found"] = found;
+			out["unread"] = res->unread;
+			return out;
+		});
+		namespace Light = SPF::Engine::Highlight;
+		a_m.def("highlight", &Light::Paint, Released());
+		a_m.def("highlight_frame", [](std::array<float, 3> a_low, std::array<float, 3> a_high, std::string a_label, std::array<float, 3> a_color, float a_seconds) {
+			Light::AddFrame({ { a_low[0], a_low[1], a_low[2] }, { a_high[0], a_high[1], a_high[2] }, std::move(a_label), a_color }, a_seconds);
+		});
+		a_m.def("highlight_clear", &Light::Clear);
 		a_m.def("player_marks", [](std::vector<RE::FormID> a_refs) -> py::object {
 			std::optional<std::vector<View::Mark>> res;
 			{

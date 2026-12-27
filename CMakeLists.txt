@@ -93,7 +93,10 @@ set(CORE_SOURCES
     src/Engine/Screenshot.cpp
     src/Engine/ProjectileWatcher.cpp
     src/Engine/StolenItems.cpp
+    src/Engine/Highlight.cpp
     src/Engine/ItemMoves.cpp
+    src/Engine/Overlap.cpp
+    src/Engine/Shapes.cpp
     src/Engine/Subtitles.cpp
     src/Engine/WindowShot.cpp
     src/Engine/WorldFacts.cpp
@@ -213,6 +216,7 @@ add_executable(
     spf_unit_tests
     tests/cpp/test_main.cpp
     src/Engine/CombatRuleEngine.cpp
+    src/Engine/Overlap.cpp
     src/Runtime/PluginRegistry.cpp
     src/UI/CustomUiManager.cpp
 )
