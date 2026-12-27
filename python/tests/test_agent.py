@@ -492,3 +492,19 @@ def test_listens_to_the_world_only_while_somebody_asks(link, caller):
     assert _agent_senses.News.watch is None
     assert caller("spf_status")["ok"]
     assert _agent_senses.News.watch is not None
+
+
+def test_a_loading_screen_is_not_a_closed_game(tmp_path, monkeypatch):
+    server = server_module()
+    status = tmp_path / "status.json"
+    status.write_text(json.dumps({"pid": os.getpid(), "state": "game"}), encoding="utf-8")
+    os.utime(status, (time.time() - 60, time.time() - 60))
+    monkeypatch.setattr(server, "link_folder", lambda: tmp_path)
+
+    assert server._program(os.getpid()) and not server._program(0)
+    assert not server.game_loads(tmp_path)  # another program has the number of the game now
+    assert server.Game("a").call("spf_status", {}, patience=0.5)["text"] == server.NOT_RUNNING
+
+    monkeypatch.setattr(server, "_program", lambda pid: "skyrimse.exe")
+    assert server.Game("a").call("spf_status", {}, patience=0.5)["text"] == server.BUSY
+    assert not list((tmp_path / "in").glob("*.json"))  # it does not run later by surprise

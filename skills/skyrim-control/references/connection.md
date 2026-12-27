@@ -26,6 +26,7 @@ A running session sees new tools only after a restart of the AI program. The fir
 | "Skyrim is not running" and there is no `SkyrimSE.exe` | start through SKSE (Mod Organizer) |
 | Process lives, a fresh crash log | the crash reporter holds it: read the log |
 | Process lives, no crash log, just teleported or loaded | loading; wait 20-40 s and call `spf_status` |
+| "Skyrim runs but does not answer" | the same; the call was withdrawn, send it again. Older versions said "not running" here, though the game was only loading |
 | Steady ~0.3 fps, reads give `None` | idle mode: the player is away or the window lost focus. `bAlwaysActive=1` in `[General]` of Skyrim.ini, display sleep off |
 | Only `spf.load_game` works | the main menu. `spf.load_game("<save name without extension>")` works there, other requests time out |
 | "Busy" | another program holds the control: Stop on the AI Assistant tab |

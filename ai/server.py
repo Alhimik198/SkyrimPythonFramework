@@ -43,6 +43,10 @@ NOT_RUNNING = (
     "Skyrim is not running, or SPF is not in it. Ask the player to start the game through SKSE "
     "(with Mod Organizer or Vortex, as usual) and to load a save, then call again."
 )
+BUSY = (
+    "Skyrim runs but does not answer: a long loading screen, or it has frozen. Wait and call "
+    "again; do not start it a second time."
+)
 
 
 # -- The game --------------------------------------------------------------------------------
@@ -88,6 +92,45 @@ def game_state(link: Path | None) -> dict[str, Any] | None:
         return dict(json.loads((link / "status.json").read_text(encoding="utf-8")))
     except (OSError, ValueError):
         return None
+
+
+def _program(pid: int) -> str:
+    """The file name of a running process in small letters, or ""."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD),
+    ]  # fmt: skip
+    process = kernel.OpenProcess(0x1000 | 0x100000, False, pid)  # limited query, synchronize
+    if not process:
+        return ""
+    try:
+        if kernel.WaitForSingleObject(process, 0) == 0:  # it has ended, somebody holds its number
+            return ""
+        size = wintypes.DWORD(1024)
+        name = ctypes.create_unicode_buffer(size.value)
+        if not kernel.QueryFullProcessImageNameW(process, 0, name, ctypes.byref(size)):
+            return ""
+        return name.value.replace("\\", "/").rsplit("/", 1)[-1].casefold()
+    finally:
+        kernel.CloseHandle(process)
+
+
+def game_loads(link: Path | None) -> bool:
+    """The game is there but silent: a long loading screen holds the beat up."""
+    if link is None:
+        return False
+    try:
+        pid = int(json.loads((link / "status.json").read_text(encoding="utf-8"))["pid"])
+        return _program(pid).startswith("skyrim")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
 
 
 _key_lock = threading.Lock()
@@ -142,7 +185,7 @@ class Game:
         patience: float = PATIENCE,
     ) -> dict[str, Any]:
         link = link_folder()
-        if link is None or game_state(link) is None:
+        if link is None or (game_state(link) is None and not game_loads(link)):
             return {"ok": False, "text": NOT_RUNNING}
         call_id = call_id or uuid.uuid4().hex[:12]
         key = my_key(link, self.client)
@@ -164,12 +207,17 @@ class Game:
                     time.sleep(0.02)
                     continue
             if game_state(link) is None:
+                if game_loads(link):
+                    time.sleep(0.3)
+                    continue
                 with contextlib.suppress(OSError):
                     (link / "in" / f"{call_id}.json").unlink()
-                return {"ok": False, "text": "The game has closed, crashed or frozen meanwhile."}
+                return {"ok": False, "text": "The game has closed or crashed meanwhile."}
             time.sleep(0.03)
         with contextlib.suppress(OSError):  # must not run later by surprise
             (link / "in" / f"{call_id}.json").unlink()
+        if game_state(link) is None:
+            return {"ok": False, "text": BUSY}
         return {"ok": False, "text": "No answer from the game in time. See spf_status."}
 
 
