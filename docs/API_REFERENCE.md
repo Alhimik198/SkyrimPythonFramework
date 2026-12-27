@@ -542,6 +542,15 @@
 
 - `ask(text: 'str', options: 'Sequence[str]', *, cancel: 'int | None' = None) -> 'int | None'` — Show a message box with buttons and wait. Returns the number of the button, from 0.
 
+## `spf.space`
+
+- **class `Fault`** — Why a body does not fit: which part of it, what is wrong, and what is in the way.
+- **class `SpaceThing`** — What the rays of a survey met: `ref_id` 0 is the ground or a thing without a reference.
+- **class `Survey`** — A map seen from above. `heights[row][column]`: first row is the farthest ahead, first column the leftmost; above the middle; None is a hole deeper than the map looks.
+  - `text(self) -> 'str'` — The map to read: `.` level, a number the height, `##` a wall, `::` what is
+- `body_fits(place: 'int | Sequence[float] | Vec3', yaw: 'float' = 0.0, pose: 'str' = 'stand', *, ignore: 'Sequence[int]' = ()) -> 'list[Fault] | None'` — What keeps a person from being in a place; an empty list: they fit.
+- `survey(center: 'int | Sequence[float] | Vec3', radius: 'float' = 160.0, *, step: 'float' = 16.0, yaw: 'float' = 0.0, up: 'float' = 110.0, down: 'float' = 200.0, limit: 'int' = 12) -> 'Survey | None'` — Feel a place with rays: heights, walls, drops and what stands there.
+
 ## `spf.stolen`
 
 - **class `StolenItem`** — `owner_form_id` is an NPC (its base form) or a faction; `value` is the price of one.

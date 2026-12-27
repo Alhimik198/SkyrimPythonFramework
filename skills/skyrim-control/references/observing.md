@@ -30,6 +30,8 @@ Subscribe before the act. In a script the decorator `@spf.on("actor_hit")` does 
 
 - `clips(npc)`, `spf.get_node_positions(npc, ["head", "WEAPON"])`, `spf.get_gaze(npc)`, `sit_sleep_state` (0 = standing).
 - `spf.cast_ray(start, end, "sight"|"item"|"body"|"projectile")`: `.ref_id .pos .distance .normal`, false when free. `cast_rays` does many in a frame. Collision layer 57 is a body of the mod Precision.
+- `spf.survey(point, 128, yaw=yaw)`, `print(s.text())`: a plan from above as text, exact where pictures are dark or the camera cannot get. Take it with a picture: the plan tells what and where, the picture how it looks. `step=8` for one spot (radius 64), 16 for a room. `::` is what cannot be reached from the middle: the inside of a wall or another room. It is the shape bodies collide with.
+- `spf.body_fits(point, yaw, "stand"|"sit"|"lean_back"|"lean_on")`: `[]` when a person fits, else what is in which part of the body or which foot has nothing under it; None: no answer. `"sit"` takes the middle of the seat's surface, the others the floor. Check every marker of a mod with it, then look at the plan of those with faults.
 - `spf.find_path`, `spf.get_navmesh(center, radius)`, `spf.get_ground_height(x, y)` (None indoors).
 - `spf.get_recent_sounds(seconds, radius)`: the first call only begins to listen.
 - `has_line_of_sight` and detection flip from second to second: poll for 1-2 s, the first answer about a pair is often "no".
