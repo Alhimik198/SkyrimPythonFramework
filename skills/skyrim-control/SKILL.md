@@ -26,6 +26,7 @@ SPF embeds Python in the game. You reach it by the MCP server `skyrim`: ready ac
 | To judge movement or an animation | `spf_film` with `target` and `zoom` 1.5-2.5; without arguments: what has just happened |
 | Cheap state, "where am I" | `spf_status`, `spf_news` |
 | To walk, use, talk, fight, trade | `spf_go`, `spf_use`, `spf_talk`, `spf_fight`, `spf_items` |
+| An NPC to walk, sit, eat, look and come back | `spf_npc` with a list of steps |
 | A window or a message box | `spf_answer`, `spf_move press` |
 | Several steps in a row, loops, measurements, NPCs, the world | one `spf_run_python` call |
 | To find a function | `spf_help` with English words, before inventing one |

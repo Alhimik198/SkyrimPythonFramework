@@ -65,6 +65,7 @@ Load a save and write to the AI: **"Look around in Skyrim"**. The game will ask 
 - "Sell what I do not need, but keep the weapons."
 - "Find out why this NPC stands still."
 - "What has just happened? Watch the last seconds."
+- "Let Sigurd sit down at a free table, eat and go back."
 - "Watch Hulda and tell me whether her walk jerks."
 - "Make a script: guards greet me when I pass by."
 - "Which scripts are on? Make the fine smaller in the settings."

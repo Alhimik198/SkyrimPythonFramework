@@ -997,6 +997,12 @@ async def greet(npc_id: int) -> None:
 - Проверены в игре на обычных NPC. Разовые: `IdleWave`, `IdleApplaud2`, `IdleSalute`, `IdleSilentBow`, `IdleComeThisWay`, `IdleWipeBrow`, `IdleLaugh`, `IdleCivilWarCheer`, `IdlePointClose`, `IdleGive`, `IdleTake`, `IdlePickup_Ground`, `IdleExamine`, `IdleDrinkPotion`, `IdleCiceroDance1`, `IdleCiceroDance2`, `IdleCiceroDance3`. Длятся до `stop_animation`: `IdleEatingStandingStart`, `IdleDrinkingStandingStart`, `IdleLuteStart`, `IdleFluteStart`, `IdleDrumStart`, `IdleHammerWallEnter`, `IdlePrayCrouchedEnter`, `IdleWarmHandsCrouched`, `IdleHandsBehindBack`, `IdleSitCrossLeggedEnter`, `IdleLayDownEnter`, `IdleCowerEnter`, `IdleStudy`, `IdleNoteRead`.
 - Для сидящих. На стульях и скамьях: `ChairEatingStart`, `ChairDrinkingStart`, `ChairReadingStart`; на барных табуретах: `IdleTableDrinkEnter`, `IdleTablePassOutEnter`. Все длятся до `stop_animation`, NPC остаётся на месте. Жесты вроде `IdleWave` или `IdleApplaud2` поднимут его со стула.
 - Свободно ли место: `await spf.is_seat_free(стул)`. Считаются и те, кто только идёт к нему; скамья свободна, пока на ней есть место. `None` — игра не ответила. Проверяйте прямо перед приказом: в таверне стул занимают за секунды. `await npc.sit_on(стул)` в сцене проверяет сам и сразу отвечает `"occupied"`, а `spf.use_furniture` не проверяет и закончится `stuck`. Кто сидит сейчас: `spf.users_of(стул)`.
+- Найти, куда сесть: `await spf.find_seats(npc_id, 1500, limit=4, at_table=True)` — FormID свободных стульев, скамей и табуретов, ближние первыми, а с `at_table` сначала те, что у стола. Кровати, стойки, котлы и невидимые метки не считаются. Пройдёт ли туда NPC, функция не знает: если `sit_on` вернул `stuck`, берите следующий.
+  ```python
+  for seat in await spf.find_seats(npc.form_id, at_table=True):
+      if await npc.sit_on(seat) == "arrived":
+          break
+  ```
 - Пока NPC держит длящаяся анимация, другую он не примет. `spf.stop_animation(npc_id)` закончит любую: одного `IdleStop` мало, если NPC стоит на коленях, лежит или съёжился. Дальше нужна пауза: около секунды, с земли до 4 секунд. `False` значит, что NPC ещё принимает позу (до 3 секунд) или сидит на мебели: повторите чуть позже. `play_sequence` делает это сама.
 - У NPC анимацию может перебить его ИИ. Поставьте на время `spf.hold_position(npc_id)`.
 - Имена событий у людей и существ разные. Те, что есть только в модах, без этих модов не сработают.

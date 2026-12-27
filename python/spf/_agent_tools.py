@@ -530,6 +530,7 @@ async def _run(args: Args, output: list[str]) -> Reply:
 
 
 from spf import _agent_menu as _menu  # noqa: E402 - it uses what is above
+from spf import _agent_npc as _npc  # noqa: E402
 
 ACTIONS: dict[str, Action] = {
     "spf_status": status,
@@ -539,6 +540,7 @@ ACTIONS: dict[str, Action] = {
     "spf_use": use,
     "spf_talk": talk,
     "spf_fight": fight,
+    "spf_npc": _npc.npc,
     "spf_move": move,
     "spf_items": items,
     "spf_answer": answer,

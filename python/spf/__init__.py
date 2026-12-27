@@ -339,7 +339,7 @@ from spf.plugins import (
     probe_optional_skyrim_plugins,
 )
 from spf.question import ask
-from spf.seats import is_seat_free, users_of
+from spf.seats import find_seats, is_seat_free, users_of
 from spf.space import Fault, SpaceThing, Survey, body_fits, survey
 from spf.stolen import StolenItem, get_stolen_items, give_back_stolen
 from spf.storage import ScopedStorage, get_global_storage, get_save_storage
@@ -420,6 +420,7 @@ from spf.ui import HudPanel, McmPage, UiManager, UiSurface, UiWindow, on_ui_acti
 __version__ = "0.1.3"
 
 __all__ = [
+    "find_seats",
     "is_seat_free",
     "users_of",
     "Overlap",

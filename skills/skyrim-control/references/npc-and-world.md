@@ -27,6 +27,8 @@ spf.override_actor_values(npc, {"Aggression": 0, "SpeedMult": 130}); spf.force_s
 
 ## Scenes
 
+One NPC and plain steps: the action `spf_npc` (`npc`, `steps` of go, sit, eat, drink, read, play, look, face, mood, wait; `then` back or free). It finds the seat, checks, brings the NPC back. Several NPCs that answer each other, or conditions: code, as below. Free seats for code: `await spf.find_seats(npc, at_table=True)`.
+
 `async with spf.borrow_npcs(a, b) as (x, y):` takes both or raises `NpcUnavailable` with a reason, and gives everything back. Inside: `await x.go_to(...)`, `x.look_at(y)`, `await x.face(...)`, `x.mood("happy")`, `await x.perform("IdleApplaud2")`, `await x.say([topics])`, `await x.cast(spell, target)`, `await x.wait(s)` (not `spf.sleep`), `await spf.together(...)`.
 
 ## Animations

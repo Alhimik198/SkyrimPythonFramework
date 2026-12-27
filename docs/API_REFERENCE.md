@@ -554,6 +554,7 @@
 
 ## `spf.seats`
 
+- `find_seats(near: 'int', radius: 'float' = 1500.0, *, limit: 'int' = 4, at_table: 'bool' = False) -> 'list[int]'` — Free chairs, benches and stools around a person or a thing, the nearest first.
 - `is_seat_free(furniture_id: 'int') -> 'bool | None'` — Whether somebody else can still use a piece of furniture. None when the game did not answer.
 - `users_of(furniture_id: 'int') -> 'list[int]'` — Who sits, lies or works on a piece of furniture now, without those on their way to it.
 

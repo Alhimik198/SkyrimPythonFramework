@@ -237,6 +237,80 @@
    }
   },
   {
+   "name": "spf_npc",
+   "title": "Direct an NPC",
+   "description": "Give a person nearby a list of steps, done one after another: walk, sit, eat, drink, read, look, wait. The NPC is borrowed for that time, then goes back where it was and lives its own life. A free seat is found by itself. The player stays free to move meanwhile. A long scene answers \"still running\": spf_wait with the job. spf_stop, or a new order to the same NPC, ends it at once. Sleeping, fighting and quest-bound people refuse, with the reason. Example: npc \"Hulda\", steps [{\"do\": \"sit\"}, {\"do\": \"eat\", \"seconds\": 20}]",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "npc": {
+      "type": "string",
+      "description": "Number from the last picture, a name or part of it (in the language of the game), a FormID like 0x1A66E"
+     },
+     "steps": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 30,
+      "items": {
+       "type": "object",
+       "properties": {
+        "do": {
+         "type": "string",
+         "enum": [
+          "go",
+          "sit",
+          "eat",
+          "drink",
+          "read",
+          "play",
+          "look",
+          "face",
+          "mood",
+          "wait"
+         ],
+         "description": "go: walk to `target`. sit: on `target`, or on the nearest free seat, at a table when a meal follows. eat, drink, read: seated or standing, as the NPC is. play: the animation `name`, such as IdleWave. look: turn the head to `target`, without it look away. face: turn the body. mood: the face, `name`. wait: `seconds`"
+        },
+        "target": {
+         "type": "string",
+         "description": "\"player\", a number from the last picture, a name, a FormID or a point \"x, y, z\""
+        },
+        "name": {
+         "type": "string",
+         "description": "For play an animation; for mood: anger, fear, happy, sad, surprise, puzzled, disgusted"
+        },
+        "seconds": {
+         "type": "number",
+         "description": "How long: eat, drink and read 10 by default, play 4, wait 3; for go the most the way may take, 60"
+        }
+       },
+       "required": [
+        "do"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "then": {
+      "type": "string",
+      "enum": [
+       "back",
+       "free"
+      ],
+      "description": "back (default): return to the place or the seat it had; free: let it go where it is"
+     }
+    },
+    "required": [
+     "npc",
+     "steps"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
    "name": "spf_move",
    "title": "Move the body",
    "description": "Small actions: sneak, stand up, jump, draw or sheathe the weapon, look at something, keep looking at it, press a control of the game.",

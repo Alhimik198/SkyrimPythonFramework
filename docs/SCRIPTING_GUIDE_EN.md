@@ -997,6 +997,12 @@ async def greet(npc_id: int) -> None:
 - Checked in the game on ordinary NPCs. One-shot: `IdleWave`, `IdleApplaud2`, `IdleSalute`, `IdleSilentBow`, `IdleComeThisWay`, `IdleWipeBrow`, `IdleLaugh`, `IdleCivilWarCheer`, `IdlePointClose`, `IdleGive`, `IdleTake`, `IdlePickup_Ground`, `IdleExamine`, `IdleDrinkPotion`, `IdleCiceroDance1`, `IdleCiceroDance2`, `IdleCiceroDance3`. Lasting until `stop_animation`: `IdleEatingStandingStart`, `IdleDrinkingStandingStart`, `IdleLuteStart`, `IdleFluteStart`, `IdleDrumStart`, `IdleHammerWallEnter`, `IdlePrayCrouchedEnter`, `IdleWarmHandsCrouched`, `IdleHandsBehindBack`, `IdleSitCrossLeggedEnter`, `IdleLayDownEnter`, `IdleCowerEnter`, `IdleStudy`, `IdleNoteRead`.
 - For seated NPCs. On chairs and benches: `ChairEatingStart`, `ChairDrinkingStart`, `ChairReadingStart`; on bar stools: `IdleTableDrinkEnter`, `IdleTablePassOutEnter`. All last until `stop_animation`, and the NPC keeps its seat. Gestures such as `IdleWave` or `IdleApplaud2` get it up from the chair.
 - Is there room: `await spf.is_seat_free(chair)`. Those on their way to it count as well; a bench is free while it has a place left. `None`: the game did not answer. Ask right before the order, in an inn a chair is taken within seconds. `await npc.sit_on(chair)` in a scene asks by itself and answers `"occupied"` at once, while `spf.use_furniture` does not ask and ends with `stuck`. Who sits there now: `spf.users_of(chair)`.
+- Find where to sit: `await spf.find_seats(npc_id, 1500, limit=4, at_table=True)` gives the FormIDs of free chairs, benches and stools, the nearest first; with `at_table` those at a table come first. Beds, counters, cooking pots and invisible markers do not count. It does not know whether the NPC can walk there: when `sit_on` returns `stuck`, take the next one.
+  ```python
+  for seat in await spf.find_seats(npc.form_id, at_table=True):
+      if await npc.sit_on(seat) == "arrived":
+          break
+  ```
 - While a lasting animation holds an NPC, it takes no other one. `spf.stop_animation(npc_id)` ends any of them: `IdleStop` alone is not enough for an NPC that kneels, lies or cowers. Then wait: about a second, up to 4 seconds from the ground. `False` means that the NPC is still getting into the pose (up to 3 seconds) or sits on furniture: ask again a little later. `play_sequence` does this itself.
 - An NPC's AI may interrupt the animation. Use `spf.hold_position(npc_id)` meanwhile.
 - People and creatures have different event names. Names that only mods add do not work without those mods.

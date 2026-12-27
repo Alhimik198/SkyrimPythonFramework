@@ -474,7 +474,7 @@ def _version() -> str:
     return str(__version__)
 
 
-_LONG = ("code", "text", "find")
+_LONG = ("code", "text", "find", "steps")
 
 
 def _brief(args: dict[str, Any]) -> str:
@@ -497,6 +497,7 @@ _DOING = {
     "spf_use": ("uses", "использует:"),
     "spf_talk": ("talks", "разговаривает:"),
     "spf_fight": ("fights", "сражается:"),
+    "spf_npc": ("directs", "управляет NPC:"),
     "spf_items": ("sorts items", "разбирает вещи:"),
     "spf_menu": ("works in the SPF menu", "работает в меню SPF:"),
     "spf_script": ("works on a script", "пишет скрипт:"),
