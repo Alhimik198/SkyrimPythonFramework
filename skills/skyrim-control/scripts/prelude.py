@@ -17,6 +17,7 @@ from spf import player as pl
 
 PLAYER = 0x14
 MINE = globals().get("MINE", [])  # everything we spawned, for clean()
+BEFORE = globals().get("BEFORE", {})  # what clean() puts back: "pos", "vanity"
 BACKGROUND_MENUS = (
     "idget",
     "TrueHUD",
@@ -141,6 +142,9 @@ async def view(point, back=250, side=0.6, up=10, facing=0.0, name=None, aim=45):
     """Stand `back` units from a point, turned `side` radians off its `facing`, and look at it.
     With `name` takes a picture (window=True, so windows of mods are on it too)."""
     x, y, z = point
+    if "pos" not in BEFORE:
+        me = spf.get_player()
+        BEFORE["pos"] = (me.cell_name, me.pos.x, me.pos.y, me.pos.z)
     spf.set_position(
         PLAYER, x + math.sin(facing + side) * back, y + math.cos(facing + side) * back, z + up
     )
@@ -148,7 +152,7 @@ async def view(point, back=250, side=0.6, up=10, facing=0.0, name=None, aim=45):
     p = spf.get_player().pos
     pl.look(*angles((p.x, p.y, p.z + 120), (x, y, z + aim)))
     await nap(0.7)
-    return await spf.take_screenshot(name, 0, window=True) if name else None
+    return await shot(name) if name else None
 
 
 async def shot(name, badge=False):
@@ -163,6 +167,7 @@ async def shot(name, badge=False):
 
 async def no_vanity(on=True):
     "The idle camera starts circling after 2 minutes without keys. no_vanity(False) puts it back."
+    BEFORE["vanity"] = on
     await spf.papyrus.script("Utility").SetINIFloat(
         "fAutoVanityModeDelay:Camera", 99999.0 if on else 120.0
     )
@@ -227,17 +232,27 @@ def brave(on=True):
 
 
 async def clean():
-    "Remove what we spawned, let go of the view, close menus, normal speed."
+    """Remove what we spawned, put the player back where view() took them from (same cell only),
+    let go of the view, close menus, normal speed and idle camera. Returns what is still there."""
     pl.stop_looking()
     pl.set_game_speed(1.0)
     for n in MINE:
-        spf.release_npc(n)
+        spf.block_combat(n, 30)  # a hostile dummy must not strike while it is being removed
         spf.delete_reference(n)
-    count = len(MINE)
-    MINE.clear()
+    for _ in range(12):
+        await nap(0.5)
+        left = [hex(n) for n in MINE if spf.get_actor(n) is not None]
+        if not left:
+            break
+    MINE[:] = [int(n, 16) for n in left] if MINE else []
     spf.set_essential(PLAYER, False)
+    if BEFORE.get("vanity"):
+        await no_vanity(False)
     await shut()
-    return count
+    me, was = spf.get_player(), BEFORE.pop("pos", None)
+    if me and was and me.cell_name == was[0]:
+        spf.set_position(PLAYER, *was[1:])
+    return {"left": [hex(n) for n in MINE]}
 
 
 def leave():

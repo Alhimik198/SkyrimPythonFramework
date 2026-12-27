@@ -58,7 +58,7 @@ More of them, by topic: [references/pitfalls.md](references/pitfalls.md). Read i
 
 ## Leaving
 
-`await clean()`, release NPCs, weather and time as they were, no open menus, `spf_say` that you are done. When the world was changed much, load the save instead.
+`print(await clean())`: `left` must be empty, or something you spawned is still in the world. It also puts back the player's place (after `view`) and the idle camera. Then release NPCs, weather and time as they were, no open menus, `spf_say` that you are done. When the world was changed much, load the save instead.
 
 ## References
 

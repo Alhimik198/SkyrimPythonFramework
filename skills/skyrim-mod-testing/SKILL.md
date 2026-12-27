@@ -28,7 +28,7 @@ Stop when the goal is met. Ten small polishings after "good enough" cost more th
 
 | Command | What it does |
 |---|---|
-| `status` | process, SPF state, newest logs and crash. Begin with it |
+| `status` | process, SPF state, six newest logs and crash. Begin with it; for the mod's own log use `log NAME` |
 | `mods WORDS`, `enable MOD`, `disable MOD` | the MO2 list; exact name for the switch |
 | `install MOD FILE... --to SKSE/Plugins` | backup, copy, md5 |
 | `restore BACKUP` | back to what was replaced |
@@ -79,6 +79,7 @@ Then load `prelude.py` again. Details, rules for files and what to do when it do
 - Never close Mod Organizer: it is the user's window.
 - Test settings in memory (an export, a console command) are better than in files: they vanish by themselves.
 - Never save over the user's saves; tests use names `spf_test_*` and are deleted after.
+- Before closing, look whether the person has been playing (`saves`: a save newer than your test; or they are not where your test left them). Then `spf.save_game("spf_test_before")` first, and load that or their newest save at the end.
 - Closing the game loses unsaved play: ask, unless the user (or `local.md`) allowed restarts.
 
 ## Honest results

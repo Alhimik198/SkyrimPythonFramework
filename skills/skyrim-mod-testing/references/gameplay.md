@@ -15,6 +15,13 @@
                   await nap(3); SEEN[key] = state(ref)
                   await view(point, back=190, name=f"case{len(SEEN)}"); print(key, SEEN[key], clips(ref)[:3])
   ```
+  `find` is yours: take the places from the mod's data and match people to them, for example
+  ```python
+  def find(limit=60):                       # marks: [(id, (x, y, z))] from the mod's export or log
+      who = [(r.form_id, (r.pos.x, r.pos.y, r.pos.z)) for r in spf.get_references_in_range(0x14, 3500, 60, actors_only=True) or []]
+      return [(k, p, r) for k, p in marks for r, q in who if math.dist(p, q) < limit]
+  ```
+  Print the export's structure once before using it; option names are in the mod's INI or its source.
 - **Did the mod do it, or the game?** NPCs sit, lean and wander by themselves. Tie each case to the mod's own counter, id or log line.
 - **Combat:** open ground, spawned enemies, `brave()`, events `actor_hit`, `pre_health_damage`, `actor_action`. Compare damage with the mod off, same weapon, same target, several blows, same difficulty.
 - **Animations:** `play_animation`, then `clips()` for the file name, then `spf_film` with `zoom`. T-pose or no motion: Nemesis/Pandora not run, or the wrong skeleton. Try first person, sitting, weapon drawn.
