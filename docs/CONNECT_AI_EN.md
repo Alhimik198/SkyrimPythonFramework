@@ -69,6 +69,12 @@ Load a save and write to the AI: **"Look around in Skyrim"**. The game will ask 
 - "Make a script: guards greet me when I pass by."
 - "Which scripts are on? Make the fine smaller in the settings."
 
+## Skills for Claude
+
+The folder of the mod has ready instructions that teach Claude to use SPF well: `SKSE\Plugins\SkyrimPythonFramework\skills`. `skyrim-control` is about playing, NPCs and scripts, `skyrim-mod-testing` about checking mods in the game. They are optional.
+
+**Claude Code:** copy both folders into `%USERPROFILE%\.claude\skills` and start a new session. **Claude Desktop:** pack `skyrim-control` into a zip and add it in the settings, on the page of skills. Details are in `README.md` there.
+
 ## Who is in control
 
 - While the AI plays, the top of the screen tells what it does. All its actions are listed on the AI Assistant tab.

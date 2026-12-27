@@ -1,0 +1,41 @@
+# Observing: how to prove what happened
+
+Compare **three sources**: what a query says, which events came, what is seen. A `True` alone proves nothing.
+
+## Pictures
+
+- `spf_look`: numbers on people and things. `await spf.take_screenshot("name", 0, window=True)`: full size, with windows of mods; `window=False` leaves out everything drawn over the game by plugins. Exclusive full screen gives no window picture.
+- Files go to `SPF_Screenshots` beside the SKSE logs. The same name replaces the picture; nothing deletes them.
+- `await shot("name")` hides the assistant's own sign first: for pictures meant for people.
+- Many views: take them all in one request, then look at one contact sheet (`sheet.py` of skyrim-mod-testing).
+- Dark scene: `spf.set_game_hour(12)`, not a guess.
+
+## Films
+
+`spf_film target=<npc> zoom=2 seconds=3 frames=9`, or `await spf.take_film("name", 3, 9, ahead=True, zoom=2)` with `pl.keep_looking(npc)`. Up to 12 moments, each with its time. Without `ahead`: the past, 6 s at most, only while recording.
+
+## Events
+
+```python
+with record("actor_hit", "actor_action") as got:      # prelude.py
+    ...                                               # act, wait
+print([(name, p.get("target_id")) for name, p in got])
+```
+
+Subscribe before the act. In a script the decorator `@spf.on("actor_hit")` does it; `spf.on` is not a plain function. Useful ones: `actor_hit combat_state actor_death actor_equip container_changed magic_effect_apply spell_cast menu_open_close mod_event actor_activate quest_stage actor_action furniture_use location_changed open_close npc_line npc_travel_end projectile_impact skill_up key_down game_loaded game_saving`. Fields: `spf_help` "event reference".
+
+`mod_event` shows ModEvents of other plugins; `papyrus:<event>` those of the VM.
+
+## Bodies, space, sounds
+
+- `clips(npc)`, `spf.get_node_positions(npc, ["head", "WEAPON"])`, `spf.get_gaze(npc)`, `sit_sleep_state` (0 = standing).
+- `spf.cast_ray(start, end, "sight"|"item"|"body"|"projectile")`: `.ref_id .pos .distance .normal`, false when free. `cast_rays` does many in a frame. Collision layer 57 is a body of the mod Precision.
+- `spf.find_path`, `spf.get_navmesh(center, radius)`, `spf.get_ground_height(x, y)` (None indoors).
+- `spf.get_recent_sounds(seconds, radius)`: the first call only begins to listen.
+- `has_line_of_sight` and detection flip from second to second: poll for 1-2 s, the first answer about a pair is often "no".
+
+## Numbers
+
+- Take the median of several tries, and a control without the change.
+- Before explaining a number check that the thing moved at all, stood free and was not in a menu, a fight or a scene.
+- Frame times: `frames(5)`. See measuring.md of skyrim-mod-testing.

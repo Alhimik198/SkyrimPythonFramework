@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from tools.build_ai_bundle import stage_ai
+from tools.install_skills import stage_skills
 from tools.prepare_embedded_python import download_embed, stage_spf_layout
 
 VERSION = "0.1.3"
@@ -113,6 +114,9 @@ def deploy_to_mo2_mod(
     if (src_spf / "ai").is_dir():
         shutil.copytree(src_spf / "ai", dst_spf / "ai", dirs_exist_ok=True)
 
+    if (src_spf / "skills").is_dir():
+        shutil.copytree(src_spf / "skills", dst_spf / "skills", dirs_exist_ok=True)
+
     src_python = src_spf / "python"
     if src_python.is_dir():
         shutil.copytree(src_python, dst_spf / "python", dirs_exist_ok=True)
@@ -199,6 +203,9 @@ def build_release_package(
     shutil.copy2(core_dll, spf_dir / core_dll.name)
     if not stage_ai(spf_dir / "ai", embed_python):
         print("WARNING: no python.exe for the AI assistant: pass --embed-python")
+    if (root / "skills").is_dir():
+        stage_skills(spf_dir / "skills", root / "skills")
+        shutil.copy2(root / "skills" / "README.md", spf_dir / "skills" / "README.md")
     for name in LICENSE_FILES:
         if (root / name).is_file():
             shutil.copy2(root / name, spf_dir / name)
