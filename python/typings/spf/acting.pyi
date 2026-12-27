@@ -31,6 +31,7 @@ from spf.npc_control import (
     use_magic,
 )
 from spf.observe import get_active_clips, get_node_positions, get_recent_sounds
+from spf.seats import is_seat_free, users_of
 from spf.tasks import sleep, wait_for_event
 from spf.types import PLAYER_FORM_ID, SIT_SLEEP_SITTING, ActorSnapshot, EventContext, Vec3
 

@@ -39,6 +39,7 @@ from spf.npc_control import (
     use_magic,
 )
 from spf.observe import get_active_clips, get_node_positions, get_recent_sounds
+from spf.seats import is_seat_free, users_of
 from spf.tasks import sleep, wait_for_event
 from spf.types import PLAYER_FORM_ID, SIT_SLEEP_SITTING, ActorSnapshot, EventContext, Vec3
 
@@ -251,11 +252,20 @@ class BorrowedNpc:
             last = (now.pos.x, now.pos.y)
 
     async def sit_on(self, furniture: int, *, timeout: float = 45.0) -> str:
-        """Walk to a chair, a bed or a workbench and use it. Returns the same as `go_to`."""
+        """Walk to a chair, a bed or a workbench and use it.
+
+        Returns the same as `go_to`, and "occupied" at once when no place is left there.
+        """
+        self.check()
+        if self.form_id not in users_of(furniture) and await is_seat_free(furniture) is False:
+            return "occupied"
         self.check()
         if not use_furniture(self.form_id, furniture, timeout=timeout):
             return "refused"
-        return await self._result("npc_travel_end", timeout + 5.0)
+        result = await self._result("npc_travel_end", timeout + 5.0)
+        # Somebody was faster: the game only says that the NPC did not get there.
+        others = result == "stuck" and set(users_of(furniture)) - {self.form_id}
+        return "occupied" if others and await is_seat_free(furniture) is False else result
 
     async def face(self, target: int | Sequence[float]) -> None:
         """Turn the whole body there. Seated NPCs stay as they are: use `look_at` for them."""

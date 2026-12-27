@@ -19,7 +19,7 @@
   - `mood(self, name: 'str | None', strength: 'float' = 0.8) -> 'None'` — Face expression, one of `MOODS`; None is the usual face.
   - `perform(self, animation: 'str | int | tuple[str | int, ...]', *, longest: 'float' = 6.0, clip: 'str' = '') -> 'bool'` — Play an animation to its end, `longest` seconds at most. True when it really played.
   - `say(self, topics: 'int | Iterable[int]') -> 'float'` — Speak the first of `topics` this NPC has a line for. Returns its seconds, 0 for silence.
-  - `sit_on(self, furniture: 'int', *, timeout: 'float' = 45.0) -> 'str'` — Walk to a chair, a bed or a workbench and use it. Returns the same as `go_to`.
+  - `sit_on(self, furniture: 'int', *, timeout: 'float' = 45.0) -> 'str'` — Walk to a chair, a bed or a workbench and use it.
   - `wait(self, seconds: 'float') -> 'None'` — Sleep, but wake with ``NpcInterrupted`` when the scene breaks.
 - **class `NpcInterrupted`** — A borrowed NPC can no longer act its part: a fight, a talk with the player, a quest scene.
 - **class `NpcUnavailable`** — The NPC cannot be borrowed now; `reason` says why.
@@ -551,6 +551,11 @@
 ## `spf.question`
 
 - `ask(text: 'str', options: 'Sequence[str]', *, cancel: 'int | None' = None) -> 'int | None'` — Show a message box with buttons and wait. Returns the number of the button, from 0.
+
+## `spf.seats`
+
+- `is_seat_free(furniture_id: 'int') -> 'bool | None'` — Whether somebody else can still use a piece of furniture. None when the game did not answer.
+- `users_of(furniture_id: 'int') -> 'list[int]'` — Who sits, lies or works on a piece of furniture now, without those on their way to it.
 
 ## `spf.space`
 

@@ -19,6 +19,8 @@ spf.override_actor_values(npc, {"Aggression": 0, "SpeedMult": 130}); spf.force_s
   ev = await spf.wait_for_event("npc_travel_end", predicate=lambda e: e.payload["actor_id"] == npc, timeout=45)
   ```
 - One order at a time; a new one replaces the old. They also work on the player (`0x14`).
+- A chair found free a minute ago is taken now: `await spf.is_seat_free(chair)` right before the order. In a scene `await x.sit_on(chair)` does it and returns `occupied`; `use_furniture` ends with `stuck` after 20 s.
+- Start your own coroutine with `spf.spawn_task(coro)`; `asyncio.ensure_future` never runs. At night people are in bed: look at `clips(npc)` before casting them.
 - `spf.get_npc_ai_state(npc)`: `.controls` (somebody already holds it), `.scene_id` (non-zero: a quest scene, orders are ignored), `.in_combat`.
 - `block_combat` lasts 10 s by default.
 - "Why does this NPC stand still": print `get_npc_ai_state`, `get_actor_extended(npc)` (package, race, effects), `clips(npc)`, `sit_sleep_state`, `spf.find_path(npc, goal)`, then a film.
