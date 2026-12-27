@@ -632,6 +632,11 @@ namespace
 		SPF_CHECK(std::abs(Touch(MakeBox({ 0, 0, 0 }, turned, { 10, 10, 10 }), MakeHull(MakeBox({ 22, 0, 0 }, straight, { 10, 10, 10 }).points, {})).depth - 2.142) < 0.1);
 		SPF_CHECK(close(Touch(MakeCapsule({ 0, 0, 12 }, { 0, 0, 12 }, 5), hull).depth, 3.0));
 
+		// A stool as Havok keeps it: 8 to 40 and 7 more around, so it stands on 1.
+		const auto stool = MakeBox({ 0, 0, 24 }, straight, { 8, 8, 16 }, 7);
+		SPF_CHECK(close(Touch(stool, MakeCapsule({ -50, 0, 0 }, { 50, 0, 0 }, 2)).depth, 1.0));
+		SPF_CHECK(Touch(stool, MakeCapsule({ -50, 0, 0 }, { 50, 0, 0 }, 0.5)).depth == 0.0);
+
 		const auto meeting = Meet({ cube(0, 0, 0, 10), cube(100, 0, 0, 10) }, { cube(17, 0, 0, 10), cube(119, 0, 0, 10), cube(500, 0, 0, 10) }, 2.0);
 		SPF_CHECK(meeting.count == 1 && close(meeting.depth, 3.0));  // the second contact is 1 deep
 	}

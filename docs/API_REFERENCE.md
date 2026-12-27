@@ -435,7 +435,7 @@
 - `find_overlaps(ref_id: 'int', min_depth: 'float' = 2.0) -> 'list[Overlap] | None'` — What a thing is in, the deepest first. Exact shapes, not rays, so nothing thin slips through.
 - `highlight(refs: 'int | Iterable[int]', color: 'str | Sequence[float]' = 'yellow', seconds: 'float' = 10.0) -> 'bool'` — Paint things in a colour for some time (ten minutes at most); it goes out by itself.
 - `highlight_off() -> 'None'` — Put out all colours and frames now, also those of other scripts.
-- `overlaps_near(place: 'int | Sequence[float] | Vec3', radius: 'float' = 300.0, *, min_depth: 'float' = 4.0, min_share: 'float' = 0.34) -> 'list[Overlap] | None'` — Which things around a place are in each other so much that somebody put them there wrongly.
+- `overlaps_near(place: 'int | Sequence[float] | Vec3', radius: 'float' = 300.0, *, min_depth: 'float' = 7.0, min_share: 'float' = 0.34) -> 'list[Overlap] | None'` — Which things around a place are in each other so much that somebody put them there wrongly.
 - `show_overlaps(found: 'Iterable[Overlap]', seconds: 'float' = 15.0) -> 'None'` — Show overlaps on the screen: the things in yellow and blue, and where they meet a red frame with the depth. The frames are seen through walls and are on pictures and films too.
 
 ## `spf.papyrus`

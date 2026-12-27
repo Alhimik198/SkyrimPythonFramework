@@ -228,7 +228,7 @@ namespace SPF::Engine::Overlap
 		return out;
 	}
 
-	Piece MakeBox(const Vec& a_center, const std::array<Vec, 3>& a_axes, const Vec& a_half)
+	Piece MakeBox(const Vec& a_center, const std::array<Vec, 3>& a_axes, const Vec& a_half, double a_radius)
 	{
 		Piece out;
 		for (int i = 0; i < 8; ++i) {
@@ -237,15 +237,17 @@ namespace SPF::Engine::Overlap
 		}
 		out.normals.assign(a_axes.begin(), a_axes.end());
 		out.edges = out.normals;
+		out.radius = a_radius;
 		Wrap(out);
 		return out;
 	}
 
-	Piece MakeHull(std::vector<Vec> a_points, std::vector<Vec> a_normals)
+	Piece MakeHull(std::vector<Vec> a_points, std::vector<Vec> a_normals, double a_radius)
 	{
 		Piece out;
 		out.points = std::move(a_points);
 		out.normals = std::move(a_normals);
+		out.radius = a_radius;
 		Wrap(out);
 		return out;
 	}

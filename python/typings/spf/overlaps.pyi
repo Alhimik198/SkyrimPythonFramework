@@ -48,7 +48,7 @@ def overlaps_near(
     place: int | Sequence[float] | Vec3,
     radius: float = 300.0,
     *,
-    min_depth: float = 4.0,
+    min_depth: float = 7.0,
     min_share: float = 0.34,
 ) -> list[Overlap] | None: ...
 def _upright(ahead: float, back: float) -> tuple[_Limb, ...]: ...

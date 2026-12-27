@@ -98,8 +98,10 @@ namespace SPF::Engine::Shapes
 					break;
 				}
 				case kBox: {
-					const auto half = ToVec(static_cast<const RE::hkpBoxShape*>(a_shape)->halfExtents);
-					Keep(MakeBox(World(a_place, {}), a_place.axes, { std::abs(half.x) * unit, std::abs(half.y) * unit, std::abs(half.z) * unit }));
+					// Here and in the hulls Havok keeps the corners drawn in by the radius, up to 7 units.
+					const auto* box = static_cast<const RE::hkpBoxShape*>(a_shape);
+					const auto  half = ToVec(box->halfExtents);
+					Keep(MakeBox(World(a_place, {}), a_place.axes, { std::abs(half.x) * unit, std::abs(half.y) * unit, std::abs(half.z) * unit }, Rounding(box)));
 					break;
 				}
 				case kConvexVertices:
@@ -107,7 +109,7 @@ namespace SPF::Engine::Shapes
 					break;
 				case kCylinder: {  // the class is not in CommonLib: radius 28, ends 30 and 40
 					Cylinder(ToVec(*reinterpret_cast<const RE::hkVector4*>(raw + 0x30)), ToVec(*reinterpret_cast<const RE::hkVector4*>(raw + 0x40)),
-						*reinterpret_cast<const float*>(raw + 0x28), a_place);
+						*reinterpret_cast<const float*>(raw + 0x28), Rounding(static_cast<const RE::hkpConvexShape*>(a_shape)), a_place);
 					break;
 				}
 				case kList: {
@@ -143,6 +145,11 @@ namespace SPF::Engine::Shapes
 			{
 				const auto p = a_place.At(a_point);
 				return { p.x * unit, p.y * unit, p.z * unit };
+			}
+
+			double Rounding(const RE::hkpConvexShape* a_shape) const
+			{
+				return a_shape->radius > 0.0f && a_shape->radius < 1.0f ? a_shape->radius * unit : 0.0;
 			}
 
 			void Child(const RE::hkpShape* a_child, const Place& a_place, const Place& a_inner, int a_depth)
@@ -196,11 +203,11 @@ namespace SPF::Engine::Shapes
 				if (points.empty()) {
 					++out.unread;
 				} else {
-					Keep(MakeHull(std::move(points), std::move(normals)));
+					Keep(MakeHull(std::move(points), std::move(normals), Rounding(a_hull)));
 				}
 			}
 
-			void Cylinder(const Vec& a_from, const Vec& a_to, float a_radius, const Place& a_place)
+			void Cylinder(const Vec& a_from, const Vec& a_to, float a_radius, double a_rounding, const Place& a_place)
 			{
 				RE::NiPoint3 axis(static_cast<float>(a_to.x - a_from.x), static_cast<float>(a_to.y - a_from.y), static_cast<float>(a_to.z - a_from.z));
 				if (!(axis.Length() > 1e-4f) || !(a_radius > 0.0f && a_radius < 100.0f)) {
@@ -217,7 +224,7 @@ namespace SPF::Engine::Shapes
 					const auto  rim = (side * std::cos(angle) + other * std::sin(angle)) * a_radius;
 					for (const auto* end : { &a_from, &a_to }) points.push_back(World(a_place, { end->x + rim.x, end->y + rim.y, end->z + rim.z }));
 				}
-				Keep(MakeHull(std::move(points), { a_place.Turned(ToVec(axis)) }));
+				Keep(MakeHull(std::move(points), { a_place.Turned(ToVec(axis)) }, a_rounding));
 			}
 
 			// The way to read this packed mesh comes from X-Ray, a mod of the same author.
@@ -306,10 +313,8 @@ namespace SPF::Engine::Shapes
 			auto* body = world ? netimmerse_cast<RE::bhkRigidBody*>(world) : nullptr;
 			auto* havok = body ? static_cast<RE::hkpRigidBody*>(body->referencedObject.get()) : nullptr;
 			if (!havok || !havok->collidable.GetShape() || !Solid(havok->collidable.GetCollisionLayer())) return;
-			RE::hkTransform at{};
-			body->GetTransform(at);
-			auto place = ToPlace(at);
-			if (!place.Sound()) place = ToPlace(havok->motion.motionState.transform);
+			// Not body->GetTransform(): for a bhkRigidBodyT that is the place of the model, not of the shape.
+			const auto place = ToPlace(havok->motion.motionState.transform);
 			if (!place.Sound()) {
 				++a_out.unread;
 				return;

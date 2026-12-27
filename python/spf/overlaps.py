@@ -104,13 +104,14 @@ def overlaps_near(
     place: int | Sequence[float] | Vec3,
     radius: float = 300.0,
     *,
-    min_depth: float = 4.0,
+    min_depth: float = 7.0,
     min_share: float = 0.34,
 ) -> list[Overlap] | None:
     """Which things around a place are in each other so much that somebody put them there wrongly.
 
     `min_share` is how much of the thinnest side of the smaller one is inside. Walls go into floors
     everywhere, so of two parts of a building only twins are told: the same one twice in one place.
+    A bottle on a table may be 5 or 6 deep, because shapes are rounded: hence `min_depth`.
     """
     center = _point(place)
     if center is None:

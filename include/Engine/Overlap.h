@@ -31,8 +31,8 @@ namespace SPF::Engine::Overlap
 	Piece MakeCapsule(const Vec& a_from, const Vec& a_to, double a_radius);
 	Piece MakeTriangle(const Vec& a_a, const Vec& a_b, const Vec& a_c);
 	/// a_axes are unit vectors, a_half the half sizes along them.
-	Piece MakeBox(const Vec& a_center, const std::array<Vec, 3>& a_axes, const Vec& a_half);
-	Piece MakeHull(std::vector<Vec> a_points, std::vector<Vec> a_normals);
+	Piece MakeBox(const Vec& a_center, const std::array<Vec, 3>& a_axes, const Vec& a_half, double a_radius = 0.0);
+	Piece MakeHull(std::vector<Vec> a_points, std::vector<Vec> a_normals, double a_radius = 0.0);
 
 	struct Contact
 	{
