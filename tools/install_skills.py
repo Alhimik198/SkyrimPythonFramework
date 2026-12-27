@@ -1,6 +1,7 @@
 """Install `skills/` for Claude Code on this computer, and into the SPF mod folder.
 
-    python -m tools.install_skills                    into ~/.claude/skills, with skills_local/
+    python -m tools.install_skills                    into ~/.claude/skills, with skills_local/,
+                                                      and Antigravity's copy when it has one
     python -m tools.install_skills --mod-dir FOLDER   also into a mod folder of Mod Organizer 2
     python -m tools.install_skills --check            is everything up to date (exit code 1: no)
 
@@ -57,7 +58,11 @@ def main() -> int:
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     home = Path.home() / ".claude" / "skills"
-    targets = [home] + ([args.mod_dir / IN_MOD] if args.mod_dir else [])
+    homes = [home]
+    antigravity = Path.home() / ".gemini" / "config" / "skills"
+    if (antigravity / NAMES[0]).is_dir():
+        homes.append(antigravity)
+    targets = homes + ([args.mod_dir / IN_MOD] if args.mod_dir else [])
     if args.check:
         old = [d for t in targets for d in differences(t)]
         print("\n".join(old) or "up to date")
@@ -67,7 +72,8 @@ def main() -> int:
         print("installed:", target)
     for file in LOCAL_FILES:
         if (ROOT / "skills_local" / file).is_file():
-            shutil.copy2(ROOT / "skills_local" / file, home / LOCAL_FOR / file)
+            for folder in homes:
+                shutil.copy2(ROOT / "skills_local" / file, folder / LOCAL_FOR / file)
     if args.mod_dir:
         shutil.copy2(ROOT / "skills" / "README.md", args.mod_dir / IN_MOD / "README.md")
     return 0
