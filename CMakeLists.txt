@@ -94,6 +94,7 @@ set(CORE_SOURCES
     src/Engine/ProjectileWatcher.cpp
     src/Engine/StolenItems.cpp
     src/Engine/Highlight.cpp
+    src/Engine/Inspect.cpp
     src/Engine/ItemMoves.cpp
     src/Engine/Overlap.cpp
     src/Engine/Shapes.cpp

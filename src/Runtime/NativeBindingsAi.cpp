@@ -10,6 +10,7 @@
 #include "Engine/Highlight.h"
 #include "Engine/Shapes.h"
 #include "Engine/Question.h"
+#include "Engine/Inspect.h"
 #include "Engine/ItemMoves.h"
 #include "Engine/StolenItems.h"
 #include "Engine/Subtitles.h"
@@ -32,6 +33,34 @@ namespace
 	py::str GameText(const std::string& a_text)
 	{
 		return py::cast(a_text);
+	}
+
+	py::object JsonToPy(const nlohmann::json& a_json)
+	{
+		if (a_json.is_null()) return py::none();
+		if (a_json.is_boolean()) return py::bool_(a_json.get<bool>());
+		if (a_json.is_number_float()) return py::float_(a_json.get<double>());
+		if (a_json.is_number()) return py::int_(a_json.get<std::int64_t>());
+		if (a_json.is_string()) return GameText(a_json.get_ref<const std::string&>());
+		if (a_json.is_array()) {
+			py::list out;
+			for (const auto& item : a_json) out.append(JsonToPy(item));
+			return out;
+		}
+		py::dict out;
+		for (const auto& [key, item] : a_json.items()) out[py::str(key)] = JsonToPy(item);
+		return out;
+	}
+
+	template <class F>
+	py::object AskJson(F&& a_fn)
+	{
+		std::optional<nlohmann::json> res;
+		{
+			SPF::Runtime::WorkerRelease release;
+			res = a_fn();
+		}
+		return res ? JsonToPy(*res) : py::object(py::none());
 	}
 
 	py::dict PointToDict(const RE::NiPoint3& a_p)
@@ -450,6 +479,7 @@ namespace SPF::Runtime
 				d["duration"] = s.duration;
 				d["age"] = s.age;
 				d["is_playing"] = s.playing;
+				d["file_hash"] = py::make_tuple(s.file, s.dir);
 				out.append(d);
 			}
 			return out;
@@ -476,6 +506,14 @@ namespace SPF::Runtime
 				res = SPF::Engine::Observe::GetNavmesh({ a_center[0], a_center[1], a_center[2] }, a_radius);
 			}
 			return res ? py::cast(*res) : py::object(py::none());
+		}, py::arg("center"), py::arg("radius"));
+		a_m.def("get_origin", [](RE::FormID a_id) { return AskJson([=] { return SPF::Engine::Inspect::GetOrigin(a_id); }); }, py::arg("form_id"));
+		a_m.def("get_links", [](RE::FormID a_id) { return AskJson([=] { return SPF::Engine::Inspect::GetLinks(a_id); }); }, py::arg("ref_id"));
+		a_m.def("get_sources", [](std::array<float, 3> a_at, float a_radius) {
+			return AskJson([=] { return SPF::Engine::Inspect::GetSources({ a_at[0], a_at[1], a_at[2] }, a_radius); });
+		}, py::arg("center"), py::arg("radius"));
+		a_m.def("get_navmesh_facts", [](std::array<float, 3> a_at, float a_radius) {
+			return AskJson([=] { return SPF::Engine::Inspect::GetNavmeshFacts({ a_at[0], a_at[1], a_at[2] }, a_radius); });
 		}, py::arg("center"), py::arg("radius"));
 		a_m.def("request_screenshot", [](std::string a_name, std::uint32_t a_maxWidth, const std::vector<std::tuple<float, float, std::string, std::uint32_t>>& a_labels, bool a_window) {
 			std::vector<SPF::Engine::Observe::Label> labels;

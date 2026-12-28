@@ -45,6 +45,12 @@ Subscribe before the act. In a script the decorator `@spf.on("actor_hit")` does 
 - `spf.body_overlaps(point, yaw, pose)`: what is inside such a body and how deep, by real shapes instead of rays; it does not check support, so use it together with `body_fits`. `spf.find_overlaps(ref)` for one thing, `spf.overlaps_near(point, 300)` for things sunk into others or standing twice.
 - `spf.show_overlaps(found, 20)`, then a picture: things in yellow and blue, red frames where they meet, seen through walls. `spf.highlight(refs, "red", 10)` when a picture must show which thing you mean.
 - `spf.find_path`, `spf.get_navmesh(center, radius)`, `spf.get_ground_height(x, y)` (None indoors).
+- Behind the picture, as text (`print` it; the action `spf_inspect` gives the same):
+  - `spf.get_origin(ref)`: plugins in load order, the last wins; base form; swapped by Base Object Swapper or not. Take it first when a thing is wrong or in a wrong place: it names the mod to look into.
+  - `spf.get_links(ref)`: a thing that is not there often hangs on an enable parent. Also linked references, activate parents, the other side of a door, scripts, aliases.
+  - `spf.describe_navmesh(place, 1000)`, `spf.describe_way(a, b)`: where the way breaks and what stands there.
+  - `spf.get_view(npc)`, `spf.find_watchers(0x14)`: cone, distance, what hides the player, detection. `notices` is the game's decision.
+  - `spf.get_lights(place, 1500)`, `spf.get_sound_sources(place)`; `await spf.find_sound_files(spf.get_recent_sounds(8) or [])` names the files.
 - `spf.get_recent_sounds(seconds, radius)`: the first call only begins to listen.
 - `has_line_of_sight` and detection flip from second to second: poll for 1-2 s, the first answer about a pair is often "no".
 

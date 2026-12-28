@@ -493,6 +493,7 @@ _DOING = {
     "spf_look": ("looks around", "осматривается"),
     "spf_status": ("looks around", "осматривается"),
     "spf_film": ("watches", "присматривается:"),
+    "spf_inspect": ("inspects", "изучает:"),
     "spf_go": ("walks to", "идёт:"),
     "spf_use": ("uses", "использует:"),
     "spf_talk": ("talks", "разговаривает:"),

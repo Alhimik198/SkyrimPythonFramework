@@ -39,6 +39,7 @@ PKID's code is under the plain GPL without a linking exception, so SPF adds none
 | Project | Author | License | What SPF uses |
 |---|---|---|---|
 | X-Ray 2.12.0 (`9884315`) | Alhimik, Copyright (C) 2026 | GPL-3.0-or-later | Hooks and offsets of the game sounds that play, sound file index; path search over the navmesh |
+| Krypton 1.12.0 | Alhimik, Copyright (C) 2026 | adapted by its author | How to notice what Base Object Swapper changes; reading of placed lights and sounds of things |
 
 ## Libraries linked into the DLLs
 

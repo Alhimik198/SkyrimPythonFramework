@@ -34,6 +34,7 @@ class SoundSnapshot:
     duration: float
     age: float
     is_playing: bool
+    file_hash: tuple[int, int] = ...
 
 @dataclass(frozen=True, slots=True)
 class NavPath:

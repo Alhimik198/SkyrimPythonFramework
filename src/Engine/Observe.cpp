@@ -302,6 +302,8 @@ namespace SPF::Engine::Observe
 				sound.distance = item.pos.GetDistance(player->GetPosition());
 				if ((!sound.playing && sound.age > a_seconds) || (a_radius > 0.0f && sound.distance > a_radius)) continue;
 				sound.volume = item.data.volume;
+				sound.file = item.data.file.file;
+				sound.dir = item.data.file.dir;
 				if (const auto* form = FindDescriptor(item.data.file); form) {
 					sound.descriptorId = form->GetFormID();
 					sound.name = FormName(form);
@@ -438,6 +440,57 @@ namespace SPF::Engine::Observe
 				}
 			}
 			return out;
+		});
+	}
+
+	std::optional<nlohmann::json> GetNavmeshFacts(RE::NiPoint3 a_center, float a_radius)
+	{
+		return Ask<nlohmann::json>("GetNavmeshFacts", [a_center, a_radius]() -> std::optional<nlohmann::json> {
+			using Json = nlohmann::json;
+			constexpr std::uint16_t kWater = 0x200;
+			constexpr std::size_t   kMost = 400;
+			const auto              at = [](const RE::NiPoint3& a_p) { return Json{ { "x", a_p.x }, { "y", a_p.y }, { "z", a_p.z } }; };
+			const auto              close = [&](const RE::NiPoint3& a_p) { return std::hypot(a_p.x - a_center.x, a_p.y - a_center.y) <= a_radius; };
+			std::size_t             triangles = 0, water = 0, preferred = 0, narrow = 0, meshCount = 0, unlinked = 0;
+			Json                    doors = Json::array(), covers = Json::array(), waters = Json::array(), ledges = Json::array(), ids = Json::array();
+			Corners                 t;
+			std::unordered_map<std::uint32_t, std::uint32_t> byId;
+			for (const auto* mesh : LoadedMeshes(&byId)) {
+				std::size_t mine = 0;
+				for (std::uint32_t i = 0; i < mesh->triangles.size(); ++i) {
+					if (!Triangle(*mesh, i, t) || !close(t.Center())) continue;
+					++mine;
+					const auto& tri = mesh->triangles[i];
+					const auto  flags = static_cast<std::uint16_t>(tri.triangleFlags.underlying());
+					preferred += tri.triangleFlags.any(TF::kPreferred);
+					narrow += tri.triangleFlags.any(TF::kNoLargeCreatures);
+					if (flags & kWater) {
+						++water;
+						if (waters.size() < kMost) waters.push_back(at(t.Center()));
+					}
+					for (int edge = 0; edge < 3; ++edge) {
+						if (!tri.triangleFlags.any(static_cast<TF>(1 << edge)) || tri.triangles[edge] >= mesh->extraEdgeInfo.size()) continue;
+						const auto& link = mesh->extraEdgeInfo[tri.triangles[edge]];
+						if (link.type.any(RE::EDGE_EXTRA_INFO_TYPE::kLedgeUp, RE::EDGE_EXTRA_INFO_TYPE::kLedgeDown) && ledges.size() < kMost) ledges.push_back(at(t.Center()));
+						unlinked += !byId.contains(link.portal.otherMeshID);
+					}
+				}
+				if (!mine) continue;
+				++meshCount;
+				triangles += mine;
+				ids.push_back(const_cast<RE::BSNavmesh*>(mesh)->QNavmeshID());
+				for (const auto& door : mesh->doorPortals) {
+					if (Triangle(*mesh, door.owningTriangleIndex, t) && close(t.Center())) doors.push_back(at(t.Center()));
+				}
+				for (const auto& cover : mesh->coverArray) {
+					if (!cover.data || cover.vertices[0] >= mesh->vertices.size() || cover.vertices[1] >= mesh->vertices.size()) continue;
+					const auto& a = mesh->vertices[cover.vertices[0]].location;
+					const auto& b = mesh->vertices[cover.vertices[1]].location;
+					if (close((a + b) / 2.0f) && covers.size() < kMost) covers.push_back({ at(a), at(b) });
+				}
+			}
+			return Json{ { "meshes", meshCount }, { "mesh_ids", ids }, { "triangles", triangles }, { "water_triangles", water }, { "preferred_triangles", preferred },
+				{ "small_only_triangles", narrow }, { "unlinked_edges", unlinked }, { "doors", doors }, { "covers", covers }, { "waters", waters }, { "ledges", ledges } };
 		});
 	}
 }

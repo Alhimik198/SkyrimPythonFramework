@@ -10,6 +10,7 @@
 #include "Engine/CombatRuleEngine.h"
 #include "Engine/EventBridge.h"
 #include "Engine/FormJournal.h"
+#include "Engine/Inspect.h"
 #include "Engine/NpcControl.h"
 #include "Engine/GameApi.h"
 #include "Engine/GameThreadDispatcher.h"
@@ -175,6 +176,7 @@ namespace
 			case SKSE::MessagingInterface::kPostPostLoad:
 				SPF::Persistence::StorageEngine::GetSingleton()->LoadGlobalFromDisk();
 				SPF::UI::ControlCenter::GetSingleton()->Install(cfg.uiEnabled);
+				SPF::Engine::Inspect::Install();
 				break;
 
 			case SKSE::MessagingInterface::kDataLoaded:

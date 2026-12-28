@@ -92,6 +92,51 @@
    }
   },
   {
+   "name": "spf_inspect",
+   "title": "Look behind things",
+   "description": "What no picture shows, as text, for finding faults of mods. `origin`: which plugin placed a thing, which ones change it and which wins, its base form, swapped by Base Object Swapper or not. `links`: enable parent, linked references, where a door leads, activate parents, scripts, quest aliases. `navmesh`: triangles, doors, cover, water around a place, and with `to` whether one can walk there or where the way breaks. `senses`: what an NPC sees and notices of the player (or of `to`) and what is in the way; for the player: who near notices them. `sources`: lights and sounds around, with the thing and the file they come from. Changes nothing.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "what": {
+      "type": "string",
+      "enum": [
+       "origin",
+       "links",
+       "navmesh",
+       "senses",
+       "sources"
+      ]
+     },
+     "target": {
+      "type": "string",
+      "description": "\"player\", a number from the last picture, a name, a FormID like 0x1A66E; for navmesh and sources also a point \"x, y, z\". Without it: the player, or around the player"
+     },
+     "to": {
+      "type": "string",
+      "description": "navmesh: the goal of the way. senses: whom the target looks at, the player by default"
+     },
+     "radius": {
+      "type": "number",
+      "description": "How far around, 1500 by default"
+     },
+     "limit": {
+      "type": "integer",
+      "description": "How many of a sort, nearest first, 10 by default"
+     }
+    },
+    "required": [
+     "what"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
    "name": "spf_go",
    "title": "Walk",
    "description": "Walk to somebody, something or a point, around obstacles, also to another place through doors. Long ways answer 'still running' with a job number for spf_wait. It stops when somebody attacks or speaks to the player.",

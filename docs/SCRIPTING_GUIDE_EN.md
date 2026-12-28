@@ -539,6 +539,24 @@ film = await spf.take_film("dance", 3, 9, ahead=True)  # 9 moments of the next 3
 - `spf.show_overlaps(found, 15)`: show it on the screen: the things in yellow and blue, the place where they meet as a red frame with the depth. `spf.highlight(things, "green", 10)` paints anything, `spf.highlight_off()` puts out everything, also what others painted. It goes out by itself after ten minutes at most, on a load at once.
 - `find_path` checks the navmesh of the loaded area. It is a rough answer to "can the NPC get there": it sees neither locked doors nor moved objects, and the NPC may take another way. It is not free: do not call it every frame.
 - `get_navmesh(center, radius)` returns the walkable triangles, for your own maps.
+- **What no picture shows**, for finding faults of mods. Everything only reads, and `print` gives short text; the fields are there for scripts:
+  ```python
+  print(spf.get_origin(0x1A2B))                      # Chest 0x1A2B [Skyrim.esm] / from Skyrim.esm, Towns.esp wins
+  print(spf.get_links(0x1A2B))                       # there only while it is disabled: Marker 0x..
+  print(spf.describe_navmesh(0x14, 1000))            # triangles, doors, cover, water, ledges
+  print(spf.describe_way(npc_id, 0x14))              # or where the way breaks and what is there
+  print(*spf.find_watchers(0x14) or [], sep="\n")    # who notices the player, and what hides them
+  for lamp in (spf.get_lights(0x14, 1500) or [])[:5]:
+      print(lamp, lamp.pos)
+  sounds = spf.get_recent_sounds(8) or []
+  files = await spf.find_sound_files(sounds)         # ["sound\\fx\\...wav", ""]
+  ```
+  - `get_origin`: `plugins` in load order, the first places the thing and the last wins; `base`, `base_plugins`, and `swapped_from` when Base Object Swapper has put another base in its place. `is_moved_by_swapper` is also true for a thing that was moved in the game since. Plugins that only change a cell or a list with the thing in it are not named.
+  - `get_links`: 64 of a sort at most. References in places that are not loaded may have no cell yet.
+  - `describe_navmesh`: `unlinked_edges` are normal at the rim of the loaded area, in the middle of it they are a fault. `describe_way` is as rough as `find_path`.
+  - `get_view(npc, target)`: `notices` is the game's own decision (sight or hearing); `is_in_cone` and `has_line_of_sight` are only about sight. The game thinks about it now and then: ask for 1-2 seconds before you trust a "no".
+  - `get_lights` gives placed lights. Spells, torches in hands, the sun and lights of Light Placer have no reference and are not among them. `get_sound_sources`: what may sound, not what does.
+  - `find_sound_files` reads the names of all sounds with its first call, which takes some seconds.
 - Pictures go to `SPF_Screenshots` next to the SKSE logs; nothing deletes them. A repeated name replaces the picture. The picture is what the game shows, with its menus. To get the windows of other mods too, add `window=True`: it takes the window as the desktop shows it (not in exclusive full screen).
 - `take_film(name, seconds, frames)`: several moments on one picture, each with its time in seconds. Without `ahead` it is what has already happened, up to 6 seconds back and only while `keep_film(60)` records. With `ahead=True` it takes the coming seconds (30 at most) and needs nothing turned on. `zoom=2` enlarges the middle of the screen; hold the view on an actor with `player.focus` to see an animation well. The video card makes the frames small; while nothing records, it costs nothing.
 

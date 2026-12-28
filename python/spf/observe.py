@@ -55,6 +55,7 @@ class SoundSnapshot:
     duration: float
     age: float
     is_playing: bool
+    file_hash: tuple[int, int] = (0, 0)  # for `find_sound_files`
 
 
 @dataclass(frozen=True, slots=True)

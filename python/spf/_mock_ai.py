@@ -60,6 +60,10 @@ class InMemoryAiMixin:
         self.distances: dict[tuple[int, int], float] = {}
         self.mgef_keywords: set[tuple[int, str]] = set()
         self.ref_details: dict[int, dict[str, Any]] = {}
+        self.origins: dict[int, dict[str, Any]] = {}
+        self.links: dict[int, dict[str, Any]] = {}
+        self.sources: dict[str, Any] = {"lights": [], "sounds": []}
+        self.navmesh_facts: dict[str, Any] = {}
         self.form_lists: dict[int, list[dict[str, Any]]] = {}
         self.crime_gold: dict[int, dict[str, Any]] = {}
         self.player_extra: dict[str, Any] = {
@@ -105,6 +109,18 @@ class InMemoryAiMixin:
 
     def get_navmesh(self, center: list[float], radius: float) -> list[float] | None:
         return list(self.navmesh)
+
+    def get_origin(self, form_id: int) -> dict[str, Any] | None:
+        return self.origins.get(int(form_id))
+
+    def get_links(self, ref_id: int) -> dict[str, Any] | None:
+        return self.links.get(int(ref_id))
+
+    def get_sources(self, center: list[float], radius: float) -> dict[str, Any] | None:
+        return self.sources
+
+    def get_navmesh_facts(self, center: list[float], radius: float) -> dict[str, Any] | None:
+        return self.navmesh_facts
 
     def player_own_move_ago(self) -> float:
         return self.own_move_ago

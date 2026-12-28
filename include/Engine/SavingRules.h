@@ -25,7 +25,7 @@ namespace SPF::Engine
 		constexpr std::array<std::string_view, 4> values{ "SetGlobalValue", "SetGameSetting", "SetActivationBlocked", "SetTimeScale" };
 		constexpr std::array<std::string_view, 4> reads{ "FormListHasForm", "ListVendors", "VendorTakes", "ReadBatch" };
 		constexpr std::array<std::string_view, 4> begins{ "Get", "Has", "Is", "Lookup" };
-		constexpr std::array<std::string_view, 4> deep{ "GetNavmesh", "GetActiveClips", "GetNodePositions", "HasLineOfSight" };  // physics and models
+		constexpr std::array<std::string_view, 8> deep{ "GetNavmesh", "GetNavmeshFacts", "GetSources", "GetLinks", "GetOrigin", "GetActiveClips", "GetNodePositions", "HasLineOfSight" };  // physics and models
 		if (std::ranges::find(values, a_tag) != values.end()) return WhileSaving::kRun;
 		if (!a_question) return WhileSaving::kLater;
 		const bool read = std::ranges::find(reads, a_tag) != reads.end() || std::ranges::any_of(begins, [&](std::string_view a_word) { return a_tag.starts_with(a_word); });

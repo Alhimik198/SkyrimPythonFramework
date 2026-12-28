@@ -550,6 +550,7 @@ async def _run(args: Args, output: list[str]) -> Reply:
     return Reply(f"{text}\n[{time.monotonic() - began:.2f} s]".lstrip())
 
 
+from spf import _agent_inspect as _inspect  # noqa: E402
 from spf import _agent_menu as _menu  # noqa: E402 - it uses what is above
 from spf import _agent_npc as _npc  # noqa: E402
 
@@ -557,6 +558,7 @@ ACTIONS: dict[str, Action] = {
     "spf_status": status,
     "spf_look": look,
     "spf_film": senses.film,
+    "spf_inspect": _inspect.inspect,
     "spf_go": go,
     "spf_use": use,
     "spf_talk": talk,

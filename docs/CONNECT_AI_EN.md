@@ -64,6 +64,7 @@ Load a save and write to the AI: **"Look around in Skyrim"**. The game will ask 
 - "Walk to Hulda and ask about a room."
 - "Sell what I do not need, but keep the weapons."
 - "Find out why this NPC stands still."
+- "Which mod placed this chest, and who sees me here?"
 - "What has just happened? Watch the last seconds."
 - "Let Sigurd sit down at a free table, eat and go back."
 - "Watch Hulda and tell me whether her walk jerks."

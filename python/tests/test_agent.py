@@ -384,7 +384,7 @@ def test_older_programs_shake_hands(mcp):
     assert hello["protocolVersion"] == "2025-06-18" and "spf_look" in hello["instructions"]
     assert "resultType" not in hello
     mcp.send(method="notifications/initialized")
-    assert len(mcp.ask(2, "tools/list")["result"]["tools"]) == 19
+    assert len(mcp.ask(2, "tools/list")["result"]["tools"]) == 20
     assert mcp.ask(3, "ping")["result"] == {}
     assert mcp.ask(4, "resources/list")["error"]["code"] == -32601
     unknown = mcp.ask(5, "initialize", protocolVersion="1999-01-01")["result"]

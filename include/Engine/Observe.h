@@ -2,6 +2,8 @@
 
 #include "Engine/GameApi.h"
 
+#include <nlohmann/json.hpp>
+
 struct ID3D11Device;
 struct ID3D11DeviceContext;
 
@@ -31,6 +33,7 @@ namespace SPF::Engine::Observe
 		float        duration{ 0.0f };
 		float        age{ 0.0f };
 		bool         playing{ false };
+		std::uint32_t file{ 0 }, dir{ 0 };  // what the engine keeps of the file: hashes of its name and folder
 	};
 
 	struct Path
@@ -49,6 +52,8 @@ namespace SPF::Engine::Observe
 	std::optional<Path>               FindPath(RE::NiPoint3 a_from, RE::NiPoint3 a_to);
 	/// Walkable triangles around a point, nine numbers each.
 	std::optional<std::vector<float>> GetNavmesh(RE::NiPoint3 a_center, float a_radius);
+	/// See Inspect::GetNavmeshFacts.
+	std::optional<nlohmann::json> GetNavmeshFacts(RE::NiPoint3 a_center, float a_radius);
 
 	/// Asks for a picture of the next frame. The event `screenshot_saved` tells how it went.
 	/// Labels are numbers in small boxes, for pictures that an AI looks at.

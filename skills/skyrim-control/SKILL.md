@@ -25,6 +25,7 @@ SPF embeds Python in the game. You reach it by the MCP server `skyrim`: ready ac
 | To see | `spf_look` (numbers on the picture are targets), `windows: true` for windows of mods |
 | To judge movement or an animation | `spf_film` with `target` and `zoom` 1.5-2.5; without arguments: what has just happened |
 | Cheap state, "where am I" | `spf_status`, `spf_news` |
+| Which mod a thing is from, why it is not there, where a way breaks, who sees the player, what shines or sounds | `spf_inspect` with `what`: origin, links, navmesh, senses, sources |
 | To walk, use, talk, fight, trade | `spf_go`, `spf_use`, `spf_talk`, `spf_fight`, `spf_items` |
 | An NPC to walk, sit, eat, look and come back | `spf_npc` with a list of steps |
 | A window or a message box | `spf_answer`, `spf_move press` |

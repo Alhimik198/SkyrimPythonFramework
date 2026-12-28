@@ -340,6 +340,25 @@
 - `save_game(name: 'str') -> 'bool'` — Write a save with this name.
 - `set_game_setting(name: 'str', value: 'bool | float') -> 'bool'` — Change a number or a switch of the game, for everybody and in every save. The old value comes back when your module is unloaded.
 
+## `spf.insight`
+
+- **class `Lamp`** — A placed light. `is_on`: it shines now. `shadow`: "omni", "hemisphere", "spot" or "".
+- **class `Links`** — Everything a reference is tied to, 64 of a sort at most.
+- **class `NavmeshFacts`** — The navmesh around a point. `doors`, `waters` and `ledges` are middles of triangles, `covers` edges to hide behind. `unlinked_edges` lead to meshes that are not loaded, usually at the rim of the loaded area; in the middle of it they are a fault.
+- **class `Origin`** — Which plugins make a thing what it is: the first one places it, the last one wins.
+- **class `SoundSource`** — A thing with a sound of its own: a fire, a waterfall, a sound marker.
+- **class `Thing`** — A form or a reference, with the plugin it comes from.
+- **class `Tie`** — The other end of a link. `keyword` of a linked reference, `delay` of an activation.
+- **class `View`** — What an actor has of another one: see `get_view`.
+- `describe_navmesh(center: 'Place' = 20, radius: 'float' = 1000.0) -> 'NavmeshFacts | None'` — What is special in the navmesh around a reference or a point: doors, cover, water, ledges.
+- `describe_way(start: 'Place', goal: 'Place') -> 'str'` — In words: whether one can walk from one place to another, and if not, where the way ends.
+- `find_watchers(target_id: 'int' = 20, radius: 'float' = 2500.0, *, limit: 'int' = 12) -> 'list[View] | None'` — `get_view` of everybody alive around an actor, those who notice it first.
+- `get_lights(center: 'Place' = 20, radius: 'float' = 1500.0) -> 'list[Lamp] | None'` — Placed lights of the loaded area around a reference or a point, nearest first.
+- `get_links(ref_id: 'int') -> 'Links | None'` — What a reference depends on and what depends on it: enable parent, linked references, activate parents, the other side of a door, scripts, aliases of quests. None: no such reference.
+- `get_origin(form_id: 'int') -> 'Origin | None'` — Which plugin a reference or a form comes from, which ones change it and which one wins.
+- `get_sound_sources(center: 'Place' = 20, radius: 'float' = 1500.0) -> 'list[SoundSource] | None'` — Things of the loaded area that have a sound of their own, nearest first.
+- `get_view(observer_id: 'int', target_id: 'int' = 20) -> 'View | None'` — What an actor sees and notices of another one, and what is in the way.
+
 ## `spf.items`
 
 - `drop_item(item_id: 'int', count: 'int' = 1, actor_id: 'int' = 20) -> 'int'` — Drop items on the ground, as from the menu of the bag. Returns the FormID of what lies there.
@@ -577,6 +596,10 @@
   - `read(self) -> 'list[Alarm]'` — Alarms since the last `read`, oldest first. The same one is not repeated for 30 s.
   - `stop(self) -> 'None'`
 - `post_sentry(radius: 'float' = 2500.0, *, people: 'int' = 24) -> 'Sentry'` — Watch the nearest `people` around the player for what looks broken: somebody falls out of the world, stands over nothing, walks on the spot or is frozen; the game stands still.
+
+## `spf.sound_files`
+
+- `find_sound_files(sounds: 'Iterable[SoundSnapshot]', *, data: 'str | Path' = 'Data') -> 'list[str]'` — The file of each sound from `get_recent_sounds`, as `sound\fx\...`; "" when not known.
 
 ## `spf.space`
 
