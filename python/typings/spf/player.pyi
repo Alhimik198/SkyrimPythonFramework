@@ -18,6 +18,7 @@ from spf._player_sight import (
     set_first_person,
     set_game_speed,
 )
+from spf._player_strike import Strike, strike
 from spf._player_talk import Talk, choose_topic, talk_to
 from spf._player_trade import (
     MenuItem,
@@ -67,6 +68,7 @@ __all__ = [
     "Me",
     "MenuItem",
     "Seen",
+    "Strike",
     "Talk",
     "Topic",
     "Touch",
@@ -120,6 +122,7 @@ __all__ = [
     "show_menu",
     "sneak",
     "stop_looking",
+    "strike",
     "take",
     "talk_to",
     "touching",

@@ -33,6 +33,7 @@
 
 - *a* `pl.press("activate")`, *a* `pl.press("attack", 0.7)`, `with pl.holding("forward"):`. Keys go through the core: the window need not be in front. Plugins that poll Windows for keys do not see them.
 - *a* `pl.fight(target, ranged=False)`, *a* `pl.attack(target, times=3, power=False)`, `shoot`, `block`, `shout`. True = the game confirmed the swing, not a hit: for hits listen to `actor_hit`.
+- *a* `pl.strike(thing, times=1, weapon=0x12EB7, teleport=True)`: finds where to stand, aims, hits, stops when it breaks. Do not work out the place by hand. `.reason` tells why not. In one call with the proof: `async with trial(thing, 350) as t: r = await pl.strike(thing); await nap(2)`, then `print(r, t)`. The player must have the weapon: `spf.add_item(0x14, 0x12EB7, 1)`.
 - `spf.draw_weapon(0x14, False)` before talking to guards.
 - `brave()`: cannot be killed.
 

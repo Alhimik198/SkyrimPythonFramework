@@ -15,6 +15,7 @@ You test one thing in a live Skyrim and answer briefly. The one who sent you pay
        ...            # the action, with `await nap(s)` until it has ended
    print(t)           # what changed in the scene, and alarms
    ```
+   To hit a thing: `await pl.strike(thing, weapon=0x12EB7, teleport=True)`, it finds the place itself. `t.before.things` is a dict {FormID: thing}.
    Numbers and `print(t)` decide. Take a picture only when looks are the question, at most two, and look at them yourself.
 4. Repeat once what failed, to tell a fault of the mod from a fault of your test. Do not investigate the cause and do not repair: report.
 5. Put everything back: `print(await clean())`, release NPCs.

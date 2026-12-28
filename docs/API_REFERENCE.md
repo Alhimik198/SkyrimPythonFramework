@@ -473,6 +473,7 @@
 - **class `Me`** — The player's own state, from `about_me`. `print` it to read it.
 - **class `MenuItem`** — A line of an item menu. `owner_id` tells whose it is: the player's or the other side's.
 - **class `Seen`** — Something near the player. `side` counts from where the player faces, "ahead" to "behind".
+- **class `Strike`** — How a blow at a thing ended. True when it got there.
 - **class `Talk`** — A talk with an NPC, from `talk_to`. `heard` keeps what the NPC has said.
   - `leave(self) -> 'None'`
   - `listen(self, *, skip: 'bool' = False, timeout: 'float' = 60.0) -> 'list[str]'` — Wait until the NPC has finished, and return what it said. `skip` cuts it short.
@@ -533,6 +534,7 @@
 - `show_menu(name: 'str', show: 'bool' = True) -> 'bool'` — Open or close a menu by its name in the game: "InventoryMenu", "MapMenu", "Journal Menu".
 - `sneak(on: 'bool' = True) -> 'bool'` — Start or stop sneaking. True when the player is as asked.
 - `stop_looking() -> 'None'` — Let go of what `keep_looking` holds. The view stays where it is.
+- `strike(target: 'int | str', *, times: 'int' = 1, power: 'bool' = False, weapon: 'int' = 0, teleport: 'bool' = False, first_person: 'bool' = True, timeout: 'float' = 60.0) -> 'Strike'` — Come up to a thing, or to a person who stands still, and strike it with the right hand.
 - `take(item: 'int | str', count: 'int' = 1) -> 'bool'` — Take an item out of the open container, by FormID or by a part of its name.
 - `talk_to(npc: 'int | str', *, skip: 'bool' = False, timeout: 'float' = 60.0) -> 'Talk | None'` — Walk to an NPC and start a talk. None when it did not begin: an NPC may only greet.
 - `touching(reach: 'float' = 45.0) -> 'Touch | None'` — What the player stands on and what is within `reach` ahead, behind and at the sides.

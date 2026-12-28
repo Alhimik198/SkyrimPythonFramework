@@ -267,6 +267,25 @@ async def talk(link: Link, args: Args) -> Reply:
     return _done(said, expected=("talk",))
 
 
+async def _strike(ref: int, name: str, args: Args, power: bool) -> Reply:
+    """A thing, not a person: what came of it is told by the scene around it."""
+    around = spf.take_scene(ref, 500.0)
+    blow = await player.strike(
+        ref,
+        times=int(args.get("times", 1)),
+        power=power,
+        weapon=int(str(args.get("weapon") or 0), 0),
+        teleport=bool(args.get("teleport")),
+        timeout=min(float(args.get("seconds", 60)), 300.0),
+    )
+    await sleep(1.5, pause_in_menus=False)
+    why = _WALK_ENDS.get(blow.reason, blow.reason)
+    lines = [f"{name}: struck{', broken' if blow.broken else ''}." if blow else f"{name}: {why}."]
+    if around is not None and blow.at is not None:
+        lines.append(f"What changed:\n{around.changes()}")
+    return _done("\n".join(lines), bool(blow), expected=("hit", "swing"))
+
+
 async def fight(link: Link, args: Args) -> Reply:
     if (no := _in_game()) is not None:
         return no
@@ -294,6 +313,8 @@ async def fight(link: Link, args: Args) -> Reply:
             ok = await player.fight(ref, ranged=how.startswith("shoot"), timeout=timeout)
         elif how == "shoot":
             ok = await player.shoot(ref)
+        elif how in ("strike", "power") and before is None:
+            return await _strike(ref, name, args, how == "power")
         elif how in ("strike", "power"):
             times = int(args.get("times", 1))
             came = await player.go(ref, reach=100.0, timeout=30.0)

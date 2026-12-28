@@ -197,7 +197,7 @@
   {
    "name": "spf_fight",
    "title": "Fight",
-   "description": "Attack somebody or defend. Attacking peaceful people is a crime in the game: ask the player first. Reports hits and health.",
+   "description": "Attack somebody or defend; `strike` or `power` also hits a thing (barrel, tree, furniture): comes up to it, aims, and tells what changed around. Attacking peaceful people is a crime in the game: ask the player first. Reports hits and health.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -221,6 +221,14 @@
      "times": {
       "type": "integer",
       "description": "How many strikes"
+     },
+     "weapon": {
+      "type": "string",
+      "description": "For a thing: FormID of a weapon the player has"
+     },
+     "teleport": {
+      "type": "boolean",
+      "description": "For a thing: be there at once, for tests"
      },
      "seconds": {
       "type": "number",

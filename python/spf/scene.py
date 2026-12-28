@@ -12,6 +12,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from spf.api import get_actor, get_form_details
 from spf.batch import Batch, read_many
 from spf.types import PLAYER_FORM_ID, ActorSnapshot, NearbyRefSnapshot, RefDetailsSnapshot, Vec3
 
@@ -86,11 +87,17 @@ class Scene:
     def changes(self, later: Scene | None = None, *, moved: float = 4.0) -> Changes:
         """What is different in `later`, by default now. `moved`: shorter ways do not count."""
         later = later or take_scene(self.origin, self.radius)
+        if later is None:  # the thing in the middle is gone itself: look from the player
+            later = take_scene(PLAYER_FORM_ID, self.radius)
         if later is None:
             raise RuntimeError("the game did not answer: is it loading?")
         out: list[Change] = []
         gone = [t for i, t in self.things.items() if i not in later.things and later._holds(t)]
-        new = [t for i, t in later.things.items() if i not in self.things and self._holds(t)]
+        new = [
+            t
+            for i, t in later.things.items()
+            if i not in self.things and i != PLAYER_FORM_ID and self._holds(t)
+        ]
         where = read_many([("get_ref_details", t.form_id) for t in gone]) if gone else []
         fate = {t.form_id: _fate(t, ref) for t, ref in zip(gone, where, strict=True)}
         out += _grouped("gone", gone, lambda t: fate[t.form_id])
@@ -185,6 +192,31 @@ def _pose(state: int) -> str:
     return "stands" if not state else "sits" if state < 5 else "lies"
 
 
+def _file(model: str) -> str:
+    return model.replace("/", "\\").rsplit("\\", 1)[-1]
+
+
+def _middle(ref: RefDetailsSnapshot) -> SceneThing:
+    form = None if ref.name else get_form_details(ref.base_form_id)
+    model = _file(form.model) if form is not None else ""
+    actor = get_actor(ref.form_id) if ref.is_actor else None
+    return SceneThing(
+        form_id=ref.form_id,
+        base_form_id=ref.base_form_id,
+        name=ref.name or model or f"base 0x{ref.base_form_id:X}",
+        pos=ref.pos,
+        angle=ref.angle,
+        is_actor=ref.is_actor,
+        group="people" if ref.is_actor else "things",
+        is_locked=ref.is_locked,
+        is_dead=ref.is_dead,
+        in_combat=actor is not None and actor.is_in_combat,
+        pose=actor.sit_sleep_state if actor is not None else 0,
+        health=actor.health if actor is not None else 0.0,
+        has_weapon_out=actor is not None and actor.is_weapon_drawn,
+    )
+
+
 def take_scene(around: int = PLAYER_FORM_ID, radius: float = 1500.0) -> Scene | None:
     """Remember what is around a person or a thing now, to compare with later.
 
@@ -224,7 +256,7 @@ def take_scene(around: int = PLAYER_FORM_ID, radius: float = 1500.0) -> Scene | 
     nameless = list(dict.fromkeys(ref.base_form_id for ref in found if not ref.name))
     forms = read_many([("get_form_details", base) for base in nameless]) if nameless else []
     models = {
-        base: form.model.replace("/", "\\").rsplit("\\", 1)[-1] if form is not None else ""
+        base: _file(form.model) if form is not None else ""
         for base, form in zip(nameless, forms, strict=True)
     }
     things = {}
@@ -232,6 +264,8 @@ def take_scene(around: int = PLAYER_FORM_ID, radius: float = 1500.0) -> Scene | 
         name = ref.name or models.get(ref.base_form_id, "") or f"base 0x{ref.base_form_id:X}"
         if "marker" in name.lower() and not ref.is_actor:
             continue
+        if ref.form_id == PLAYER_FORM_ID != int(around):
+            continue  # the player comes to do something here: no news
         things[ref.form_id] = SceneThing(
             form_id=ref.form_id,
             base_form_id=ref.base_form_id,
@@ -247,4 +281,6 @@ def take_scene(around: int = PLAYER_FORM_ID, radius: float = 1500.0) -> Scene | 
             health=actor.health if actor is not None else 0.0,
             has_weapon_out=actor is not None and actor.is_weapon_drawn,
         )
+    if int(around) != PLAYER_FORM_ID and here.valid and not here.is_disabled:
+        things[int(around)] = _middle(here)  # the game leaves out the one it counts from
     return Scene(int(around), here.pos, float(radius), reach, things)

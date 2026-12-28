@@ -923,6 +923,12 @@ with player.watch() as news:
 - `await press("jump")`, `await press("attack", 0.7)`, `with holding("forward"):`. Имена в `player.KEYS`, подходит и имя управления из игры или код клавиши. Берётся клавиша, которую назначил игрок.
 - `await fight(цель, timeout=60)`: драться, пока цель не умрёт; подходит к ней сам, `ranged=True` — из лука. Возвращает `True`, если цель мертва.
 - `await attack(цель, times=3)`, `power=True` для силового удара; `await shoot(цель)` из лука; `await block(2.0)`; `await shout(1.2)`; `await sneak(True)`; `await jump()`.
+- `await strike(предмет, times=1, power=False, weapon=0, teleport=False)` подходит к предмету и бьёт: находит сторону, где его ничто не заслоняет и есть место для тела, идёт туда, целится в поверхность, бьёт и останавливается, когда предмет сломан. Возвращает `Strike`: истина, если удар достал, `.broken`, `.hits`, `.reason` (`no place`, `no way`, `no blow seen`, `no weapon`, `gone`…). Для тестов `teleport=True` экономит дорогу. На время удара включается первое лицо. Это для предметов и тех, кто стоит на месте; для подвижного врага есть `fight`. Куст на пути клинка тоже срубит.
+  ```python
+  blow = await player.strike(0x60351, weapon=0x12EB7)
+  if not blow:
+      spf.log_info(blow.reason)
+  ```
 - `attack`, `shoot`, `block` и `shout` отвечают `True`, только если игра подтвердила замах, выстрел, поднятый блок или крик. `shoot` не стреляет, пока на линии к цели стоит кто-то другой: ждёт до 3 с и возвращает `False`. Меч же задевает всех, кто перед персонажем. Попадание `True` не означает: смотрите событие `actor_hit`.
 
 **Окна**

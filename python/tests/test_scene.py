@@ -91,6 +91,20 @@ def test_takes_a_scene_from_the_game(isolated_spf_runtime):
     assert "gone: Barrel" in str(before.changes())
 
 
+def test_the_thing_in_the_middle_belongs_to_the_scene(isolated_spf_runtime):
+    game = isolated_spf_runtime
+    at = {"valid": True, "form_id": 9, "name": "Barrel", "pos": {"x": 0, "y": 0, "z": 0}}
+    game.ref_details[9] = dict(at)
+    game.ref_details[0x14] = {**at, "form_id": 0x14, "name": "You"}
+    game.nearby_refs = [{"form_id": 0x14, "name": "You", "is_actor": True, "distance": 60.0}]
+    before = spf.take_scene(9, 300)
+    assert before is not None and set(before.things) == {9}
+    game.ref_details[9]["is_disabled"] = True
+    assert str(before.changes()) == "gone: Barrel 0x9 at (0, 0, 0), disabled"
+    del game.ref_details[9]
+    assert str(before.changes()) == "gone: Barrel 0x9 at (0, 0, 0), deleted"
+
+
 # -- Sentries --------------------------------------------------------------------------------
 
 

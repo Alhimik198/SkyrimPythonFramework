@@ -923,6 +923,12 @@ with player.watch() as news:
 - `await press("jump")`, `await press("attack", 0.7)`, `with holding("forward"):`. The names are in `player.KEYS`; the game's own control names and key codes work too. The key is the one the player has bound.
 - `await fight(target, timeout=60)`: fight until the target is dead, keeping close to it; `ranged=True` uses the bow. Returns `True` when the target is dead.
 - `await attack(target, times=3)`, `power=True` for a power attack; `await shoot(target)` with a bow; `await block(2.0)`; `await shout(1.2)`; `await sneak(True)`; `await jump()`.
+- `await strike(thing, times=1, power=False, weapon=0, teleport=False)` comes up to a thing and hits it: finds a side from which nothing covers it and where a body has room, walks there, aims at the surface, swings, stops when it breaks. Returns a `Strike`: true when it got there, `.broken`, `.hits`, `.reason` (`no place`, `no way`, `no blow seen`, `no weapon`, `gone`...). For tests `teleport=True` saves the way. The first person is on during the blow. It is for things and people who stand still, a moving foe needs `fight`. A bush on the way of the blade is cut too.
+  ```python
+  blow = await player.strike(0x60351, weapon=0x12EB7)
+  if not blow:
+      spf.log_info(blow.reason)
+  ```
 - `attack`, `shoot`, `block` and `shout` return `True` only when the game confirmed the swing, the shot, the raised block or the shout. `shoot` holds the arrow while somebody else stands on the line to the target: it waits up to 3 s, then returns `False`. A sword hits everybody in front. `True` does not mean a hit: see the event `actor_hit`.
 
 **Windows**
