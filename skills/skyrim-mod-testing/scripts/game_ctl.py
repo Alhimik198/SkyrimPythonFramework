@@ -195,7 +195,7 @@ def switch(name: str, on: bool) -> None:
             path.write_bytes(b"\n".join(lines))
             break
     else:
-        raise SystemExit(f"no mod with exactly this name: {name}")
+        raise SystemExit(f"no mod with exactly this name: {name}. A folder made just now: \"ModOrganizer.exe refresh\" first")
     if pid_of("ModOrganizer.exe"):
         subprocess.run([str(mo2() / "ModOrganizer.exe"), "refresh"], cwd=mo2(), timeout=60)
     print(f"{new.decode()}{name}" + ("; counts from the next start" if game_pid() else ""))
