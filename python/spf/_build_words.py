@@ -33,6 +33,13 @@ _WORDS = {
     for pair in line.split("|")
 }
 
+ALSO = {
+    "mug": ["tankard"], "cup": ["goblet", "tankard"], "picture": ["painting"], "lamp": ["lantern"],
+    "carpet": ["rug"], "sofa": ["bench"], "cupboard": ["wardrobe"], "bonfire": ["campfire"],
+    "couch": ["bench"], "torch": ["sconce"], "sack": ["bag"], "closet": ["wardrobe"],
+}  # fmt: skip
+"""What people say in English, and what the game calls it."""
+
 
 def _same(one: str, other: str) -> bool:
     """The same word in another case or number: its endings differ."""

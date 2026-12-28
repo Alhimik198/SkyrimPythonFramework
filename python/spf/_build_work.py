@@ -297,7 +297,7 @@ def _same(one: Thing, other: Thing) -> bool:
 
 
 def numbers(raw: Iterable[Any], work: Work) -> list[str]:
-    out = [str(n).strip().lstrip("#") for n in raw]
+    out = [str(n).strip().lstrip("#wW") for n in raw]
     unknown = [n for n in out if n not in work.things]
     if unknown:
         raise ValueError(f"no such things here: {', '.join(unknown)}")

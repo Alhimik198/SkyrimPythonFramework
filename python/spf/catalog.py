@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 
 from spf._backend import get_backend
-from spf._build_words import english
+from spf._build_words import ALSO, english
 from spf.api import get_references_in_range
 from spf.types import PLAYER_FORM_ID, Vec3
 
@@ -23,7 +23,8 @@ KINDS = {
 }  # fmt: skip
 _FALLING = {"scroll", "armor", "book", "ingredient", "item", "movable", "weapon", "food"}
 _FALLING |= {"soul gem"}
-_NOT_FOR_BUILDING = re.compile(r"marker|collision|trap|trigger|^fx|test|dummy|dontuse|delete")
+_NOT_FOR_BUILDING = re.compile(r"marker|collision|trap|trigger|^fx|^qa|test|dummy|dontuse|delete")
+_ODD = {"low", "upper", "broken", "ruined", "destroyed", "burnt", "half", "piece", "hanging"}
 _OF_QUEST = re.compile(r"(MQ|TG|DB|MG|CW|MS|DA|C)\d{2}")
 _WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[^\W\d_]+")
 
@@ -160,6 +161,8 @@ def _wishes(words: str) -> list[list[str]]:
     """The alternatives, and for Russian ones the English too."""
     out = [part.casefold().split() for part in words.split(",") if part.strip()]
     for wish in list(out):
+        if len(wish) == 1:
+            out += [[word] for word in ALSO.get(wish[0], ())]
         if not any(word.isascii() for word in wish):
             known = [english(word) for word in wish]
             out += [list(each) for each in itertools.product(*known)][:6] if all(known) else []
@@ -213,6 +216,7 @@ def find_objects(
     """
     objects = _index()
     wishes = _wishes(words)
+    asked = {word for wish in wishes for word in wish}
     pattern = objects.get(int(like)) if like else None
     if not wishes and pattern is None:
         return []
@@ -238,7 +242,10 @@ def find_objects(
             continue
         count = here.get(form, 0)
         score += 1.0 + 0.2 * min(count, 5) if count else 0.0
-        score += 0.0 if one.falls else 0.4
+        score += 0.0 if one.falls else 0.2
+        score += 0.6 if one.kind in asked else 0.0  # books for "book", not what looks like one
+        score -= 0.6 if one.kind == "activator" else 0.0
+        score -= 0.4 if _Index.words[form][1] & (_ODD - asked) else 0.0
         score -= 0.3 if one.scripted else 0.0
         score -= 1.5 if _OF_QUEST.match(one.editor_id) else 0.0
         score -= 0.01 * len(one.editor_id or one.name)
@@ -246,7 +253,8 @@ def find_objects(
         if key not in found or found[key][0] < score:
             found[key] = (score, one)
     best: list[PlaceableObject] = []
-    for _, one in sorted(found.values(), key=lambda pair: -pair[0])[: 4 * int(limit)]:
+    pool = max(4 * int(limit), 60 if max_size else 12)
+    for _, one in sorted(found.values(), key=lambda pair: -pair[0])[:pool]:
         one = _measured(one)
         longest = max(one.size.x, one.size.y, one.size.z)
         if longest >= 2 and not (max_size and longest > max_size):

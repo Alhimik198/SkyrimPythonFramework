@@ -28,7 +28,8 @@ if TYPE_CHECKING:
 
 Args = dict[str, Any]
 Action = Callable[["Link", Args], Awaitable[Reply]]
-_PLACES = ("on", "against", "near", "at", "look")
+_PLACES = ("on", "against", "near", "at", "look", "wall")
+_SLOPE = spots.SLOPE
 _SIDES = ((30, 0), (-30, 0), (0, 30), (0, -30))
 _MORE = "Another `project` in spf_build_place now begins new work; this name opens this one again."
 _ASK = "Ask the player before spf_build_done keep or mod; change or undo what they do not like."
@@ -78,6 +79,7 @@ async def find(link: Link, args: Args) -> Reply:
         kinds = ", ".join(sorted(set(catalog.KINDS.values())))
         return Reply(f"`kind` is one of: {kinds}", False)
     like = _thing(args["like"]).form_id if args.get("like") is not None else 0
+    await sleep(0.02, pause_in_menus=False)  # several in a row are no single long step
     found = spf.find_objects(
         str(args.get("what") or ""),
         kind=kind,
@@ -85,6 +87,12 @@ async def find(link: Link, args: Args) -> Reply:
         like=like,
         limit=min(max(int(args.get("limit", 10)), 1), 30),
     )
+    if not found and args.get("size"):
+        await sleep(0.02, pause_in_menus=False)
+        larger = spf.find_objects(str(args.get("what") or ""), kind=kind, like=like, limit=30)
+        if larger:
+            least = min(larger, key=lambda one: max(one.size.x, one.size.y, one.size.z))
+            return tools._done(f"None is so small. The smallest I see:\n{least}", False)
     if not found:
         return tools._done(
             "Nothing fits. Give other words with commas between them, English ones too "
@@ -114,6 +122,31 @@ def _seen() -> spf.RayHit:
     if not hit:
         raise NoRoom("the player looks at nothing within reach")
     return hit
+
+
+def _mine(raw: Any, work: Work) -> Any:
+    """A thing of this work by its number, "w3", or by its name; anything else stays as it is."""
+    text = str(raw).strip()
+    number = text[1:] if text[:1] in "wW" and text[1:].isdigit() else ""
+    if not number and text.isdigit() and int(text) not in tools._World.marks:
+        number = text if text in work.things else ""
+    if not number:
+        named = [n for n, t in work.things.items() if t["name"].casefold() == text.casefold()]
+        number = named[-1] if named else ""
+    if not number:
+        return raw
+    ref = work.ref_of(number) if number in work.things else 0
+    if not ref:
+        raise ValueError(f"there is no thing {text} in this work now. There are: {_listed(work)}")
+    return f"0x{ref:X}"
+
+
+def _with_mine(item: Args, work: Work) -> Args:
+    named = ("on", "against", "near", "by", "face", "wall")
+    return {
+        key: _mine(value, work) if key in named and isinstance(value, (str, int)) else value
+        for key, value in item.items()
+    }
 
 
 def _face(raw: Any, target: Vec3 | None, thing: catalog.PlaceableObject) -> Callable[[Vec3], float]:
@@ -184,6 +217,7 @@ class _Plan:
         self.taken += [spot.pose for spot in found]
 
     def add(self, item: Args) -> None:
+        item = _with_mine(item, self.work)
         given = [key for key in _PLACES if item.get(key) not in (None, False)]
         if len(given) != 1:
             raise ValueError(f"every item needs one place: {', '.join(_PLACES)}")
@@ -213,6 +247,8 @@ class _Plan:
             self._against(item)
         elif where == "near":
             self._near(item)
+        elif where == "wall":
+            self._hang(item)
         elif where == "at":
             point = item["at"]
             words = ",".join(map(str, point)) if isinstance(point, list) else point
@@ -292,6 +328,14 @@ class _Plan:
         wishes = _wishes(item, center, 3.0)
         self._add(item, spots.along_wall(wishes, center, self.taken, self.around, reach))
 
+    def _hang(self, item: Args) -> None:
+        center, target = self._place_of(True if item["wall"] is True else item["wall"])
+        wishes = _wishes(item, center, 8.0)
+        up = float(item["height"]) * 0.7 if item.get("height") is not None else None
+        reach = 700.0 if target is None else 400.0
+        found = spots.on_wall(wishes, center, self.taken, up, reach)
+        self._add(item, found)
+
     def _near(self, item: Args) -> None:
         center, target = self._place_of(item["near"])
         here = _here()
@@ -302,14 +346,17 @@ class _Plan:
         big = max(max(w.thing.size.x, w.thing.size.y) * w.scale for w in wishes)
         level = spots.floor_near(center, min(size + big + 130, 450), outdoors=_outdoors())
         seat = wishes[0].thing.kind == "furniture"
-        wanted = float(item.get("gap", 45.0 if seat else 10.0))
+        table = target is not None and spots.is_table(target.thing)
+        wanted = float(item.get("gap", 6.0 if table else 45.0) if seat else item.get("gap", 10.0))
         slots: list[tuple[Vec3, float]] = []
-        if seat and len(wishes) > 1 and target is not None and target.height > 20:
-            side = wishes[0].thing.size.x * wishes[0].scale
-            wanted = float(item.get("gap", 6.0))
+        if seat and target is not None and (table or len(wishes) > 1):
+            side = wishes[0].thing.size.x * wishes[0].scale + 12
             deep = wishes[0].thing.size.y * wishes[0].scale / 2
-            slots = spots.seats_around(target, len(wishes), side + 12, wanted + deep)
-        for number, wish in enumerate(wishes):
+            slots = spots.seats_around(target, len(wishes), side, wanted + deep)
+            # When a side is at a wall: the other places, those near the player first
+            more = spots.seats_around(target, 4 + len(wishes), side, wanted + deep)
+            slots += sorted(more, key=lambda slot: spots.flat(slot[0], here))
+        for wish in wishes:
             wish.gap = min(wish.gap, 12.0)
             usual = spots.heading(here, center)
 
@@ -325,13 +372,19 @@ class _Plan:
             choose = functools.partial(choose, reachable_from=here)
 
             spot = None
-            if slots:
-                at, way = slots[number]
+            for at, way in slots:
                 straight = wish
                 if str(item.get("face")).lower() == "target":
                     straight = replace(wish, yaw=spots.facing(wish.thing, way))
-                with contextlib.suppress(NoRoom):  # else anywhere beside it
-                    spot = choose(straight, level, usual, functools.partial(_away, at))
+                with contextlib.suppress(NoRoom):
+                    tried = choose(
+                        straight, level.part(at, 30), usual, functools.partial(_away, at)
+                    )
+                    if not tried.notes:
+                        spot = tried
+                        break
+            if spot is not None:
+                slots = [s for s in slots if spots.flat(s[0], spot.pose.foot) > 30]
             self._add(item, [spot or choose(wish, level, usual, rate)])
 
     def _at(self, item: Args, point: Vec3) -> None:
@@ -340,12 +393,12 @@ class _Plan:
         turn = math.radians(float(item["row"])) if item.get("row") is not None else None
         usual = spots.heading(here, point)
         line = _Frame(point, turn if turn is not None else usual + math.pi / 2)
-        total = sum(w.thing.size.x * w.scale + w.gap for w in wishes)
+        sides = [spots._sides(w) for w in wishes]
+        total = sum(width + w.gap for (width, _, _), w in zip(sides, wishes, strict=True))
         along = -total / 2
-        for wish in wishes:
-            width = wish.thing.size.x * wish.scale + wish.gap
-            goal = line.at(along + width / 2, 0, 0)
-            along += width
+        for wish, (width, _, turned) in zip(wishes, sides, strict=True):
+            goal = line.at(along + (width + wish.gap) / 2, 0, 0)
+            along += width + wish.gap
             size = max(wish.thing.size.x, wish.thing.size.y) * wish.scale
             level = spots.floor_near(goal, size / 2 + 30, outdoors=_outdoors())
             low = point.z - here.z < 20
@@ -353,9 +406,12 @@ class _Plan:
             def rate(pose: Pose, there: Vec3 = goal) -> float:
                 return spots.flat(pose.foot, there)
 
-            row_yaw = line_yaw(turn) if turn is not None else usual
+            row_yaw = line_yaw(turn) + turned if turn is not None else usual
             around = self.around if low else None
             spot = spots.choose(wish, level, row_yaw, rate, self.taken, around)
+            aside = spots.flat(spot.pose.foot, goal)
+            if aside > 20 and (turn is not None or len(wishes) > 1):
+                spot.notes.append(f"{aside / 0.7:.0f} cm out of the row: something was in its way")
             self._add(item, [spot])
 
 
@@ -383,9 +439,10 @@ def _light(raw: Any, pose: Pose) -> Args | None:
     }
 
 
-def _record(pose: Pose, light: Args | None = None) -> Thing:
+def _record(pose: Pose, light: Args | None = None, hung: bool = False) -> Thing:
     at = pose.pos
     return {
+        "hung": hung,
         "form": pose.thing.form_id,
         "name": pose.thing.title,
         "pos": [round(v, 3) for v in (at.x, at.y, at.z)],
@@ -404,7 +461,8 @@ def _pose(thing: Thing) -> Pose:
 def _line(number: str, pose: Pose, notes: Sequence[str]) -> str:
     foot = pose.foot
     turned = f"yaw {math.degrees(pose.yaw) % 360:.0f}"
-    text = f"{number}. {pose.thing.title} at {foot.x:.0f}, {foot.y:.0f}, {foot.z:.0f}, {turned}"
+    sign = f"w{number}" if number.isdigit() else number
+    text = f"{sign}. {pose.thing.title} at {foot.x:.0f}, {foot.y:.0f}, {foot.z:.0f}, {turned}"
     return text + (f". BUT {'; '.join(notes)}" if notes else "")
 
 
@@ -422,6 +480,7 @@ async def _look_after(work: Work, ids: Sequence[str]) -> dict[str, list[str]]:
     poses = {n: _pose(work.things[n]) for n in ids}
     await sleep(2.0 if any(p.thing.falls for p in poses.values()) else 0.6, pause_in_menus=False)
     out: dict[str, list[str]] = {}
+    outdoors = _outdoors()
     for number, ref in refs.items():
         pose, notes = poses[number], []
         now = spf.get_ref_details(ref)
@@ -431,10 +490,13 @@ async def _look_after(work: Work, ids: Sequence[str]) -> dict[str, list[str]]:
                 notes.append(f"it has moved by {moved:.0f} units (it can fall): take a static one")
                 out[number] = notes
                 continue
-        gap = spots.hangs(pose)
-        if gap is None or gap > 3:
+        hung = work.things[number].get("hung")
+        gap = 0.0 if hung else spots.hangs(pose)
+        if gap is None or gap > (_SLOPE if outdoors else 3):
             notes.append("nothing is under it" if gap is None else f"it hangs {gap:.0f} units up")
-        for met in (spf.find_overlaps(ref, 5.0) or [])[:2]:
+        ground = spots.under(pose) if outdoors else set()
+        met_all = spf.find_overlaps(ref, 5.0) or []
+        for met in [m for m in met_all if m.two not in ground or m.depth > _SLOPE][:2]:
             notes.append(f"it is {met.depth:.0f} deep in {met.name or met.kind} 0x{met.two:X}")
         if notes:
             out[number] = notes
@@ -465,7 +527,9 @@ async def place(link: Link, args: Args) -> Reply:
     work.begin(str(args.get("project") or ""))
     await _before(work, plan.out[0][1].pose.foot)
     wanted: dict[str, Thing | None] = {
-        work.number(): _record(spot.pose, _light(item.get("light"), spot.pose))
+        work.number(): _record(
+            spot.pose, _light(item.get("light"), spot.pose), bool(item.get("wall"))
+        )
         for item, spot in plan.out
     }
     step = await work.change(wanted, f"placed {len(wanted)}")
@@ -474,7 +538,7 @@ async def place(link: Link, args: Args) -> Reply:
         _line(n, spot.pose, notes.get(n) or spot.notes)
         for n, (_, spot) in zip(wanted, plan.out, strict=True)
     ]
-    head = f"Step {step['step']} of the work {work.project!r}:"
+    head = f"Step {step['step']} of the work {work.project!r} (w1 is a name for later calls):"
     return tools._done("\n".join([head, *lines, f"Look: spf_build_done show. {_ASK}"]))
 
 
@@ -493,7 +557,7 @@ def _chosen(work: Work, args: Args) -> list[str]:
 
 
 def _listed(work: Work) -> str:
-    return ", ".join(f"{n} {thing['name']}" for n, thing in work.things.items()) or "none"
+    return ", ".join(f"w{n} {thing['name']}" for n, thing in work.things.items()) or "none"
 
 
 def _keeping_foot(pose: Pose, thing: catalog.PlaceableObject, yaw: float, scale: float) -> Pose:
@@ -534,6 +598,7 @@ async def change(link: Link, args: Args) -> Reply:
         return tools._done(f"Step {last} is undone ({what}). There are now: {_listed(work)}")
     if isinstance(args.get("where"), dict) and args["where"].get("look"):
         await _settle()
+    where = args.get("where") if do == "move" else None
     ids = _chosen(work, args)
     old = [_pose(work.things[n]) for n in ids]
     if do == "remove":
@@ -548,7 +613,7 @@ async def change(link: Link, args: Args) -> Reply:
         for p in old:
             yaw = math.radians(float(args.get("yaw") or 0))
             if args.get("face") is not None:
-                yaw = _face(args["face"], None, p.thing)(p.foot)
+                yaw = _face(_mine(args["face"], work), None, p.thing)(p.foot)
             new.append(_keeping_foot(p, p.thing, yaw, p.scale))
     elif do == "scale":
         scale = min(max(float(args.get("scale") or 0), 0.1), 5.0)
@@ -560,7 +625,9 @@ async def change(link: Link, args: Args) -> Reply:
         raise ValueError("`do` is one of: move, turn, scale, replace, remove, undo")
     wanted: dict[str, Thing | None] = {}
     for number, pose in zip(ids, new, strict=True):
-        wanted[number] = _record(pose, work.things[number].get("light"))
+        old_one = work.things[number]
+        hung = bool(where.get("wall") if isinstance(where, dict) else old_one.get("hung"))
+        wanted[number] = _record(pose, old_one.get("light"), hung)
     step = await work.change(wanted, do)
     notes = await _look_after(work, ids)
     lines = [_line(n, pose, notes.get(n, ())) for n, pose in zip(ids, new, strict=True)]

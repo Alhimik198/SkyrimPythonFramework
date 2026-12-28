@@ -16,7 +16,7 @@ from spf.types import Vec3
 
 _agent_build = _agent_tools._build
 MUG, BARREL, TABLE, STOOL, CANDLE = 0xA1, 0xA2, 0xA3, 0xA4, 0xA5
-TABLE_REF, CHAIR = 0x900, 0xA9
+TABLE_REF, CHAIR, PICTURE = 0x900, 0xA9, 0xAC
 
 
 def row(form, kind, name, editor_id, box, model="", **more) -> tuple:
@@ -33,6 +33,7 @@ ROWS = [
     row(0xA6, 32, "Mug", "MugItem01", (-4, -4, 0, 4, 4, 10), "MugItem.nif"),
     row(0xA7, 34, "", "MugMarker", (-4, -4, 0, 4, 4, 10)),
     row(CHAIR, 40, "Chair", "CommonChair02F", (-15, -15, 0, 15, 15, 60)),
+    row(PICTURE, 34, "", "Painting01", (-30, -2, -20, 30, 0, 20)),
     row(0xAA, 34, "", "RP_MugoPine01", (-15, -15, 0, 15, 15, 60)),
     row(0xAB, 34, "", "CandleStatic02", (-3, -3, 0, 3, 3, 12)),
     row(0xA8, 24, "Mug", "MugOfDoom", (-4, -4, 0, 4, 4, 10), scripted=True),
@@ -267,7 +268,7 @@ def test_a_stool_near_a_table_looks_at_it(game) -> None:
     assert reply.ok, reply.text
     (stool,) = placed()
     table = _build_spots.pose_of(TABLE_REF)
-    assert table is not None and 20 < gap_between(stool, table) < 80
+    assert table is not None and 0 < gap_between(stool, table) < 20
     front = _build_spots._Frame(stool.foot, stool.yaw).at(-50, 0, 0)
     assert _build_spots.flat(front, table.foot) < _build_spots.flat(stool.foot, table.foot)
 
@@ -304,6 +305,50 @@ def test_a_table_and_what_is_on_it_in_one_call(game) -> None:
     assert min(_build_spots.flat(a.foot, x.foot) for x in (b, c, d)) > 20
     assert gap_between(a, table) < 0
     assert "earlier line" in ask("place", items=[{"form_id": MUG, "on": "#1"}]).text
+
+
+def test_things_of_earlier_calls_by_number_and_name(game) -> None:
+    assert ask("place", items=[{"form_id": TABLE, "against": "-200, -100, 0"}]).ok
+    (table,) = placed()
+    made = next(o for o in game.krypton.objects.values() if o["id"] == "b1")
+    game.ref_details[made["form_id"]] = {
+        **game.ref_details[TABLE_REF], "form_id": made["form_id"],
+        "pos": {"x": table.pos.x, "y": table.pos.y, "z": table.pos.z},
+        "angle": {"x": 0.0, "y": 0.0, "z": table.yaw},
+    }  # fmt: skip
+    a, r = table.half if abs(math.sin(table.yaw)) < 0.5 else table.half[::-1]
+    at = table.foot
+    low, high = (at.x - r, at.y - a, 0), (at.x + r, at.y + a, 50)
+    game.room.boxes.append((made["form_id"], low, high))
+    for name in ("w1", "CommonTable01", 1):
+        reply = ask("place", items=[{"form_id": MUG, "on": name}])
+        assert reply.ok, reply.text
+        assert gap_between(placed()[-1], table) < 0 and placed()[-1].foot.z == 50
+    assert "no thing w9" in ask("place", items=[{"form_id": MUG, "on": "w9"}]).text
+
+
+def test_a_picture_hangs_on_the_wall(game) -> None:
+    items = [{"form_id": PICTURE, "count": 2, "wall": "-200, 0, 0", "height": 200}]
+    reply = ask("place", items=items)
+    assert reply.ok and "BUT" not in reply.text, reply.text
+    one, two = placed()
+    assert one.foot.z == two.foot.z == pytest.approx(140 - 20)
+    assert one.foot.x == pytest.approx(-300 + 0.3 + 1) and gap_between(one, two) >= 7.9
+    front = _build_spots._Frame(one.foot, one.yaw + _build_spots._back_of(one.thing)[0])
+    assert front.at(50, 0, 0).x > -260  # into the room
+
+
+def test_on_a_slope_outdoors(game) -> None:
+    level = _build_spots._feel(_build_spots._Frame(Vec3(-150, 0, 0), 0.0), 60, 60, 5, 100, -50,
+                               lambda hit: True)  # fmt: skip
+    assert level is not None
+    level.cells = {key: key[0] * 1.0 for key in level.cells}  # 1 up for 5 ahead
+    barrel = spf.get_object(BARREL)
+    assert barrel is not None
+    pose = stand(barrel, Vec3(-150, 0, 0), 0.0)
+    level.rough = True
+    z = level.under(pose)
+    assert z is not None and -4 < z < 0  # rather sunk than hanging
 
 
 def test_a_finished_work_makes_room_for_another(game) -> None:

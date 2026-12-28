@@ -11,17 +11,18 @@ import math
 import time
 from collections import Counter
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from spf.actor_ai import get_ref_details
 from spf.api import get_player, get_references_in_range
-from spf.catalog import PlaceableObject, get_object
+from spf.catalog import _WORD, PlaceableObject, get_object
 from spf.observe import RayHit, find_path, get_navmesh
 from spf.overlaps import Overlap, _ask
 from spf.space import _cast, _Frame
 from spf.types import PLAYER_FORM_ID, Vec3
 
 BODY = 45.0  # a person gets through a gap of this width
+SLOPE = 16.0  # outdoors a thing may sink so deep into the ground, or hang so high at one end
 _TRIES = 6  # places that are looked at closely
 _DOOR, _FURNITURE = 29, 40
 
@@ -142,6 +143,13 @@ class Level:
     step: float
     level: float
     cells: dict[tuple[int, int], float]
+    ground: frozenset[int] = frozenset()  # what it is made of
+    rough: bool = False  # ground outdoors: a slope is no fault
+    near: tuple[Vec3, float] | None = None  # only here are places
+
+    def part(self, at: Vec3, reach: float) -> Level:
+        """Only the cells near a point as places; the rest is still felt under a thing."""
+        return replace(self, near=(at, reach))
 
     def height(self, at: Vec3) -> float | None:
         ahead, right, _ = self.frame.of(at)
@@ -151,6 +159,8 @@ class Level:
         return [
             Vec3((p := self.frame.at(i * self.step, k * self.step, 0)).x, p.y, z)
             for (i, k), z in self.cells.items()
+            if self.near is None
+            or flat(self.frame.at(i * self.step, k * self.step, 0), self.near[0]) < self.near[1]
         ]
 
     def under(self, pose: Pose, grown: float = 0.0) -> float | None:
@@ -160,6 +170,8 @@ class Level:
         if len(known) < len(heights):
             return None
         spread = max(known) - min(known)
+        if self.rough and spread >= 4.0:  # sunk at the upper end rather than hanging at the lower
+            return min(known) + 0.35 * spread if spread < SLOPE * 1.5 else None
         if spread > max(4.0, 0.3 * max(pose.half)):
             return None
         return max(known) if spread < 4.0 else sum(known) / len(known)
@@ -198,7 +210,23 @@ def _feel(
     bins = Counter(round(z / 2) for z in fits.values())
     most = max(bins, key=lambda b: bins[b] + bins[b - 1] + bins[b + 1]) * 2.0
     cells = {key: z for key, z in fits.items() if abs(z - most) <= tolerance}
-    return Level(frame, step, most, cells)
+    met = {key: hit.ref_id for key, hit in zip(keys, hits, strict=True) if key in cells}
+    return Level(frame, step, most, cells, frozenset(met.values()))
+
+
+def is_table(thing: PlaceableObject) -> bool:
+    """Something people sit at."""
+    words = set(_WORD.findall(f"{thing.editor_id} {thing.model}".replace("\\", " ")))
+    return bool({w.casefold() for w in words} & {"table", "counter", "desk", "bar"})
+
+
+def under(pose: Pose) -> set[int]:
+    """What a thing stands on."""
+    rays = [
+        (Vec3(at.x, at.y, at.z + 40), Vec3(at.x, at.y, at.z - 60))
+        for at in pose.spots(max(pose.half) / 2, 6.0)
+    ]
+    return {hit.ref_id for hit in _cast(rays, "item") or [] if hit and hit.normal.z > 0.6}
 
 
 def top_of(ref_id: int) -> tuple[Level, Pose]:
@@ -302,6 +330,7 @@ def floor_near(center: Vec3, reach: float, *, outdoors: bool = False) -> Level:
     )  # fmt: skip
     if found is None:
         raise NoRoom("there is no level floor there")
+    found.rough = outdoors
     return found
 
 
@@ -561,6 +590,9 @@ def choose(
         pose = stand(wish.thing, Vec3(at.x, at.y, z), pose.yaw, wish.scale)
         bad = troubles(pose, around) if around is not None else []
         met = in_the_way(pose, ignore)
+        if level.rough:
+            deep = max(SLOPE, 0.25 * pose.height) if pose.height > 40 else SLOPE
+            met = [o for o in met if o.two not in level.ground or o.depth > deep]
         worst = sum(weight for weight, _ in bad) + sum(100 for _ in met)
         if reachable_from is not None and worst < 100:
             path = find_path(reachable_from, at)
@@ -623,6 +655,91 @@ def along_wall(
             if time.monotonic() > until:
                 break
     raise NoRoom("no wall near has a free place; try a smaller thing or a point elsewhere")
+
+
+def _back_of(thing: PlaceableObject) -> tuple[float, bool]:
+    """Where the front of a flat thing looks in its own axes, and whether that is known. What hangs
+    on walls has its origin at the back."""
+    if thing.front is not None:
+        return thing.front, True
+    low, high = (thing.low.x, thing.low.y), (thing.high.x, thing.high.y)
+    thin = 0 if high[0] - low[0] < high[1] - low[1] else 1
+    ahead = high[thin] + low[thin]  # above 0: most of it is on the plus side
+    known = abs(ahead) > 0.3 * (high[thin] - low[thin])
+    if thin:
+        return (0.0 if ahead > 0 else math.pi), known
+    return (math.pi / 2 if ahead > 0 else -math.pi / 2), known
+
+
+def on_wall(
+    wishes: Sequence[Wish], center: Vec3, taken: Sequence[Pose], up: float | None, reach: float
+) -> list[Spot]:
+    """Side by side on a wall, their middle `up` above the floor, where the wall is plain."""
+    until = time.monotonic() + 6.0
+    for start in [center, *_other_places(center, reach)]:
+        for wall in walls_near(start, reach)[:16]:
+            if found := _hung_at(wishes, wall, taken, up):
+                return found
+            if time.monotonic() > until:
+                break
+    raise NoRoom(
+        "no plain piece of wall near is free at that height; give another `height` (cm above the "
+        "floor), a smaller thing or a point at another wall"
+    )
+
+
+def _hung_at(
+    wishes: Sequence[Wish], wall: Wall, taken: Sequence[Pose], up: float | None
+) -> list[Spot]:
+    fronts = [_back_of(w.thing) for w in wishes]
+    sizes = []
+    for wish, (front, _) in zip(wishes, fronts, strict=True):
+        size = wish.thing.size
+        width, deep = (size.y, size.x) if abs(math.sin(front)) > 0.7 else (size.x, size.y)
+        sizes.append((width * wish.scale, deep * wish.scale, size.z * wish.scale))
+    frame = _Frame(wall.foot, wall.yaw)
+    tall, deep = max(s[2] for s in sizes), max(s[1] for s in sizes)
+    middle = up if up is not None else max(115.0, tall / 2 + 25)
+    length = sum(s[0] + w.gap for s, w in zip(sizes, wishes, strict=True))
+    count = int((length / 2 + 200) // _SIDE)
+    rows = max(3, min(math.ceil(tall / 10), 9))
+    ups = [middle + tall * (i / (rows - 1) - 0.5) for i in range(rows)]
+    start = -(deep + 30.0)
+    keys = range(-count, count + 1)
+    rays = [
+        (frame.at(start, k * _SIDE, u), frame.at(45.0, k * _SIDE, u)) for k in keys for u in ups
+    ]
+    hits = _cast(rays, "item") or []
+    plain: dict[int, tuple[float, float]] = {}
+    for n, k in enumerate(keys):
+        part = hits[n * rows : (n + 1) * rows]
+        if len(part) == rows and all(h and not (h.ref_id and _is_loose(h.ref_id)) for h in part):
+            outs = [-(start + h.distance) for h in part]
+            plain[k] = min(outs), max(outs)
+    for shift in sorted(range(-28, 29), key=abs):
+        along, out = shift * _SIDE - length / 2, []
+        for wish, (width, thick, _), (front, known) in zip(wishes, sizes, fronts, strict=True):
+            side = along + (width + wish.gap) / 2
+            along += width + wish.gap
+            edge = range(
+                math.floor((side - width / 2) / _SIDE), math.ceil((side + width / 2) / _SIDE) + 1
+            )
+            behind = [plain.get(k) for k in edge]
+            lows = [b[0] for b in behind if b]
+            highs = [b[1] for b in behind if b]
+            if len(lows) < len(behind) or max(highs) - min(lows) > 7:
+                break
+            foot = frame.at(
+                -(max(highs) + 0.3 + thick / 2), side, middle - wish.thing.size.z * wish.scale / 2
+            )
+            pose = stand(wish.thing, foot, wall.yaw + math.pi - front, wish.scale)
+            if not _is_free(pose, taken, wish.gap) or any(o.depth > 4 for o in in_the_way(pose)):
+                break
+            words = "which side is its front is not known: look at the picture, else turn it"
+            out.append(Spot(pose, [] if known else [words]))
+        if len(out) == len(wishes):
+            return out
+    return []
 
 
 def _is_same(one: Wall, other: Wall) -> bool:

@@ -64,6 +64,9 @@ With the mod Krypton: find the thing (`spf_build_find`, English words too, bette
 
 - One call is one step; put what belongs together into one call. `dry: true` only tells where things would stand.
 - A whole set in one call: a table `against` a wall or `near` something, chairs `near: "#1"` with `count` and `face: "target"`, plates `on: "#1"` with `by: "seats"`. `#1` is the first line of the call.
+- Things placed by an earlier call are `w1`, `w2`... or their printed name: "two mugs on that table" is `on: "w1"`.
+- Pictures and shelves: `wall: "nearest"` (or a thing at that wall) with `height`, the middle in cm above the floor. When the answer says the front is not known, look at the picture and turn it.
+- Outdoors things may sink a little into sloping ground, and rows follow it piece by piece. "Out of the row" in the answer means a rock or the like stood there.
 - Big furniture goes `against` a wall; do not fall back to `at` in the middle of a room when a wall is full, say so instead.
 - After `keep` or `mod` another `project` name begins new work; `open` goes back to an old one.
 - Look at `spf_build_done show` (before and after) and judge by eye: right numbers can still look silly.

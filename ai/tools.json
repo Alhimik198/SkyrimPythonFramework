@@ -182,7 +182,7 @@
     "properties": {
      "items": {
       "type": "array",
-      "description": "Things, each with one place: on, against, near, at or look",
+      "description": "Things, each with one place: on, against, near, at, look or wall",
       "items": {
        "type": "object",
        "properties": {
@@ -199,7 +199,7 @@
           "integer",
           "string"
          ],
-         "description": "Stand on top of this thing (table, counter, shelf): a number from the picture, a FormID, a name, or '#1': the first line of this same call"
+         "description": "Stand on top of this thing (table, counter, shelf): a number from the picture, a FormID, a name, 'w3' (placed before), or '#1': the first line of this same call"
         },
         "against": {
          "type": [
@@ -222,6 +222,14 @@
         "look": {
          "type": "boolean",
          "description": "true: where the player looks"
+        },
+        "wall": {
+         "type": ["integer", "string"],
+         "description": "Hang on the wall nearest to this thing or point, or 'nearest': pictures, shelves, torches"
+        },
+        "height": {
+         "type": "number",
+         "description": "With wall: how high its middle is above the floor, cm; at the height of the eyes by default"
         },
         "by": {
          "type": [
@@ -329,7 +337,7 @@
         "string"
        ]
       },
-      "description": "Numbers of things from spf_build_place"
+      "description": "Things from spf_build_place: w1, w2"
      },
      "step": {
       "type": "integer",
@@ -344,7 +352,7 @@
          "integer",
          "string"
         ],
-        "description": "Stand on top of this thing (table, counter, shelf): a number from the picture, a FormID, a name, or '#1': the first line of this same call"
+        "description": "Stand on top of this thing (table, counter, shelf): a number from the picture, a FormID, a name, 'w3' (placed before), or '#1': the first line of this same call"
        },
        "against": {
         "type": [
@@ -367,6 +375,14 @@
        "look": {
         "type": "boolean",
         "description": "true: where the player looks"
+       },
+       "wall": {
+        "type": ["integer", "string"],
+        "description": "Hang on the wall nearest to this thing or point, or 'nearest': pictures, shelves, torches"
+       },
+       "height": {
+        "type": "number",
+        "description": "With wall: how high its middle is above the floor, cm; at the height of the eyes by default"
        },
        "by": {
         "type": [
