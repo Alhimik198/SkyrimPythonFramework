@@ -214,6 +214,9 @@ def install(a) -> None:
         raise SystemExit("meta.ini belongs to MO2")
     target = mod / a.to
     keep = backups() / f"{re.sub(r'[^\w.-]+', '_', a.mod)}_{stamp()}"
+    first, n = keep, 2
+    while keep.exists():  # two installs in one second
+        keep, n = first.with_name(f"{first.name}_{n}"), n + 1
     keep.mkdir()
     done = {"target": str(target), "replaced": [], "added": []}
     target.mkdir(parents=True, exist_ok=True)
