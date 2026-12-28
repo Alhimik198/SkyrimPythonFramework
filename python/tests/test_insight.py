@@ -49,6 +49,8 @@ def test_origin_tells_who_wins_and_what_was_swapped(game) -> None:
     assert "from Skyrim.esm, then USSEP.esp, Towns.esp wins" in text
     assert "base: new.nif 0x5 [New.esp]" in text and "was OldChest 0x4" in text
     assert spf.get_origin(0x999) is None
+    game.origins[6] = {"form": ref(6, "Stool"), "plugins": ["AI.esp"]}  # the first is forgotten
+    assert "from Skyrim.esm, AI.esp wins" in str(spf.get_origin(6))
     game.origins[7] = {"form": ref(7, "Dropped"), "plugins": []}
     assert "made while playing" in str(spf.get_origin(7))
 
@@ -61,7 +63,7 @@ def test_links(game) -> None:
         "activate_parents": [{"ref": ref(LEVER, "Lever"), "delay": 1.5}],
         "leads_to": ref(11, "Door", cell="Inn"),
         "scripts": ["A"],
-        "base_scripts": ["A", "B"],
+        "base_scripts": ["A", "STATIC", "B"],
         "aliases": [{"quest": ref(12, "Quest"), "alias": "Box", "is_running": False}],
     }
     text = str(spf.get_links(CHEST))

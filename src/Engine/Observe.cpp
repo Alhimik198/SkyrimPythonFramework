@@ -468,6 +468,13 @@ namespace SPF::Engine::Observe
 						++water;
 						if (waters.size() < kMost) waters.push_back(at(t.Center()));
 					}
+					// Four bits of height for the edges 0-1 and 1-2. `coverArray` is not what the library
+					// says: its two numbers are not the ends of one edge.
+					const auto traversal = static_cast<std::uint16_t>(tri.traversalFlags.underlying());
+					for (int edge = 0; edge < 2; ++edge) {
+						if (!((traversal >> (edge * 6)) & 0xF) || covers.size() >= kMost) continue;
+						covers.push_back({ at(mesh->vertices[tri.vertices[edge]].location), at(mesh->vertices[tri.vertices[edge + 1]].location) });
+					}
 					for (int edge = 0; edge < 3; ++edge) {
 						if (!tri.triangleFlags.any(static_cast<TF>(1 << edge)) || tri.triangles[edge] >= mesh->extraEdgeInfo.size()) continue;
 						const auto& link = mesh->extraEdgeInfo[tri.triangles[edge]];
@@ -481,12 +488,6 @@ namespace SPF::Engine::Observe
 				ids.push_back(const_cast<RE::BSNavmesh*>(mesh)->QNavmeshID());
 				for (const auto& door : mesh->doorPortals) {
 					if (Triangle(*mesh, door.owningTriangleIndex, t) && close(t.Center())) doors.push_back(at(t.Center()));
-				}
-				for (const auto& cover : mesh->coverArray) {
-					if (!cover.data || cover.vertices[0] >= mesh->vertices.size() || cover.vertices[1] >= mesh->vertices.size()) continue;
-					const auto& a = mesh->vertices[cover.vertices[0]].location;
-					const auto& b = mesh->vertices[cover.vertices[1]].location;
-					if (close((a + b) / 2.0f) && covers.size() < kMost) covers.push_back({ at(a), at(b) });
 				}
 			}
 			return Json{ { "meshes", meshCount }, { "mesh_ids", ids }, { "triangles", triangles }, { "water_triangles", water }, { "preferred_triangles", preferred },

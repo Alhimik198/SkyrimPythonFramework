@@ -551,13 +551,12 @@ film = await spf.take_film("dance", 3, 9, ahead=True)  # 9 moments of the next 3
   sounds = spf.get_recent_sounds(8) or []
   files = await spf.find_sound_files(sounds)         # ["sound\\fx\\...wav", ""]
   ```
-  - `get_origin`: `plugins` in load order, the first places the thing and the last wins; `base`, `base_plugins`, and `swapped_from` when Base Object Swapper has put another base in its place. `is_moved_by_swapper` is also true for a thing that was moved in the game since. Plugins that only change a cell or a list with the thing in it are not named.
+  - `get_origin`: `plugins` in load order, the first places the thing and the last wins; `base`, `base_plugins`, and `swapped_from` when Base Object Swapper has put another base in its place. `is_moved_by_swapper` is also true for a thing that was moved in the game since. Of many placed references the game keeps only the first plugin and the winner: those in between may be missing. Plugins that only change a cell or a list with the thing in it are not named.
   - `get_links`: 64 of a sort at most. References in places that are not loaded may have no cell yet.
   - `describe_navmesh`: `unlinked_edges` are normal at the rim of the loaded area, in the middle of it they are a fault. `describe_way` is as rough as `find_path`.
   - `get_view(npc, target)`: `notices` is the game's own decision (sight or hearing); `is_in_cone` and `has_line_of_sight` are only about sight. The game thinks about it now and then: ask for 1-2 seconds before you trust a "no".
   - `get_lights` gives placed lights. Spells, torches in hands, the sun and lights of Light Placer have no reference and are not among them. `get_sound_sources`: what may sound, not what does.
   - `find_sound_files` reads the names of all sounds with its first call, which takes some seconds.
-  - Not yet checked in the live game: the whole group is new. Trust least `activate_parents` and `activate_children` of `get_links`, the names from `find_sound_files`, water in `describe_navmesh` and `swapped_from`.
 - Pictures go to `SPF_Screenshots` next to the SKSE logs; nothing deletes them. A repeated name replaces the picture. The picture is what the game shows, with its menus. To get the windows of other mods too, add `window=True`: it takes the window as the desktop shows it (not in exclusive full screen).
 - `take_film(name, seconds, frames)`: several moments on one picture, each with its time in seconds. Without `ahead` it is what has already happened, up to 6 seconds back and only while `keep_film(60)` records. With `ahead=True` it takes the coming seconds (30 at most) and needs nothing turned on. `zoom=2` enlarges the middle of the screen; hold the view on an actor with `player.focus` to see an animation well. The video card makes the frames small; while nothing records, it costs nothing.
 

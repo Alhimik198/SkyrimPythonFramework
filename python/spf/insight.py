@@ -48,6 +48,42 @@ _COMPASS = (
     "north-west",
 )
 
+_OWN_CLASSES = frozenset(
+    [
+        "form",
+        "objectreference",
+        "actor",
+        "actorbase",
+        "activator",
+        "talkingactivator",
+        "ammo",
+        "armor",
+        "book",
+        "cell",
+        "container",
+        "door",
+        "flora",
+        "furniture",
+        "idlemarker",
+        "ingredient",
+        "key",
+        "leveledactor",
+        "leveleditem",
+        "light",
+        "miscobject",
+        "potion",
+        "projectile",
+        "hazard",
+        "explosion",
+        "scroll",
+        "soulgem",
+        "static",
+        "tree",
+        "weapon",
+        "apparatus",
+    ]
+)
+
 Place = int | Sequence[float] | Vec3
 
 
@@ -174,9 +210,12 @@ def get_origin(form_id: int) -> Origin | None:
     if raw is None or thing is None:
         return None
     pos = raw.get("plugin_pos")
+    plugins = tuple(raw.get("plugins", ()))
+    if plugins and thing.plugin and thing.plugin not in plugins:
+        plugins = (thing.plugin, *plugins)  # the game forgets the first one of many references
     return Origin(
         thing=thing,
-        plugins=tuple(raw.get("plugins", ())),
+        plugins=plugins,
         base=_thing(raw.get("base")),
         base_plugins=tuple(raw.get("base_plugins", ())),
         swapped_from=_thing(raw.get("swapped_from")),
@@ -259,6 +298,11 @@ def _ties(raw: dict[str, Any], kind: str) -> tuple[Tie, ...]:
     return tuple(out)
 
 
+def _scripts(names: Sequence[str]) -> tuple[str, ...]:
+    """Without the classes of the game itself, which are there when a script has touched a thing."""
+    return tuple(name for name in names if name.lower() not in _OWN_CLASSES)
+
+
 def get_links(ref_id: int) -> Links | None:
     """What a reference depends on and what depends on it: enable parent, linked references,
     activate parents, the other side of a door, scripts, aliases of quests. None: no such reference.
@@ -283,8 +327,8 @@ def get_links(ref_id: int) -> Links | None:
         activate_parents=_ties(raw, "activate_parents"),
         activate_children=_ties(raw, "activate_children"),
         leads_to=_thing(raw.get("leads_to")),
-        scripts=tuple(raw.get("scripts", ())),
-        base_scripts=tuple(raw.get("base_scripts", ())),
+        scripts=_scripts(raw.get("scripts", ())),
+        base_scripts=_scripts(raw.get("base_scripts", ())),
         aliases=tuple((quest, name, runs) for quest, name, runs in aliases if quest is not None),
     )
 
