@@ -20,7 +20,8 @@ def thing(form_id, name="Barrel", pos=O, **more):
 
 
 def place(*things, radius=1000.0, center=O):
-    return Scene(0x14, center, radius, {t.form_id: t for t in things})
+    reach = dict.fromkeys(scene._GROUPS, radius)
+    return Scene(0x14, center, radius, reach, {t.form_id: t for t in things})
 
 
 @pytest.fixture
@@ -70,6 +71,24 @@ def test_moved_turned_and_people(fates):
         "Hulda 0x3 stands -> sits",
         "Bandit 0x4 died",
     ]
+
+
+def test_takes_a_scene_from_the_game(isolated_spf_runtime):
+    game = isolated_spf_runtime
+    base = {"distance": 50.0, "pos": {"x": 1.0, "y": 2.0, "z": 3.0}}
+    game.nearby_refs = [
+        {**base, "form_id": 1, "name": "Barrel", "base_form_type": 28},
+        {**base, "form_id": 2, "name": "XMarker", "base_form_type": 34},
+        {**base, "form_id": 3, "name": "Hulda", "is_actor": True, "base_form_type": 43},
+    ]
+    game.actors[3] = {"form_id": 3, "name": "Hulda", "health": 30.0, "max_health": 50.0}
+    game.ref_details[0x14] = {"valid": True, "form_id": 0x14, "pos": {"x": 0, "y": 0, "z": 0}}
+    before = spf.take_scene(0x14, 700)
+    assert before is not None and before.reach["walls"] == 700.0
+    assert {i: t.group for i, t in before.things.items()} == {1: "things", 3: "people"}
+    assert before.things[3].health == 30.0
+    game.nearby_refs.pop(0)
+    assert "gone: Barrel" in str(before.changes())
 
 
 # -- Sentries --------------------------------------------------------------------------------

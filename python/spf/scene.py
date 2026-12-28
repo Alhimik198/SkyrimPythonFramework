@@ -12,12 +12,19 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from spf.batch import read_many
+from spf.batch import Batch, read_many
 from spf.types import PLAYER_FORM_ID, ActorSnapshot, NearbyRefSnapshot, RefDetailsSnapshot, Vec3
 
 __all__ = ["Change", "Changes", "Scene", "SceneThing", "take_scene"]
 
-_LIMIT = 256  # the most the game gives at once
+_LIMIT = 256  # the most the game gives at once, so each group is asked for on its own
+_GROUPS: dict[str, tuple[int, ...]] = {
+    "people": (),
+    "items": (23, 26, 27, 30, 32, 41, 42, 45, 46, 52),
+    "things": (24, 28, 29, 36, 38, 39, 40),  # activators, chests, doors, movable statics, plants
+    "walls": (34,),
+    "lights": (31,),
+}
 _EDGE = 60.0  # who stands at the edge may step over it: that is no news
 
 
@@ -31,6 +38,7 @@ class SceneThing:
     pos: Vec3
     angle: Vec3
     is_actor: bool
+    group: str = "things"  # "people", "items", "things", "walls" or "lights"
     is_locked: bool = False
     is_dead: bool = False
     in_combat: bool = False
@@ -71,7 +79,8 @@ class Scene:
 
     origin: int
     center: Vec3
-    radius: float  # smaller than asked for when there were too many things
+    radius: float
+    reach: dict[str, float]  # of each group: less than `radius` when there were too many of them
     things: dict[int, SceneThing]
 
     def changes(self, later: Scene | None = None, *, moved: float = 4.0) -> Changes:
@@ -80,8 +89,8 @@ class Scene:
         if later is None:
             raise RuntimeError("the game did not answer: is it loading?")
         out: list[Change] = []
-        gone = [t for i, t in self.things.items() if i not in later.things and later._holds(t.pos)]
-        new = [t for i, t in later.things.items() if i not in self.things and self._holds(t.pos)]
+        gone = [t for i, t in self.things.items() if i not in later.things and later._holds(t)]
+        new = [t for i, t in later.things.items() if i not in self.things and self._holds(t)]
         where = read_many([("get_ref_details", t.form_id) for t in gone]) if gone else []
         fate = {t.form_id: _fate(t, ref) for t, ref in zip(gone, where, strict=True)}
         out += _grouped("gone", gone, lambda t: fate[t.form_id])
@@ -91,8 +100,8 @@ class Scene:
                 out += _compare(was, now, moved)
         return Changes(tuple(out))
 
-    def _holds(self, pos: Vec3) -> bool:
-        return _apart(self.center, pos) < self.radius - _EDGE
+    def _holds(self, thing: SceneThing) -> bool:
+        return _apart(self.center, thing.pos) < self.reach[thing.group] - _EDGE
 
 
 def _apart(a: Vec3, b: Vec3) -> float:
@@ -179,21 +188,32 @@ def _pose(state: int) -> str:
 def take_scene(around: int = PLAYER_FORM_ID, radius: float = 1500.0) -> Scene | None:
     """Remember what is around a person or a thing now, to compare with later.
 
-    The game tells about 256 things at most: `Scene.radius` is smaller when there are more. Things
-    without a name are called by the file of their model. Costs about four frames.
+    The game tells about 256 things of a group at most: `Scene.reach` of a group is smaller when
+    there are more. Things without a name are called by the file of their model; invisible markers
+    are left out. Costs about four frames.
     """
-    first = read_many(
-        [
-            ("get_ref_details", int(around)),
-            ("get_references_in_range", int(around), float(radius), _LIMIT),
-        ]
-    )
+    with Batch() as batch:
+        batch.get_ref_details(int(around))
+        for types in _GROUPS.values():
+            batch.get_references_in_range(
+                int(around),
+                float(radius),
+                _LIMIT,
+                actors_only=not types,
+                base_form_types=list(types),
+            )
+    first = batch.run()
     here: RefDetailsSnapshot | None = first[0]
-    found: list[NearbyRefSnapshot] | None = first[1]
-    if here is None or found is None:
+    if here is None or any(part is None for part in first[1:]):
         return None
-    if len(found) >= _LIMIT:
-        radius = max(ref.distance for ref in found)
+    found: list[NearbyRefSnapshot] = []
+    groups: list[str] = []
+    reach: dict[str, float] = {}
+    for group, part in zip(_GROUPS, first[1:], strict=True):
+        full = len(part) >= _LIMIT
+        reach[group] = max(ref.distance for ref in part) if full else float(radius)
+        found += part
+        groups += [group] * len(part)
     more = read_many([("get_ref_details", ref.form_id) for ref in found])
     actors: list[ActorSnapshot | None] = [None] * len(found)
     people = [n for n, ref in enumerate(found) if ref.is_actor]
@@ -208,8 +228,10 @@ def take_scene(around: int = PLAYER_FORM_ID, radius: float = 1500.0) -> Scene | 
         for base, form in zip(nameless, forms, strict=True)
     }
     things = {}
-    for ref, details, actor in zip(found, more, actors, strict=True):
+    for ref, group, details, actor in zip(found, groups, more, actors, strict=True):
         name = ref.name or models.get(ref.base_form_id, "") or f"base 0x{ref.base_form_id:X}"
+        if "marker" in name.lower() and not ref.is_actor:
+            continue
         things[ref.form_id] = SceneThing(
             form_id=ref.form_id,
             base_form_id=ref.base_form_id,
@@ -217,6 +239,7 @@ def take_scene(around: int = PLAYER_FORM_ID, radius: float = 1500.0) -> Scene | 
             pos=ref.pos,
             angle=details.angle if details is not None else Vec3(0.0, 0.0, 0.0),
             is_actor=ref.is_actor,
+            group=group,
             is_locked=ref.is_locked,
             is_dead=ref.is_dead,
             in_combat=actor is not None and actor.is_in_combat,
@@ -224,4 +247,4 @@ def take_scene(around: int = PLAYER_FORM_ID, radius: float = 1500.0) -> Scene | 
             health=actor.health if actor is not None else 0.0,
             has_weapon_out=actor is not None and actor.is_weapon_drawn,
         )
-    return Scene(int(around), here.pos, float(radius), things)
+    return Scene(int(around), here.pos, float(radius), reach, things)
