@@ -171,7 +171,8 @@ class Level:
             return None
         spread = max(known) - min(known)
         if self.rough and spread >= 4.0:  # sunk at the upper end rather than hanging at the lower
-            return min(known) + 0.35 * spread if spread < SLOPE * 1.5 else None
+            low = min(0.35 * spread, 8.0)
+            return min(known) + low if spread - low <= sinks(pose) else None
         if spread > max(4.0, 0.3 * max(pose.half)):
             return None
         return max(known) if spread < 4.0 else sum(known) / len(known)
@@ -212,6 +213,11 @@ def _feel(
     cells = {key: z for key, z in fits.items() if abs(z - most) <= tolerance}
     met = {key: hit.ref_id for key, hit in zip(keys, hits, strict=True) if key in cells}
     return Level(frame, step, most, cells, frozenset(met.values()))
+
+
+def sinks(pose: Pose) -> float:
+    """How deep the upper end of a thing may be in sloping ground."""
+    return max(SLOPE, 0.4 * pose.height)
 
 
 def is_table(thing: PlaceableObject) -> bool:
@@ -305,6 +311,25 @@ def seats_around(target: Pose, count: int, width: float, away: float) -> list[tu
             at = frame.at(off + away, half * ((2 * k + 1) / number - 1), 0)
             out.append((at, target.yaw + turn + math.pi))
     return out
+
+
+def seats_beside(target: Pose, away: float, here: Vec3) -> list[tuple[Vec3, float]]:
+    """Every place at a table, for when the even ones are taken or at a wall: all of the long sides
+    before the short ones, from the middle outwards, on the side of the player first."""
+    ahead, right = target.half
+    out: list[tuple[float, float, float, tuple[Vec3, float]]] = []
+    for half, off, turn in (
+        (right, ahead, 0.0),
+        (right, ahead, math.pi),
+        (ahead, right, math.pi / 2),
+        (ahead, right, -math.pi / 2),
+    ):
+        frame = _Frame(target.foot, target.yaw + turn)
+        many = int(max(half - 15, 0) // 12)
+        for k in range(-many, many + 1):
+            at = frame.at(off + away, 12.0 * k, 0)
+            out.append((-round(half), abs(k), flat(at, here), (at, target.yaw + turn + math.pi)))
+    return [slot for *_, slot in sorted(out, key=lambda row: row[:3])]
 
 
 def rim_of(target: Pose, count: int, known: Sequence[Vec3]) -> list[Vec3]:
@@ -431,9 +456,9 @@ def look_around(center: int = PLAYER_FORM_ID, radius: float = 1500.0) -> Around:
 def troubles(pose: Pose, around: Around, *, by_wall: bool = False) -> list[tuple[float, str]]:
     """Why a thing on the floor would be in the way: how bad (100: do not), and in words."""
     out: list[tuple[float, str]] = []
-    foot, half = pose.foot, pose.half
+    foot = pose.foot
     for at in around.people:
-        if abs(at.z - foot.z) < 100 and flat(at, foot) < max(half) + 28:
+        if abs(at.z - foot.z) < 100 and gap_between(pose, Pose(_dot(), at, 0.0)) < 20:
             out.append((100, "somebody stands there"))
     for name, door in around.doors:
         if abs(door.foot.z - foot.z) < 90 and gap_between(pose, door) < 65:
@@ -591,7 +616,7 @@ def choose(
         bad = troubles(pose, around) if around is not None else []
         met = in_the_way(pose, ignore)
         if level.rough:
-            deep = max(SLOPE, 0.25 * pose.height) if pose.height > 40 else SLOPE
+            deep = sinks(pose) + 4
             met = [o for o in met if o.two not in level.ground or o.depth > deep]
         worst = sum(weight for weight, _ in bad) + sum(100 for _ in met)
         if reachable_from is not None and worst < 100:
@@ -613,13 +638,42 @@ def choose(
             wish, level, usual_yaw, rate, taken, around, ignore, reachable_from, grown=0.0
         )
     if not closer:
+        reason = why_not(level, rated[0][1], taken, wish.gap) if rated else ""
         raise NoRoom(
-            "no free level place of that size there; try another point, a smaller or fewer things"
+            f"no free level place of that size there{f' ({reason})' if reason else ''}; try "
+            "another point, a smaller or fewer things"
         )
     best, spot = min(closer, key=lambda pair: pair[0])
     if best >= 180 and spot.notes:
         raise NoRoom("no good place there: " + "; ".join(word for word, _ in why.most_common(2)))
     return spot
+
+
+def why_not(level: Level, pose: Pose, taken: Sequence[Pose], gap: float) -> str:
+    """What keeps a thing from standing exactly there, in words; "" when it is not clear."""
+    if not _is_free(pose, taken, gap):
+        return "another thing of this call is there"
+    points = pose.spots(level.step)
+    z = pose.foot.z
+    rays = [(Vec3(p.x, p.y, z + 100), Vec3(p.x, p.y, z - 120)) for p in points]
+    hits = [hit for hit in _cast(rays, "item") or [] if hit]
+    if len(hits) < 0.7 * len(points):
+        return "there is no ground under a part of it"
+    things: Counter[int] = Counter(
+        hit.ref_id for hit in hits if hit.ref_id and hit.ref_id not in level.ground
+    )
+    if things:
+        ref = things.most_common(1)[0][0]
+        other = pose_of(ref)
+        return f"{other.thing.title if other else 'something'} 0x{ref:X} is there"
+    heights = [hit.pos.z for hit in hits]
+    spread = max(heights) - min(heights)
+    if spread > (sinks(pose) + 8 if level.rough else 4):
+        return f"too steep: {spread / 0.7:.0f} cm higher at one end than at the other"
+    met = [o for o in in_the_way(pose) if o.two not in level.ground]
+    if met:
+        return f"{met[0].name or met[0].kind} 0x{met[0].two:X} is there"
+    return ""
 
 
 def along_wall(
@@ -663,9 +717,12 @@ def _back_of(thing: PlaceableObject) -> tuple[float, bool]:
     if thing.front is not None:
         return thing.front, True
     low, high = (thing.low.x, thing.low.y), (thing.high.x, thing.high.y)
-    thin = 0 if high[0] - low[0] < high[1] - low[1] else 1
+    aside = [abs(h + b) / max(h - b, 1.0) for b, h in zip(low, high, strict=True)]
+    known = max(aside) > 0.3
+    # A torch is deeper than it is wide, so the origin tells more than the shape
+    sides = aside if known else [low[0] - high[0], low[1] - high[1]]
+    thin = sides.index(max(sides))
     ahead = high[thin] + low[thin]  # above 0: most of it is on the plus side
-    known = abs(ahead) > 0.3 * (high[thin] - low[thin])
     if thin:
         return (0.0 if ahead > 0 else math.pi), known
     return (math.pi / 2 if ahead > 0 else -math.pi / 2), known

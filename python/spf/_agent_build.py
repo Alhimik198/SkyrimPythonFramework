@@ -343,6 +343,8 @@ class _Plan:
             center = Vec3(center.x, center.y, here.z)  # its bottom may be in the floor
         size = max(target.half) if target is not None else 25.0
         wishes = _wishes(item, target.foot if target else center, 6.0)
+        if len(wishes) > 1 and _is_long(wishes[0]):
+            return self._row_near(item, center, target)
         big = max(max(w.thing.size.x, w.thing.size.y) * w.scale for w in wishes)
         level = spots.floor_near(center, min(size + big + 130, 450), outdoors=_outdoors())
         seat = wishes[0].thing.kind == "furniture"
@@ -353,9 +355,7 @@ class _Plan:
             side = wishes[0].thing.size.x * wishes[0].scale + 12
             deep = wishes[0].thing.size.y * wishes[0].scale / 2
             slots = spots.seats_around(target, len(wishes), side, wanted + deep)
-            # When a side is at a wall: the other places, those near the player first
-            more = spots.seats_around(target, 4 + len(wishes), side, wanted + deep)
-            slots += sorted(more, key=lambda slot: spots.flat(slot[0], here))
+            slots += spots.seats_beside(target, wanted + deep, here)
         for wish in wishes:
             wish.gap = min(wish.gap, 12.0)
             usual = spots.heading(here, center)
@@ -387,6 +387,19 @@ class _Plan:
                 slots = [s for s in slots if spots.flat(s[0], spot.pose.foot) > 30]
             self._add(item, [spot or choose(wish, level, usual, rate)])
 
+    def _row_near(self, item: Args, center: Vec3, target: Pose | None) -> None:
+        """Pieces of a fence belong end to end: before the thing, across the way to it."""
+        here = _here()
+        if spots.flat(here, center) > 40:
+            way = spots.heading(center, here)
+        else:
+            player_now = spf.get_player()
+            way = player_now.angle.z if player_now else 0.0
+        gap = float(item.get("gap", 60.0)) + (max(target.half) if target is not None else 25.0)
+        point = _Frame(center, way).at(gap, 0, 0)
+        turn = item.get("row")
+        self._at({**item, "row": math.degrees(way) + 90 if turn is None else turn}, point)
+
     def _at(self, item: Args, point: Vec3) -> None:
         here = _here()
         wishes = _wishes(item, point, 3.0)
@@ -411,8 +424,21 @@ class _Plan:
             spot = spots.choose(wish, level, row_yaw, rate, self.taken, around)
             aside = spots.flat(spot.pose.foot, goal)
             if aside > 20 and (turn is not None or len(wishes) > 1):
-                spot.notes.append(f"{aside / 0.7:.0f} cm out of the row: something was in its way")
+                there = spots.stand(wish.thing, goal, spots._turn(wish, goal, row_yaw), wish.scale)
+                z = level.under(there)
+                if z is not None:
+                    there = spots.stand(wish.thing, replace(goal, z=z), there.yaw, wish.scale)
+                bad = spots.troubles(there, around) if around is not None else []
+                reason = spots.why_not(level, there, self.taken, 0.0)
+                reason = reason or (bad[0][1] if bad and bad[0][1] else "something was in its way")
+                spot.notes.append(f"{aside / 0.7:.0f} cm out of the row: {reason}")
             self._add(item, [spot])
+
+
+def _is_long(wish: spots.Wish) -> bool:
+    size = wish.thing.size
+    short, long = sorted((size.x, size.y))
+    return wish.thing.kind != "furniture" and long * wish.scale > 80 and long > 4 * short
 
 
 def line_yaw(turn: float) -> float:
@@ -496,7 +522,9 @@ async def _look_after(work: Work, ids: Sequence[str]) -> dict[str, list[str]]:
             notes.append("nothing is under it" if gap is None else f"it hangs {gap:.0f} units up")
         ground = spots.under(pose) if outdoors else set()
         met_all = spf.find_overlaps(ref, 5.0) or []
-        for met in [m for m in met_all if m.two not in ground or m.depth > _SLOPE][:2]:
+        for met in [m for m in met_all if m.two not in ground or m.depth > spots.sinks(pose) + 4][
+            :2
+        ]:
             notes.append(f"it is {met.depth:.0f} deep in {met.name or met.kind} 0x{met.two:X}")
         if notes:
             out[number] = notes
@@ -513,19 +541,25 @@ async def place(link: Link, args: Args) -> Reply:
     failed = []
     if any(isinstance(item, dict) and item.get("look") for item in items):
         await _settle()
-    for item in items:
+    for line, item in enumerate(items, 1):
         await sleep(0.02, pause_in_menus=False)  # other scripts live too
         try:
             plan.add(item)
         except NoRoom as exc:
-            failed.append(f"{item.get('form_id')}: {exc}")
+            failed.append(f"Item {line}, {item.get('form_id')}: {exc}")
     if failed and (len(failed) == len(items) or not args.get("dry")):
-        return tools._done("Nothing was placed. " + "\n".join(failed), False)
+        rest = " The other items had room, but one call is one step." if plan.lines else ""
+        return tools._done(f"Nothing was placed.{rest} " + "\n".join(failed), False)
     if args.get("dry"):
         lines = [_line("-", spot.pose, spot.notes) for _, spot in plan.out]
         return tools._done("\n".join(["This is where they would stand:", *lines, *failed]))
     work.begin(str(args.get("project") or ""))
-    await _before(work, plan.out[0][1].pose.foot)
+    feet = [
+        replace(spot.pose.foot, z=spot.pose.foot.z + max(min(spot.pose.height / 2, 60.0) - 15, 0))
+        for _, spot in plan.out
+    ]
+    middle = min(feet, key=lambda at: max(spots.flat(at, other) for other in feet))
+    await _before(work, middle, max(spots.flat(middle, other) for other in feet))
     wanted: dict[str, Thing | None] = {
         work.number(): _record(
             spot.pose, _light(item.get("light"), spot.pose), bool(item.get("wall"))
@@ -666,7 +700,7 @@ async def _own_eyes() -> bool:
     return False
 
 
-def _viewpoint(aim: Vec3) -> Vec3 | None:
+def _viewpoint(aim: Vec3, wide: float) -> Vec3 | None:
     """Where to stand to see a place, with nobody in between; None: it is good here."""
     here = _here()
     rays = []
@@ -688,20 +722,20 @@ def _viewpoint(aim: Vec3) -> Vec3 | None:
     for n, p in enumerate(places):
         met = [bool(hit) for hit in hits[n * each : (n + 1) * each]]
         score = 300.0 * met[0] + 120.0 * sum(met[1:3]) + 150.0 * any(met[3:])
-        score += abs(spots.flat(p, aim) - 150)
+        score += abs(spots.flat(p, aim) - max(150.0, min(wide, 320.0)))
         score -= 60.0 if p is here else 0.0
         if score < best:
             best, chosen = score, p
     return None if chosen is here else chosen
 
 
-async def _before(work: Work, at: Vec3) -> None:
+async def _before(work: Work, at: Vec3, wide: float = 0.0) -> None:
     """A picture of the place as it was, from where the player can see it."""
     if work.view_of(at) is not None:
         return
     aim = Vec3(at.x, at.y, at.z + 15)
     eyes = await _own_eyes()
-    if (spot := _viewpoint(aim)) is not None:
+    if (spot := _viewpoint(aim, wide)) is not None:
         spf.set_position(PLAYER_FORM_ID, spot.x, spot.y, spot.z + 3)
         await sleep(0.4, pause_in_menus=False)
     await player.look_at(aim)
@@ -729,7 +763,8 @@ async def _show(work: Work) -> Reply:
     for view in views[-3:]:
         spf.set_position(PLAYER_FORM_ID, *view["pos"])
         await sleep(0.5, pause_in_menus=False)
-        player.look(*view["look"])
+        at = view["at"]
+        await player.look_at(Vec3(at[0], at[1], at[2] + 15))  # angles are lost between cells
         after = view["name"].replace("before", "after")
         if await _shot(after):
             names += [view["name"], after]

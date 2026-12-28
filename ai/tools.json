@@ -244,7 +244,7 @@
         },
         "row": {
          "type": "number",
-         "description": "With at and look: the row of `count` things goes this way, degrees, 0 is north, 90 east"
+         "description": "With at, look, and near for long things like fences: the row of `count` things goes this way, degrees, 0 is north, 90 east"
         },
         "face": {
          "type": [
@@ -397,7 +397,7 @@
        },
        "row": {
         "type": "number",
-        "description": "With at and look: the row of `count` things goes this way, degrees, 0 is north, 90 east"
+        "description": "With at, look, and near for long things like fences: the row of `count` things goes this way, degrees, 0 is north, 90 east"
        },
        "face": {
         "type": [

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+from dataclasses import replace
 
 import pytest
 
@@ -336,6 +337,22 @@ def test_a_picture_hangs_on_the_wall(game) -> None:
     assert one.foot.x == pytest.approx(-300 + 0.3 + 1) and gap_between(one, two) >= 7.9
     front = _build_spots._Frame(one.foot, one.yaw + _build_spots._back_of(one.thing)[0])
     assert front.at(50, 0, 0).x > -260  # into the room
+
+
+def test_a_seat_stays_at_the_long_side_when_the_other_is_at_a_wall(game) -> None:
+    table = _build_spots.pose_of(TABLE_REF)
+    assert table is not None
+    slots = _build_spots.seats_beside(table, 20, Vec3(200, 100, 0))  # the player is at the end
+    ends = [abs(at.y - table.foot.y) < 40 for at, _ in slots]
+    assert not ends[0] and ends == sorted(ends)
+    assert slots[0][0].x == pytest.approx(table.foot.x)
+
+
+def test_the_back_of_a_torch_is_at_its_origin(game) -> None:
+    picture = spf.get_object(PICTURE)
+    assert picture is not None
+    torch = replace(picture, front=None, low=Vec3(-9, -9, -22), high=Vec3(9, 28, 40))
+    assert _build_spots._back_of(torch) == (0.0, True)
 
 
 def test_on_a_slope_outdoors(game) -> None:
