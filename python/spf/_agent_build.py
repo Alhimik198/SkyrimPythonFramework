@@ -3,9 +3,11 @@ shows them, and keeps the work as a project or a mod. Krypton holds what is plac
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import math
 from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 import spf
@@ -28,6 +30,7 @@ Args = dict[str, Any]
 Action = Callable[["Link", Args], Awaitable[Reply]]
 _PLACES = ("on", "against", "near", "at", "look")
 _SIDES = ((30, 0), (-30, 0), (0, 30), (0, -30))
+_MORE = "Another `project` in spf_build_place now begins new work; this name opens this one again."
 _ASK = "Ask the player before spf_build_done keep or mod; change or undo what they do not like."
 
 
@@ -113,22 +116,22 @@ def _seen() -> spf.RayHit:
     return hit
 
 
-def _face(raw: Any, target: Vec3 | None) -> Callable[[Vec3], float]:
-    """The yaw at which a thing looks to somewhere. Its front is where its local -Y is."""
+def _face(raw: Any, target: Vec3 | None, thing: catalog.PlaceableObject) -> Callable[[Vec3], float]:
+    """The yaw at which the front of a thing looks to somewhere."""
     word = str(raw).strip().lower()
     if word == "target" and target is None:
         raise ValueError("`face` target needs a place that is a thing: near, on or against")
     if word in ("target", "away") and target is not None:
         goal = target
         if word == "away":
-            return lambda at: spots.heading(at, goal)
+            return lambda at: spots.facing(thing, spots.heading(goal, at))
     else:
         there = _here() if word == "player" else tools._target(raw)
         found = there if isinstance(there, Vec3) else spots.pose_of(there)
         if found is None:
             raise ValueError(f"cannot face {raw!r}: it is not loaded")
         goal = found.foot if isinstance(found, Pose) else found
-    return lambda at: spots.heading(goal, at)
+    return lambda at: spots.facing(thing, spots.heading(at, goal))
 
 
 def _place_of(raw: Any) -> tuple[Vec3, Pose | None]:
@@ -152,9 +155,13 @@ def _wishes(item: Args, target: Vec3 | None, usual_gap: float) -> list[Wish]:
     count = min(max(int(item.get("count", 1)), 1), 20)
     scale = min(max(float(item.get("scale", 1.0)), 0.1), 5.0)
     yaw = math.radians(float(item["yaw"])) if item.get("yaw") is not None else None
-    face = _face(item["face"], target) if item.get("face") is not None else None
+    face = _face(item["face"], target, thing) if item.get("face") is not None else None
     gap = float(item.get("gap", usual_gap))
     return [Wish(thing, 1, scale, gap, yaw, face) for _ in range(count)]
+
+
+def _away(at: Vec3, pose: Pose) -> float:
+    return 2 * spots.flat(pose.foot, at)
 
 
 class _Plan:
@@ -165,8 +172,14 @@ class _Plan:
         self.taken: list[Pose] = []
         self.around = spots.look_around()
         self.work = work
+        self.lines: list[Pose] = []  # the first thing of each line of the call
 
     def _add(self, item: Args, found: Sequence[Spot]) -> None:
+        front = found[0].pose.thing
+        if item.get("face") is not None and front.front is None and front.kind != "light":
+            words = "which side is its front is not known: look at the picture, else turn it"
+            for spot in found:
+                spot.notes.append(words)
         self.out += [(item, spot) for spot in found]
         self.taken += [spot.pose for spot in found]
 
@@ -175,6 +188,25 @@ class _Plan:
         if len(given) != 1:
             raise ValueError(f"every item needs one place: {', '.join(_PLACES)}")
         where = given[0]
+        before = len(self.out)
+        self._put(item, where)
+        self.lines.append(self.out[before][1].pose)
+
+    def _planned(self, raw: Any) -> Pose | None:
+        """'#2' is the second line of this call: a thing that is not in the world yet."""
+        text = str(raw).strip()
+        if not text.startswith("#"):
+            return None
+        number = int(text[1:]) if text[1:].isdigit() else 0
+        if not 0 < number <= len(self.lines):
+            raise ValueError(f"{text!r} is no earlier line of this call that has got a place")
+        return self.lines[number - 1]
+
+    def _place_of(self, raw: Any) -> tuple[Vec3, Pose | None]:
+        pose = self._planned(raw)
+        return (pose.foot, pose) if pose is not None else _place_of(raw)
+
+    def _put(self, item: Args, where: str) -> None:
         if where == "on":
             self._on(item, item["on"], None)
         elif where == "against":
@@ -207,32 +239,53 @@ class _Plan:
         return self._at(item, hit.pos)
 
     def _on(self, item: Args, raw: Any, near: Vec3 | None) -> None:
-        ref = tools._ref(raw)
-        level, target = spots.top_of(ref)
-        if near is None and item.get("by") is not None:
-            near = _place_of(item["by"])[0]
+        planned = self._planned(raw)
+        ref = 0
+        if planned is not None:
+            level, target = spots.top_of_plan(planned), planned
+        else:
+            ref = tools._ref(raw)
+            level, target = spots.top_of(ref)
+        wishes = _wishes(item, target.foot, 3.0)
+        goals: list[Vec3] = []
+        if near is None and str(item.get("by") or "").strip().lower() == "seats":
+            chairs = [seat for _, seat in self.around.seats]
+            chairs += [pose for pose in self.taken if pose.thing.seats]
+            goals = spots.rim_of(target, len(wishes), spots.seats_at(target, chairs))
+        elif near is None and item.get("by") is not None:
+            near = self._place_of(item["by"])[0]
         if near is None:
             near = _here() if 2 * max(target.half) > 250 else target.foot
-        goal = near
-        for number, wish in enumerate(_wishes(item, target.foot, 3.0)):
+        taken = [pose for pose in self.taken if pose is not target]
+        for number, wish in enumerate(wishes):
+            goal = goals[number] if goals else near
             small = max(wish.thing.size.x, wish.thing.size.y) * wish.scale < 30
             usual = target.yaw + (0.7 * number if small else 0.0)
             row = wish.thing.size.x * wish.scale
 
-            def rate(pose: Pose, side: float = row) -> float:
+            def rate(pose: Pose, side: float = row, goal: Vec3 = goal) -> float:
                 edge = min(
                     abs(target.half[0] - abs(_Frame(target.foot, target.yaw).of(pose.foot)[0])),
                     abs(target.half[1] - abs(_Frame(target.foot, target.yaw).of(pose.foot)[1])),
                 )
                 return spots.flat(pose.foot, goal) + max(0.0, side / 2 + 5 - edge) * 4
 
-            spot = spots.choose(wish, level, usual, rate, self.taken, None, [ref])
+            try:
+                spot = spots.choose(wish, level, usual, rate, taken, None, [ref] if ref else [])
+            except NoRoom as exc:
+                if not number:
+                    raise
+                raise NoRoom(
+                    f"only {number} of {len(wishes)} have room on it beside what is there; give "
+                    "fewer or smaller ones, or a larger table"
+                ) from exc
+            taken.append(spot.pose)
             self._add(item, [spot])
 
     def _against(self, item: Args) -> None:
-        center, target = _place_of(item["against"])
+        center, target = self._place_of(item["against"])
         if item.get("by") is not None:
-            center, target = _place_of(item["by"])
+            center, target = self._place_of(item["by"])
         self._wall(item, Vec3(center.x, center.y, center.z + 2), 700.0 if target is None else 400.0)
 
     def _wall(self, item: Args, center: Vec3, reach: float) -> None:
@@ -240,7 +293,7 @@ class _Plan:
         self._add(item, spots.along_wall(wishes, center, self.taken, self.around, reach))
 
     def _near(self, item: Args) -> None:
-        center, target = _place_of(item["near"])
+        center, target = self._place_of(item["near"])
         here = _here()
         if abs(center.z - here.z) < 60:
             center = Vec3(center.x, center.y, here.z)  # its bottom may be in the floor
@@ -250,8 +303,15 @@ class _Plan:
         level = spots.floor_near(center, min(size + big + 130, 450), outdoors=_outdoors())
         seat = wishes[0].thing.kind == "furniture"
         wanted = float(item.get("gap", 45.0 if seat else 10.0))
-        for wish in wishes:
+        slots: list[tuple[Vec3, float]] = []
+        if seat and len(wishes) > 1 and target is not None and target.height > 20:
+            side = wishes[0].thing.size.x * wishes[0].scale
+            wanted = float(item.get("gap", 6.0))
+            deep = wishes[0].thing.size.y * wishes[0].scale / 2
+            slots = spots.seats_around(target, len(wishes), side + 12, wanted + deep)
+        for number, wish in enumerate(wishes):
             wish.gap = min(wish.gap, 12.0)
+            usual = spots.heading(here, center)
 
             def rate(pose: Pose) -> float:
                 if target is not None:
@@ -261,11 +321,18 @@ class _Plan:
                 miss = abs(gap - wanted)
                 return miss * (3 if gap < wanted else 1) + 0.25 * spots.flat(pose.foot, here)
 
-            usual = spots.heading(here, center)
-            spot = spots.choose(
-                wish, level, usual, rate, self.taken, self.around, reachable_from=here
-            )
-            self._add(item, [spot])
+            choose = functools.partial(spots.choose, taken=self.taken, around=self.around)
+            choose = functools.partial(choose, reachable_from=here)
+
+            spot = None
+            if slots:
+                at, way = slots[number]
+                straight = wish
+                if str(item.get("face")).lower() == "target":
+                    straight = replace(wish, yaw=spots.facing(wish.thing, way))
+                with contextlib.suppress(NoRoom):  # else anywhere beside it
+                    spot = choose(straight, level, usual, functools.partial(_away, at))
+            self._add(item, [spot or choose(wish, level, usual, rate)])
 
     def _at(self, item: Args, point: Vec3) -> None:
         here = _here()
@@ -477,9 +544,12 @@ async def change(link: Link, args: Args) -> Reply:
     elif do == "turn":
         if args.get("yaw") is None and args.get("face") is None:
             raise ValueError("turn needs `yaw` (degrees, 0 is north) or `face`")
-        face = _face(args["face"], None) if args.get("face") is not None else None
-        yaw = math.radians(float(args.get("yaw") or 0))
-        new = [_keeping_foot(p, p.thing, face(p.foot) if face else yaw, p.scale) for p in old]
+        new = []
+        for p in old:
+            yaw = math.radians(float(args.get("yaw") or 0))
+            if args.get("face") is not None:
+                yaw = _face(args["face"], None, p.thing)(p.foot)
+            new.append(_keeping_foot(p, p.thing, yaw, p.scale))
     elif do == "scale":
         scale = min(max(float(args.get("scale") or 0), 0.1), 5.0)
         new = [_keeping_foot(p, p.thing, p.yaw, scale) for p in old]
@@ -568,7 +638,7 @@ async def _before(work: Work, at: Vec3) -> None:
         spf.set_position(PLAYER_FORM_ID, spot.x, spot.y, spot.z + 3)
         await sleep(0.4, pause_in_menus=False)
     await player.look_at(aim)
-    name = f"build_before_{len(work.data['views']) % 8}"
+    name = work.next_view()
     made, me = await _shot(name), spf.get_player()
     player.set_first_person(eyes)
     if not made or me is None:
@@ -611,10 +681,13 @@ async def _show(work: Work) -> Reply:
 @_building
 async def done(link: Link, args: Args) -> Reply:
     work = Work()
-    if not work.project:
+    what = str(args.get("what") or "")
+    if not work.project and what != "open":
         raise ValueError("nothing is being built; begin with spf_build_place")
     work.check()
-    what = str(args.get("what") or "")
+    if what == "open":
+        work.begin(str(args.get("project") or ""))
+        return tools._done(f"The work is {work.project!r}. There are: {_listed(work)}")
     if what == "show":
         return await _show(work)
     if what == "drop":
@@ -628,16 +701,17 @@ async def done(link: Link, args: Args) -> Reply:
             )
         return tools._done(f"All {count} things and their lights are gone.{note}")
     if what not in ("keep", "mod"):
-        raise ValueError("`what` is one of: show, keep, mod, drop")
+        raise ValueError("`what` is one of: show, keep, mod, drop, open")
     if not work.things:
         raise ValueError("there is nothing to keep; `drop` ends the work")
     if what == "keep":
         warnings = work.keep()
         text = f"Saved as the Krypton project {work.project!r}."
-        return tools._done(" ".join([text, *warnings]))
+        return tools._done(" ".join([text, *warnings, _MORE]))
     note = work.export(str(args.get("mod") or ""))
     lit = any(thing.get("light") for thing in work.things.values())
     text = f"The mod {work.data['mod']!r} is written: {note}"
     if lit:
         text += "\nThe lights added to things work only where Krypton is installed too."
+    text += f"\n{_MORE}"
     return tools._done(text)

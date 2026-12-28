@@ -47,19 +47,42 @@ class Work:
     def ours(self) -> list[str]:
         return list(self._store.get("projects") or [])
 
+    def works(self) -> dict[str, dict[str, Any]]:
+        """Finished works that can be opened again."""
+        return dict(self._store.get("works") or {})
+
+    def _shelve(self, name: str) -> None:
+        self._store.set("works", {n: data for n, data in self.works().items() if n != name})
+        self.save()
+
+    def next_view(self) -> str:
+        """A name for a picture; the oldest are written over."""
+        number = int(self._store.get("shots") or 0) + 1
+        self._store.set("shots", number)
+        return f"build_before_{number % 24}"
+
     def begin(self, name: str) -> None:
         """Take a project for this work. One that was not made here belongs to the player."""
         if self.project and name and name.casefold() != self.project.casefold():
-            raise ValueError(
-                f"the work {self.project!r} is not finished: keep, mod or drop it first "
-                "(spf_build_done), or go on without `project`"
-            )
+            if not self.data["saved"] and self.things:
+                raise ValueError(
+                    f"the work {self.project!r} is not saved: keep, mod or drop it first "
+                    "(spf_build_done), or go on without `project`"
+                )
+            self._store.set("works", {**self.works(), self.project: self.data})
+            self.clear()
         if self.project:
             return
         self.sweep()
+        for known, data in self.works().items():
+            if known.casefold() == name.casefold():
+                self.data = data
+                self._shelve(known)
+                self.check()
+                return
         name = name or "SPF_Build"
-        known = [p["name"].casefold() for p in krypton.order("project")["projects"]]
-        if name.casefold() in known:
+        taken = [p["name"].casefold() for p in krypton.order("project")["projects"]]
+        if name.casefold() in taken:
             raise ValueError(
                 f"there is a project {name!r} already, and it is finished or the player's: "
                 "give another `project` name"

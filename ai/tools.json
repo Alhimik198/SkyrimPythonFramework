@@ -176,7 +176,7 @@
   {
    "name": "spf_build_place",
    "title": "Put things in the world",
-   "description": "Put things where they make sense: on a table, at a wall, near something, in a row. The place is found by itself: level, free, not in a way, a door or a seat. One call is one step that can be undone. Needs the mod Krypton. The answer has a number for each thing and says what is wrong with it. Then look with spf_build_done show.",
+   "description": "Put things where they make sense: on a table, at a wall, near something, in a row. The place is found by itself: level, free, not in a way, a door or a seat. Big furniture belongs against a wall, small things on it: `on` '#1'. One call is one step that can be undone. Needs the mod Krypton. The answer has a number for each thing and says what is wrong with it. Then look with spf_build_done show.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -199,21 +199,21 @@
           "integer",
           "string"
          ],
-         "description": "Stand on top of this thing (table, counter, shelf): a number from the picture, a FormID or a name"
+         "description": "Stand on top of this thing (table, counter, shelf): a number from the picture, a FormID, a name, or '#1': the first line of this same call"
         },
         "against": {
          "type": [
           "integer",
           "string"
          ],
-         "description": "Stand at the wall nearest to this thing or point; 'nearest' is the wall nearest to the player"
+         "description": "Stand with the back to the wall nearest to this thing or point; 'nearest' is the wall nearest to the player. Right for all big furniture: tables, cupboards, beds, barrels"
         },
         "near": {
          "type": [
           "integer",
           "string"
          ],
-         "description": "Stand on the floor beside this thing, a point 'x, y, z' or 'player'"
+         "description": "Stand on the floor beside this thing, a point 'x, y, z', 'player' or '#1', a line of this call"
         },
         "at": {
          "type": "string",
@@ -228,7 +228,7 @@
           "integer",
           "string"
          ],
-         "description": "With on and against: the free place nearest to this thing, point or 'player'"
+         "description": "With on and against: the free place nearest to this thing, point or 'player'. With on also 'seats': one before each chair of the table, to set it"
         },
         "gap": {
          "type": "number",
@@ -344,21 +344,21 @@
          "integer",
          "string"
         ],
-        "description": "Stand on top of this thing (table, counter, shelf): a number from the picture, a FormID or a name"
+        "description": "Stand on top of this thing (table, counter, shelf): a number from the picture, a FormID, a name, or '#1': the first line of this same call"
        },
        "against": {
         "type": [
          "integer",
          "string"
         ],
-        "description": "Stand at the wall nearest to this thing or point; 'nearest' is the wall nearest to the player"
+        "description": "Stand with the back to the wall nearest to this thing or point; 'nearest' is the wall nearest to the player. Right for all big furniture: tables, cupboards, beds, barrels"
        },
        "near": {
         "type": [
          "integer",
          "string"
         ],
-        "description": "Stand on the floor beside this thing, a point 'x, y, z' or 'player'"
+        "description": "Stand on the floor beside this thing, a point 'x, y, z', 'player' or '#1', a line of this call"
        },
        "at": {
         "type": "string",
@@ -373,7 +373,7 @@
          "integer",
          "string"
         ],
-        "description": "With on and against: the free place nearest to this thing, point or 'player'"
+        "description": "With on and against: the free place nearest to this thing, point or 'player'. With on also 'seats': one before each chair of the table, to set it"
        },
        "gap": {
         "type": "number",
@@ -438,7 +438,7 @@
   {
    "name": "spf_build_done",
    "title": "Show, keep or drop the work",
-   "description": "show: one picture with before and after. keep: save the work as a Krypton project. mod: save it as a mod of its own. drop: take everything away. Ask the player before keep, mod and drop.",
+   "description": "show: one picture with before and after. keep: save the work as a Krypton project. mod: save it as a mod of its own. drop: take everything away and delete the project. open: go on with a kept `project`. Ask the player before keep, mod and drop.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -449,8 +449,13 @@
        "show",
        "keep",
        "mod",
-       "drop"
+       "drop",
+       "open"
       ]
+     },
+     "project": {
+      "type": "string",
+      "description": "For open: the name of the project"
      },
      "mod": {
       "type": "string",

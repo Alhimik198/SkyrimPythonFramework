@@ -1,7 +1,8 @@
 """Where a thing can stand: tops of tables, walls and floors felt with rays, and what is wrong with
 a place. Knows nothing of Krypton and changes nothing.
 
-Local axes of a thing: its back is ahead (+Y), as furniture of the game has it; it looks to -Y.
+Local axes of a thing: +Y is ahead. Where its front is, `PlaceableObject.front` tells; where that is
+not known, the back is taken to be ahead, as cupboards and counters of the game have it.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from dataclasses import dataclass, field
 from spf.actor_ai import get_ref_details
 from spf.api import get_player, get_references_in_range
 from spf.catalog import PlaceableObject, get_object
-from spf.observe import RayHit, find_path
+from spf.observe import RayHit, find_path, get_navmesh
 from spf.overlaps import Overlap, _ask
 from spf.space import _cast, _Frame
 from spf.types import PLAYER_FORM_ID, Vec3
@@ -71,6 +72,16 @@ def stand(thing: PlaceableObject, foot: Vec3, yaw: float, scale: float = 1.0) ->
     """The pose in which the middle of the bottom is at `foot`."""
     there = Pose(thing, Vec3(0, 0, 0), yaw, scale).foot
     return Pose(thing, Vec3(foot.x - there.x, foot.y - there.y, foot.z - there.z), yaw, scale)
+
+
+def front_of(thing: PlaceableObject) -> float:
+    """Where the front looks in the own axes of a thing."""
+    return math.pi if thing.front is None else thing.front
+
+
+def facing(thing: PlaceableObject, way: float) -> float:
+    """The yaw at which the front of a thing looks that way."""
+    return way - front_of(thing)
 
 
 def gap_between(one: Pose, other: Pose) -> float:
@@ -218,6 +229,69 @@ def top_of(ref_id: int) -> tuple[Level, Pose]:
     return found, target
 
 
+def top_of_plan(target: Pose) -> Level:
+    """The top of a table that is not in the world yet: taken to be flat all over."""
+    ahead, right = target.half
+    step = min(max(max(ahead, right) / 25, 3.0), 10.0)
+    foot, z = target.foot, target.foot.z + target.height
+    rows, columns = int((ahead - 2) // step), int((right - 2) // step)
+    cells = {(i, k): z for i in range(-rows, rows + 1) for k in range(-columns, columns + 1)}
+    return Level(_Frame(foot, target.yaw), step, z, cells)
+
+
+def seats_at(target: Pose, seats: Sequence[Pose]) -> list[Vec3]:
+    """The points of the rim of a table before those who sit at it."""
+    out: list[Vec3] = []
+    frame = _Frame(target.foot, target.yaw)
+    for chair in seats:
+        if abs(chair.foot.z - target.foot.z) > 40 or gap_between(chair, target) > 45:
+            continue
+        for at, look in chair.thing.seats or ((Vec3(0, 0, 0), front_of(chair.thing)),):
+            sitter = _Frame(chair.pos, chair.yaw).at(at.y * chair.scale, at.x * chair.scale, 0)
+            to_table = heading(sitter, target.foot)
+            if len(chair.thing.seats) > 1 and math.cos(chair.yaw + look - to_table) < 0:
+                continue  # a bench: this one looks away
+            ahead, right, _ = frame.of(sitter)
+            a, r = (max(side - 4.0, 1.0) for side in target.half)
+            point = frame.at(min(max(ahead, -a), a), min(max(right, -r), r), 0)
+            if all(flat(point, other) > 15 for other in out):
+                out.append(point)
+    return out
+
+
+def seats_around(target: Pose, count: int, width: float, away: float) -> list[tuple[Vec3, float]]:
+    """Where seats stand around a table, and the way to it: long sides first, both the same."""
+    ahead, right = target.half
+    sides = [(right, ahead, 0.0), (right, ahead, math.pi)]
+    sides += [(ahead, right, math.pi / 2), (ahead, right, -math.pi / 2)]
+    sides.sort(key=lambda side: -side[0])
+    room = [max(int(2 * half // width), 1) for half, _, _ in sides]
+    share = [0, 0, 0, 0]
+    for _ in range(count):  # opposite sides in turn; the short ones when a long one gets crowded
+        side = min(range(4), key=lambda k: (share[k] >= room[k], k // 2, share[k]))
+        share[side] += 1
+    out = []
+    for (half, off, turn), number in zip(sides, share, strict=True):
+        frame = _Frame(target.foot, target.yaw + turn)
+        for k in range(number):
+            at = frame.at(off + away, half * ((2 * k + 1) / number - 1), 0)
+            out.append((at, target.yaw + turn + math.pi))
+    return out
+
+
+def rim_of(target: Pose, count: int, known: Sequence[Vec3]) -> list[Vec3]:
+    """Points before the seats, and more on the rim, far from each other, until there are enough."""
+    out = list(known)
+    frame, (ahead, right) = _Frame(target.foot, target.yaw), target.half
+    ring = []
+    for i in range(16):
+        way = i * math.pi / 8
+        ring.append(frame.at((ahead - 4) * math.cos(way), (right - 4) * math.sin(way), 0))
+    while len(out) < count:
+        out.append(max(ring, key=lambda p: min((flat(p, q) for q in out), default=0.0)))
+    return out
+
+
 def floor_near(center: Vec3, reach: float, *, outdoors: bool = False) -> Level:
     """The free floor around a point: what stands there takes its cells."""
     step = max(reach / 28, 5.0)
@@ -338,8 +412,11 @@ def troubles(pose: Pose, around: Around, *, by_wall: bool = False) -> list[tuple
     for name, seat in around.seats:
         if abs(seat.foot.z - foot.z) > 60:
             continue
-        front = stand(seat.thing, _Frame(seat.foot, seat.yaw).at(-seat.half[0] - 18, 0, 0), 0.0)
-        room = Pose(_dot(), front.foot, seat.yaw)
+        look = front_of(seat.thing)
+        ahead, right = seat.half
+        reach = ahead * abs(math.cos(look)) + right * abs(math.sin(look))
+        at = _Frame(seat.foot, seat.yaw + look).at(reach + 18, 0, 0)
+        room = Pose(_dot(), at, seat.yaw)
         if gap_between(pose, room) < 12:
             out.append((60, f"nobody can get to {name}"))
     out += _narrows(pose, by_wall)
@@ -516,30 +593,69 @@ def choose(
 def along_wall(
     wishes: Sequence[Wish], center: Vec3, taken: Sequence[Pose], around: Around, reach: float
 ) -> list[Spot]:
-    """All of them side by side at the nearest wall that has room for the whole row."""
-    walls = walls_near(center, reach)
+    """All of them side by side at the nearest wall that has room for the whole row: first the
+    walls seen from there, then those of the rest of the room."""
+    until = time.monotonic() + 7.0  # nothing else of the scripts runs meanwhile
+    walls: list[Wall] = []
+    for start in [center, *_other_places(center, reach)]:
+        new = [w for w in walls_near(start, reach) if not any(_is_same(w, o) for o in walls)]
+        for wall in new[:16]:
+            if spots := _row_at(wishes, wall, taken, around):
+                return spots
+            if time.monotonic() > until:
+                break
+        walls += new
+        if time.monotonic() > until:
+            break
     if not walls:
         raise NoRoom("no wall within reach of that place; go nearer or give another point")
-    until = time.monotonic() + 4.0  # nothing else of the scripts runs meanwhile
-    for number in range(len(wishes), 0, -1):
+    walls.sort(key=lambda wall: flat(wall.foot, center))
+    until = time.monotonic() + 2.0
+    for number in range(len(wishes) - 1, 0, -1):
         for wall in walls[:16]:
-            spots = _row_at(wishes[:number], wall, taken, around)
-            if spots and number == len(wishes):
-                return spots
-            if spots:
+            if spots := _row_at(wishes[:number], wall, taken, around):
                 at = spots[0].pose.foot
                 raise NoRoom(
-                    f"in one row only {number} of {len(wishes)} have room, at {at.x:.0f}, "
-                    f"{at.y:.0f}, {at.z:.0f}; give fewer, smaller ones, or a point at another wall"
+                    f"no wall of this room has place for {len(wishes)} in a row; {number} would "
+                    f"fit at {at.x:.0f}, {at.y:.0f}, {at.z:.0f}. Give fewer, smaller ones, or put "
+                    "them at two walls"
                 )
             if time.monotonic() > until:
                 break
     raise NoRoom("no wall near has a free place; try a smaller thing or a point elsewhere")
 
 
+def _is_same(one: Wall, other: Wall) -> bool:
+    """The same part of a wall, seen from elsewhere."""
+    if math.cos(one.yaw - other.yaw) < 0.95 or flat(one.foot, other.foot) > 120:
+        return False
+    return abs(_Frame(one.foot, one.yaw).of(other.foot)[0]) < 12
+
+
+def _other_places(center: Vec3, reach: float) -> list[Vec3]:
+    """Some points of the floor around, far from each other, to see the other walls from."""
+    found: list[Vec3] = []
+    points = []
+    for triangle in get_navmesh(center, reach) or []:
+        a, b, c = triangle
+        points.append(Vec3((a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3, (a.z + b.z + c.z) / 3))
+    points = [p for p in points if abs(p.z - center.z) < 60 and flat(p, center) < reach]
+    while points and len(found) < 4:
+        best = max(points, key=lambda p: min(flat(p, q) for q in [center, *found]))
+        if min(flat(best, q) for q in [center, *found]) < 200:
+            break
+        found.append(best)
+    found.sort(key=lambda p: flat(p, center))
+    return found
+
+
 def _sides(wish: Wish) -> tuple[float, float, float]:
-    """Width along a wall, depth, and the turn: long plain things stand with a long side to it."""
+    """Width along a wall, depth, and the turn: its back goes to the wall, or a long side."""
     size, s = wish.thing.size, wish.scale
+    if wish.thing.front is not None:
+        turn = facing(wish.thing, math.pi)
+        side = abs(math.sin(turn)) > 0.7
+        return (size.y * s, size.x * s, turn) if side else (size.x * s, size.y * s, turn)
     if size.y > 1.6 * size.x and wish.thing.kind not in ("furniture", "container"):
         return size.y * s, size.x * s, math.pi / 2
     return size.x * s, size.y * s, 0.0

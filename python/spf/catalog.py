@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import itertools
+import math
 import re
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 
 from spf._backend import get_backend
+from spf._build_words import english
 from spf.api import get_references_in_range
 from spf.types import PLAYER_FORM_ID, Vec3
 
@@ -21,6 +24,7 @@ KINDS = {
 _FALLING = {"scroll", "armor", "book", "ingredient", "item", "movable", "weapon", "food"}
 _FALLING |= {"soul gem"}
 _NOT_FOR_BUILDING = re.compile(r"marker|collision|trap|trigger|^fx|test|dummy|dontuse|delete")
+_OF_QUEST = re.compile(r"(MQ|TG|DB|MG|CW|MS|DA|C)\d{2}")
 _WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[^\W\d_]+")
 
 
@@ -40,6 +44,10 @@ class PlaceableObject:
     low: Vec3
     high: Vec3
     nearby: int = 0  # how many of them stand near; only from `find_objects`
+    front: float | None = None
+    """Where its front looks, radians from its own north (+Y) to the east; None: not known."""
+    seats: tuple[tuple[Vec3, float], ...] = ()
+    """Where people sit on it, from its origin, and where they look."""
 
     @property
     def size(self) -> Vec3:
@@ -94,11 +102,39 @@ def _measured(one: PlaceableObject) -> PlaceableObject:
     """With the box of what is seen; the one in the plugin holds more, or is not there."""
     if one.form_id not in _Index.measured:
         _Index.measured.add(one.form_id)
-        box = get_backend().measure_model(one.form_id)
-        if box is not None:
+        shape = get_backend().measure_model(one.form_id)
+        if shape is not None:
+            box, upper, places = shape
             one = replace(one, low=Vec3(*box[:3]), high=Vec3(*box[3:]))
+            seats = tuple((Vec3(*p[:3]), float(p[3])) for p in places if int(p[4]) == 1)
+            one = replace(one, front=_front_of(one, upper, seats), seats=seats)
             _Index.objects[one.form_id] = one
     return _Index.objects[one.form_id]
+
+
+def _front_of(
+    one: PlaceableObject, upper: tuple[float, float], seats: tuple[tuple[Vec3, float], ...]
+) -> float | None:
+    """The front of a seat is where the sitter looks, that of a workbench where its user stands."""
+    middle = (one.low.x + one.high.x) / 2, (one.low.y + one.high.y) / 2
+    half = max(one.size.x / 2, 1.0), max(one.size.y / 2, 1.0)
+    if seats:
+        at, look = seats[0]
+        x, y = at.x - middle[0], at.y - middle[1]
+        ahead = x * math.sin(look) + y * math.cos(look)
+        reach = half[0] * abs(math.sin(look)) + half[1] * abs(math.cos(look))
+        if one.kind == "furniture" and ahead < -0.9 * reach:
+            look += math.pi  # they stand before it and look at it
+        return math.remainder(look, 2 * math.pi)
+    if one.kind == "container":
+        return math.pi  # chests and cupboards of the game stand so at their walls
+    # A backrest or a headboard: the upper part is at one side
+    x, y = (upper[0] - middle[0]) / half[0], (upper[1] - middle[1]) / half[1]
+    if max(abs(x), abs(y)) > 0.5 and abs(abs(x) - abs(y)) > 0.25:
+        return (
+            math.pi * (-0.5 if x > 0 else 0.5) if abs(x) > abs(y) else (math.pi if y > 0 else 0.0)
+        )
+    return None
 
 
 def get_object(form_id: int) -> PlaceableObject | None:
@@ -113,6 +149,23 @@ def _is_good(one: PlaceableObject) -> bool:
     return not _NOT_FOR_BUILDING.search(f"{one.editor_id.casefold()}")
 
 
+def _is_form(word: str, other: str) -> bool:
+    """`mugs` for `mug`, but no `mugo`; other languages have more endings."""
+    if word.isascii():
+        return other in (f"{word}s", f"{word}es") or word in (f"{other}s", f"{other}es")
+    return other.startswith(word[: max(len(word) - 1, 3)]) and abs(len(other) - len(word)) < 3
+
+
+def _wishes(words: str) -> list[list[str]]:
+    """The alternatives, and for Russian ones the English too."""
+    out = [part.casefold().split() for part in words.split(",") if part.strip()]
+    for wish in list(out):
+        if not any(word.isascii() for word in wish):
+            known = [english(word) for word in wish]
+            out += [list(each) for each in itertools.product(*known)][:6] if all(known) else []
+    return out
+
+
 def _score(wishes: Iterable[list[str]], text: str, words: frozenset[str]) -> float:
     """How well the best of the wishes is met; every word of it must be there."""
     best = 0.0
@@ -121,8 +174,8 @@ def _score(wishes: Iterable[list[str]], text: str, words: frozenset[str]) -> flo
         for word in wish:
             if word in words:
                 points += 3.0
-            elif any(other.startswith(word) and len(other) < len(word) + 3 for other in words):
-                points += 2.5  # "mugs"
+            elif any(_is_form(word, other) for other in words):
+                points += 2.5
             elif word in text:
                 points += 1.0  # a cupboard is no cup
             else:
@@ -153,12 +206,13 @@ def find_objects(
 
     `words` are alternatives with commas between them ("candle, свеча, wall torch"); all words of
     one must be in the name, the editor id or the file of the model. Editor ids are English, so
-    add English words. `kind` is one of `spf.catalog.KINDS`, `max_size` the longest side in units,
+    add English words (common Russian ones are translated). `kind` is one of `spf.catalog.KINDS`,
+    `max_size` the longest side in units,
     `like` the FormID of a thing to find similar ones of the same size. Markers, levers and other
     things that work by a script are left out. The first call reads all forms and takes a moment.
     """
     objects = _index()
-    wishes = [part.casefold().split() for part in words.split(",") if part.strip()]
+    wishes = _wishes(words)
     pattern = objects.get(int(like)) if like else None
     if not wishes and pattern is None:
         return []
@@ -166,19 +220,27 @@ def find_objects(
         ref.base_form_id for ref in get_references_in_range(near, 3000.0, 256) or [] if ref
     )
     found: dict[tuple[str, str], tuple[float, PlaceableObject]] = {}
+    fits: dict[int, float] = {}
     for form, one in objects.items():
-        if (kind and one.kind != kind) or form == like:
-            continue
-        score = _score(wishes, *_Index.words[form]) if wishes else 1.0
+        if (not kind or one.kind == kind) and form != like and _is_good(one):
+            score = _score(wishes, *_Index.words[form]) if wishes else 1.0
+            if score:
+                fits[form] = score
+    if wishes and max(fits.values(), default=0.0) >= 2.5:
+        # A part of a word counts only when there is nothing better: the pine "Mugo" is no mug
+        fits = {form: score for form, score in fits.items() if score >= 2.0}
+    for form, score in fits.items():
+        one = objects[form]
         if score and pattern is not None:
             alike = _likeness(pattern, one)
             score = score + alike if alike > 0.8 else 0.0
-        if not score or not _is_good(one):
+        if not score:
             continue
         count = here.get(form, 0)
         score += 1.0 + 0.2 * min(count, 5) if count else 0.0
         score += 0.0 if one.falls else 0.4
         score -= 0.3 if one.scripted else 0.0
+        score -= 1.5 if _OF_QUEST.match(one.editor_id) else 0.0
         score -= 0.01 * len(one.editor_id or one.name)
         key = (one.model.casefold(), one.kind)
         if key not in found or found[key][0] < score:

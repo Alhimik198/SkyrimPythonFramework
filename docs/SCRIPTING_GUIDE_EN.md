@@ -547,7 +547,8 @@ film = await spf.take_film("dance", 3, 9, ahead=True)  # 9 moments of the next 3
   mug = spf.get_object(0x319E3)
   mug.size, mug.low, mug.high, mug.falls             # units; the corners are around its origin
   ```
-  - The words are looked for in the names, the editor ids and the models. Most things without a name in the game have an English editor id: give English words too, separated by commas.
+  - The words are looked for in the names, the editor ids and the models. Most things without a name in the game have an English editor id: give English words too, separated by commas. About 100 common Russian words (свеча, ковёр, стол) are translated by themselves. A part of a word counts only when no whole word fits.
+  - `front`: where the front of the thing looks, in radians from its own north; `None` when it cannot be told. To make it look somewhere: `yaw = heading - thing.front`. For furniture it comes from the places of the model, `seats` lists where people sit; chairs of the game look ahead (0), cupboards and chests back (pi).
   - Editor ids of most kinds need po3's Tweaks; without it the search goes by names and models.
   - `falls`: the thing has weight and can be pushed. To furnish a place take what does not fall.
   - The first call reads the whole game (about half a second), sizes are measured from the model once. Do not call it every frame.

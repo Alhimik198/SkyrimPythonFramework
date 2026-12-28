@@ -527,12 +527,13 @@ namespace SPF::Runtime
 			return SPF::Engine::PictureFile::Join(a_names, a_name, a_maxWidth).path;
 		}, py::arg("names"), py::arg("name"), py::arg("max_width"));
 		a_m.def("measure_model", [](RE::FormID a_id) {
-			std::optional<std::array<float, 6>> res;
+			std::optional<SPF::Engine::Catalog::Shape> res;
 			{
 				SPF::Runtime::WorkerRelease release;
 				res = SPF::Engine::Catalog::Measure(a_id);
 			}
-			return res ? py::object(py::tuple(py::cast(*res))) : py::object(py::none());
+			if (!res) return py::object(py::none());
+			return py::object(py::make_tuple(py::tuple(py::cast(res->box)), py::tuple(py::cast(res->upper)), py::cast(res->places)));
 		}, py::arg("form_id"));
 		a_m.def("list_placeable", []() -> py::object {
 			std::optional<std::vector<SPF::Engine::Catalog::Entry>> res;

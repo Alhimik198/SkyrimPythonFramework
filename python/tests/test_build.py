@@ -16,7 +16,7 @@ from spf.types import Vec3
 
 _agent_build = _agent_tools._build
 MUG, BARREL, TABLE, STOOL, CANDLE = 0xA1, 0xA2, 0xA3, 0xA4, 0xA5
-TABLE_REF = 0x900
+TABLE_REF, CHAIR = 0x900, 0xA9
 
 
 def row(form, kind, name, editor_id, box, model="", **more) -> tuple:
@@ -32,6 +32,9 @@ ROWS = [
     row(CANDLE, 31, "Candle", "CandleHorn01", (-3, -3, 0, 3, 3, 12), carried=True),
     row(0xA6, 32, "Mug", "MugItem01", (-4, -4, 0, 4, 4, 10), "MugItem.nif"),
     row(0xA7, 34, "", "MugMarker", (-4, -4, 0, 4, 4, 10)),
+    row(CHAIR, 40, "Chair", "CommonChair02F", (-15, -15, 0, 15, 15, 60)),
+    row(0xAA, 34, "", "RP_MugoPine01", (-15, -15, 0, 15, 15, 60)),
+    row(0xAB, 34, "", "CandleStatic02", (-3, -3, 0, 3, 3, 12)),
     row(0xA8, 24, "Mug", "MugOfDoom", (-4, -4, 0, 4, 4, 10), scripted=True),
 ]
 
@@ -198,6 +201,7 @@ def placed(work: _build_work.Work | None = None) -> list[Pose]:
 def test_find_objects(game) -> None:
     found = [one.form_id for one in spf.find_objects("mug, кружка")]
     assert found == [MUG, 0xA6]  # what stays in place first; no marker, nothing with a script
+    assert 0xAB in [one.form_id for one in spf.find_objects("свечи")]  # nameless, in English
     assert spf.find_objects("barrel", max_size=30) == []
     assert spf.find_objects("") == []
     candle = spf.get_object(CANDLE)
@@ -268,6 +272,51 @@ def test_a_stool_near_a_table_looks_at_it(game) -> None:
     assert _build_spots.flat(front, table.foot) < _build_spots.flat(stool.foot, table.foot)
 
 
+def test_the_front_of_things(game) -> None:
+    box = (-15.0, -15.0, 0.0, 15.0, 15.0, 60.0)
+    front = catalog._front_of
+    chair = catalog.PlaceableObject(1, "furniture", "", "", "", "", False, False, False,
+                                    Vec3(*box[:3]), Vec3(*box[3:]))  # fmt: skip
+    assert front(chair, (0.0, 0.0), ((Vec3(0, 0, 30), 0.0),)) == 0.0  # as the sitter looks
+    assert abs(front(chair, (0.0, 0.0), ((Vec3(0, -40, 0), 0.0),)) or 0) == pytest.approx(math.pi)
+    assert front(chair, (0.0, -13.0), ()) == 0.0  # the backrest is behind
+    assert front(chair, (0.0, 0.0), ()) is None
+    game.measured[CHAIR] = box
+    game.shapes[CHAIR] = ((0.0, -13.0), [[0.0, 0.0, 30.0, 0.0, 1.0]])
+    items = [{"form_id": CHAIR, "near": hex(TABLE_REF), "face": "target"}]
+    assert ask("place", items=items).ok
+    (chair_now,) = placed()
+    ahead = _build_spots._Frame(chair_now.foot, chair_now.yaw).at(50, 0, 0)
+    table = Vec3(0, 100, 0)
+    assert _build_spots.flat(ahead, table) < _build_spots.flat(chair_now.foot, table)
+
+
+def test_a_table_and_what_is_on_it_in_one_call(game) -> None:
+    items = [
+        {"form_id": TABLE, "against": "-200, -100, 0"},
+        {"form_id": CHAIR, "count": 2, "near": "#1", "face": "target"},
+        {"form_id": MUG, "count": 4, "on": "#1", "by": "seats"},
+    ]
+    reply = ask("place", items=items)
+    assert reply.ok, reply.text
+    table, *_, a, b, c, d = placed()
+    assert all(cup.foot.z == 50 for cup in (a, b, c, d))
+    assert min(_build_spots.flat(a.foot, x.foot) for x in (b, c, d)) > 20
+    assert gap_between(a, table) < 0
+    assert "earlier line" in ask("place", items=[{"form_id": MUG, "on": "#1"}]).text
+
+
+def test_a_finished_work_makes_room_for_another(game) -> None:
+    items = [{"form_id": MUG, "on": hex(TABLE_REF)}]
+    assert ask("place", items=items, project="Nook").ok and ask("done", what="keep").ok
+    assert ask("place", items=items, project="Other").ok
+    assert len(placed()) == 1 and _build_work.Work().project == "Other"
+    assert ask("done", what="keep").ok
+    assert "'Nook'" in ask("done", what="open", project="nook").text
+    assert ask("done", what="drop").ok
+    assert game.krypton.projects == ["Mine", "Other"]
+
+
 def test_doors_and_passages_stay_free(game) -> None:
     barrel = spf.get_object(BARREL)
     assert barrel is not None
@@ -312,7 +361,7 @@ def test_projects_of_the_player_are_left_alone(game) -> None:
     items = [{"form_id": MUG, "on": hex(TABLE_REF)}]
     assert "already" in ask("place", items=items, project="Mine").text
     assert ask("place", items=items, project="Nook").ok
-    assert "not finished" in ask("place", items=items, project="Other").text
+    assert "not saved" in ask("place", items=items, project="Other").text
     assert "Taken" in ask("done", what="mod", mod="Taken").text
     assert "Refresh MO2" in ask("done", what="mod", mod="Nook Mod").text
     assert game.krypton.projects == ["Mine", "Nook"]

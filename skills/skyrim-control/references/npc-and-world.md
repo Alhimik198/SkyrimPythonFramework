@@ -63,6 +63,9 @@ Load-order proof: `lookup_form_by_mod_and_id("Mod.esp", 0x800)`, never a hard-co
 With the mod Krypton: find the thing (`spf_build_find`, English words too, better what cannot fall), then `spf_build_place` with a place in words: `on` a table, `against` a wall, `near` a thing with `face: "target"`, or `look`. The height, the free room and the ways of people are worked out; do not compute coordinates yourself.
 
 - One call is one step; put what belongs together into one call. `dry: true` only tells where things would stand.
+- A whole set in one call: a table `against` a wall or `near` something, chairs `near: "#1"` with `count` and `face: "target"`, plates `on: "#1"` with `by: "seats"`. `#1` is the first line of the call.
+- Big furniture goes `against` a wall; do not fall back to `at` in the middle of a room when a wall is full, say so instead.
+- After `keep` or `mod` another `project` name begins new work; `open` goes back to an old one.
 - Look at `spf_build_done show` (before and after) and judge by eye: right numbers can still look silly.
 - A refusal says what is wrong ("in one row only 2 of 3 have room"): change the number, the thing or the place, do not repeat.
 - Light on a thing appears some seconds after placing, up to 20 s after a load.

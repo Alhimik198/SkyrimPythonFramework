@@ -22,7 +22,14 @@ namespace SPF::Engine::Catalog
 	/// All of them, without those made while playing. Takes some tens of milliseconds of the game: ask once.
 	std::optional<std::vector<Entry>> ListPlaceable();
 
-	/// The box of what is seen of a model, from its vertices, without glow and helpers of the Creation Kit.
+	struct Shape
+	{
+		std::array<float, 6>              box{};
+		std::array<float, 2>              upper{};  // x and y of the middle of its upper third: where a backrest is
+		std::vector<std::array<float, 5>> places;   // of furniture: x y z, where the person looks (radians), 1 sit 2 sleep 4 lean
+	};
+
+	/// What is seen of a model, from its vertices, without glow and helpers of the Creation Kit.
 	/// The box in a plugin is often larger: for furniture it holds the people who use it. Loads the model.
-	std::optional<std::array<float, 6>> Measure(RE::FormID a_id);
+	std::optional<Shape> Measure(RE::FormID a_id);
 }

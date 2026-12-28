@@ -43,8 +43,11 @@ namespace SPF::Engine::Catalog
 		{
 			RE::NiPoint3 low{ 1e9f, 1e9f, 1e9f }, high{ -1e9f, -1e9f, -1e9f };
 
+			std::vector<RE::NiPoint3> points;
+
 			void Add(const RE::NiPoint3& a_p)
 			{
+				points.push_back(a_p);
 				low = { std::min(low.x, a_p.x), std::min(low.y, a_p.y), std::min(low.z, a_p.z) };
 				high = { std::max(high.x, a_p.x), std::max(high.y, a_p.y), std::max(high.z, a_p.z) };
 			}
@@ -138,9 +141,9 @@ namespace SPF::Engine::Catalog
 		return GameThreadDispatcher::GetSingleton()->RunSyncQuery<std::vector<Entry>>("ListPlaceable", [] { return Collect(); });
 	}
 
-	std::optional<std::array<float, 6>> Measure(RE::FormID a_id)
+	std::optional<Shape> Measure(RE::FormID a_id)
 	{
-		auto found = GameThreadDispatcher::GetSingleton()->RunSyncQuery<std::optional<std::array<float, 6>>>("MeasureModel", [a_id]() -> std::optional<std::array<float, 6>> {
+		auto found = GameThreadDispatcher::GetSingleton()->RunSyncQuery<std::optional<Shape>>("MeasureModel", [a_id]() -> std::optional<Shape> {
 			const auto* form = RE::TESForm::LookupByID(a_id);
 			auto        path = form ? ModelOf(form) : "";
 			if (path.empty()) return std::nullopt;
@@ -152,7 +155,24 @@ namespace SPF::Engine::Catalog
 			Walk(root.get(), RE::NiTransform{}, solid, glow);
 			const auto& e = solid.Good() ? solid : glow;
 			if (!e.Good()) return std::nullopt;
-			return std::array{ e.low.x, e.low.y, e.low.z, e.high.x, e.high.y, e.high.z };
+			Shape out;
+			out.box = { e.low.x, e.low.y, e.low.z, e.high.x, e.high.y, e.high.z };
+			const float  from = e.high.z - (e.high.z - e.low.z) / 3.0f;
+			RE::NiPoint3 sum;
+			float        count = 0.0f;
+			for (const auto& p : e.points) {
+				if (p.z >= from) sum += p, count += 1.0f;
+			}
+			if (count > 0.0f) out.upper = { sum.x / count, sum.y / count };
+			if (form->Is(RE::FormType::Furniture)) {
+				if (const auto* node = RE::BSFurnitureMarkerNode::FindBSFurnitureMarkerNode(root.get()); node) {
+					for (const auto& m : node->markers) {
+						if (out.places.size() >= 32) break;
+						out.places.push_back({ m.offset.x, m.offset.y, m.offset.z, m.heading, static_cast<float>(m.animationType.underlying()) });
+					}
+				}
+			}
+			return out;
 		});
 		return found ? *found : std::nullopt;
 	}

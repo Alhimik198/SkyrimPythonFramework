@@ -37,6 +37,7 @@ class InMemoryAiMixin:
         self.overlaps: list[dict[str, Any]] | None = []  # what find_overlaps finds
         self.marks: list[dict[str, Any]] = []
         self.measured: dict[int, tuple[float, ...]] = {}  # boxes from the vertices
+        self.shapes: dict[int, tuple[Any, Any]] = {}  # upper third, places
         self.placeable: list[tuple[Any, ...]] | None = []  # rows of the catalog
         self.hostility: dict[tuple[int, int], bool] = {}
         self.ui_state: dict[str, Any] = {
@@ -124,8 +125,10 @@ class InMemoryAiMixin:
     def list_placeable(self) -> list[tuple[Any, ...]] | None:
         return self.placeable
 
-    def measure_model(self, form_id: int) -> tuple[float, ...] | None:
-        return self.measured.get(form_id)
+    def measure_model(self, form_id: int) -> tuple[Any, ...] | None:
+        """The box, the middle of its upper third, the places of furniture."""
+        box = self.measured.get(form_id)
+        return (box, *self.shapes.get(form_id, ((0.0, 0.0), []))) if box is not None else None
 
     def join_pictures(self, names: list[str], name: str, max_width: int) -> str:
         self._record_ai("join_pictures", names, name, max_width)
