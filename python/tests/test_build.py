@@ -328,6 +328,20 @@ def test_things_of_earlier_calls_by_number_and_name(game) -> None:
     assert "no thing w9" in ask("place", items=[{"form_id": MUG, "on": "w9"}]).text
 
 
+def test_things_far_away_are_not_forgotten(game) -> None:
+    assert ask("place", items=[{"form_id": MUG, "on": hex(TABLE_REF)}]).ok
+    (made,) = (o for o in game.krypton.objects.values() if o["id"] == "b1")
+    game.ref_details[made["form_id"]] = {
+        **game.ref_details[TABLE_REF], "form_id": made["form_id"], "is_3d_loaded": False,
+    }  # fmt: skip
+    for tool, args in (("done", {"what": "drop"}), ("change", {"do": "undo"})):
+        reply = ask(tool, **args)
+        assert not reply.ok and "Go there first" in reply.text, reply.text
+        assert len(_build_work.Work().things) == 1 and "b1" in game.krypton.objects
+    game.ref_details[made["form_id"]]["is_3d_loaded"] = True
+    assert ask("done", what="drop").ok and "b1" not in game.krypton.objects
+
+
 def test_a_picture_hangs_on_the_wall(game) -> None:
     items = [{"form_id": PICTURE, "count": 2, "wall": "-200, 0, 0", "height": 200}]
     reply = ask("place", items=items)

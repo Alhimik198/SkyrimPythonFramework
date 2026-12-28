@@ -12,6 +12,7 @@ from typing import Any
 
 from spf import _krypton as krypton
 from spf._player_view import until
+from spf.actor_ai import get_ref_details
 from spf.api import get_player
 from spf.storage import get_global_storage
 from spf.types import Vec3
@@ -120,6 +121,23 @@ class Work:
         row = self.rows().get(self.things[number]["id"])
         return int(row["form_id"]) if row else 0
 
+    def _reach(self, numbers: Iterable[str]) -> None:
+        """Things in the game whose place is not loaded: Krypton would forget them and leave them
+        there. Those without a reference are only written down, so they can go from anywhere."""
+        rows, far, places = self.rows(), [], set()
+        for number in numbers:
+            row = rows.get(self.things[number]["id"], {})
+            ref = int(row.get("form_id") or 0)
+            now = get_ref_details(ref) if ref else None
+            if now is not None and not now.is_3d_loaded:
+                far.append(f"w{number}")
+                places.add(str(row.get("place") or "another place"))
+        if far:
+            raise ValueError(
+                f"nothing was changed: {', '.join(far)} cannot be taken away from here, the place "
+                f"is not loaded. Go there first: {'; '.join(sorted(places))}"
+            )
+
     def _put(self, thing: Thing) -> Thing:
         x, y, z = thing["pos"]
         row = krypton.order(
@@ -139,6 +157,7 @@ class Work:
 
     async def change(self, wanted: dict[str, Thing | None], what: str) -> dict[str, Any]:
         """One step: numbers with how they shall be; None takes a thing away."""
+        self._reach(n for n in wanted if n in self.things)
         before = {n: self.things.get(n) for n in wanted}
         step = {"step": len(self.data["steps"]) + 1, "what": what, "before": before}
         self.data["steps"].append(step)
@@ -182,6 +201,7 @@ class Work:
         ]  # fmt: skip
         if later:
             raise ValueError(f"step {later[-1]} changed the same things later: undo that one first")
+        self._reach(n for n in step["before"] if n in self.things)
         self.data["saved"] = False
         await self._apply(step["before"])
         step["undone"] = True
@@ -192,6 +212,7 @@ class Work:
         """Take everything away, the project with it. False: the game has the plugin of its mod
         loaded, so the project stays, empty, until the mod is off (see `sweep`)."""
         self.check()
+        self._reach(self.things)
         count = len(self.things)
         for number in list(self.things):
             self._take(self.things.pop(number))
