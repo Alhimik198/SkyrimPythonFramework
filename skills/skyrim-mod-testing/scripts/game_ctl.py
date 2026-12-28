@@ -139,13 +139,21 @@ def status(_a) -> None:
 def start(_a) -> None:
     closed()
     exe = config().get("executable", "SKSE")
-    subprocess.Popen(
-        [str(mo2() / "ModOrganizer.exe"), f"moshortcut://:{exe}"],
-        cwd=mo2(),
-        creationflags=0x00000208,  # its own group, no console
-    )
     (backups() / ".started").write_text(str(time.time()))
-    print("started; now: game_ctl.py wait")
+    # Mod Organizer drops the command while it refreshes its lists (right after enable or disable)
+    for _try in range(3):
+        subprocess.Popen(
+            [str(mo2() / "ModOrganizer.exe"), f"moshortcut://:{exe}"],
+            cwd=mo2(),
+            creationflags=0x00000208,  # its own group, no console
+        )
+        until = time.time() + 25
+        while time.time() < until:
+            if game_pid():
+                print("started; now: game_ctl.py wait")
+                return
+            time.sleep(1)
+    raise SystemExit("Mod Organizer did not start the game in 3 tries: look at its window")
 
 
 def wait(a) -> None:
