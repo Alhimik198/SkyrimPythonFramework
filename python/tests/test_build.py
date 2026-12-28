@@ -93,6 +93,8 @@ class FakeKrypton:
         self.target = ""
         self.said: list[tuple[str, dict]] = []
         self.panel, self.selected, self.next = False, 0, 0
+        self.version = "1.16.3"
+        self.details: dict[int, dict] = {}  # of the backend
         self.loaded = False  # the plugin of an exported mod
 
     def __call__(self, plugin, command, args_json):
@@ -104,7 +106,7 @@ class FakeKrypton:
             return False, json.dumps({"code": str(exc).split(":")[0], "error": str(exc)})
 
     def state(self, args):
-        return {"panel": self.panel}
+        return {"panel": self.panel, "version": self.version}
 
     def panel_(self, args):
         self.panel = args["open"]
@@ -123,6 +125,10 @@ class FakeKrypton:
             self.next += 1
             made = {"id": f"b{self.next}", "form_id": 0x1000 + self.next, "set": None, **args}
             self.objects[made["id"]] = made
+            self.details[made["form_id"]] = {
+                **self.details[TABLE_REF], "form_id": made["form_id"], "is_3d_loaded": True,
+                "pos": {k: args[k] for k in "xyz"},
+            }  # fmt: skip
             return made
         if do == "list":
             return {"next_offset": None, "objects": list(self.objects.values())}
@@ -178,6 +184,7 @@ def game(isolated_spf_runtime, monkeypatch):
     monkeypatch.setattr(_build_spots, "_cast", room.cast)
     monkeypatch.setattr(_agent_build.spf, "cast_ray", lambda a, b, w="": room.cast([(a, b)])[0])
     krypton = FakeKrypton()
+    krypton.details = mock.ref_details
     mock.invoke_native_plugin_command = krypton
     commands = [{"name": name} for name in ("build", "project", "export")]
     mock.list_native_plugins = lambda: [{"id": "Krypton", "commands": commands}]
@@ -334,12 +341,16 @@ def test_things_far_away_are_not_forgotten(game) -> None:
     game.ref_details[made["form_id"]] = {
         **game.ref_details[TABLE_REF], "form_id": made["form_id"], "is_3d_loaded": False,
     }  # fmt: skip
+    reply = ask("change", do="move", ids=["1"], where={"at": "-100, -100, 0"})
+    assert not reply.ok and "Go there first" in reply.text, reply.text
+    game.krypton.version = "1.16.2"  # it would leave them there
     for tool, args in (("done", {"what": "drop"}), ("change", {"do": "undo"})):
         reply = ask(tool, **args)
         assert not reply.ok and "Go there first" in reply.text, reply.text
         assert len(_build_work.Work().things) == 1 and "b1" in game.krypton.objects
-    game.ref_details[made["form_id"]]["is_3d_loaded"] = True
-    assert ask("done", what="drop").ok and "b1" not in game.krypton.objects
+    game.krypton.version = "1.16.3"
+    reply = ask("done", what="drop")
+    assert reply.ok and "w1 will vanish when" in reply.text and "b1" not in game.krypton.objects
 
 
 def test_a_picture_hangs_on_the_wall(game) -> None:

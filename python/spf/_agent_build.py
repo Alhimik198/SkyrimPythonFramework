@@ -629,7 +629,9 @@ async def change(link: Link, args: Args) -> Reply:
             raise ValueError("there is nothing to undo")
         last = int(args.get("step") or steps[-1])
         what = await work.undo(last)
-        return tools._done(f"Step {last} is undone ({what}). There are now: {_listed(work)}")
+        return tools._done(
+            f"Step {last} is undone ({what}).{work.note} There are now: {_listed(work)}"
+        )
     if isinstance(args.get("where"), dict) and args["where"].get("look"):
         await _settle()
     where = args.get("where") if do == "move" else None
@@ -637,7 +639,7 @@ async def change(link: Link, args: Args) -> Reply:
     old = [_pose(work.things[n]) for n in ids]
     if do == "remove":
         await work.change(dict.fromkeys(ids), f"removed {len(ids)}")
-        return tools._done(f"Removed. There are now: {_listed(work)}")
+        return tools._done(f"Removed.{work.note} There are now: {_listed(work)}")
     if do == "move":
         new = _moved(work, ids, args)
     elif do == "turn":
@@ -801,7 +803,7 @@ async def done(link: Link, args: Args) -> Reply:
                 " The game has its plugin loaded: the empty project stays in Krypton until the "
                 "player switches the mod off and restarts."
             )
-        return tools._done(f"All {count} things and their lights are gone.{note}")
+        return tools._done(f"All {count} things and their lights are gone.{work.note}{note}")
     if what not in ("keep", "mod"):
         raise ValueError("`what` is one of: show, keep, mod, drop, open")
     if not work.things:

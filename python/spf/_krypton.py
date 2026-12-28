@@ -37,6 +37,14 @@ def order(command: str, **args: Any) -> dict[str, Any]:
         raise KryptonError(code if known else "", rest if known else text) from None
 
 
+def version() -> tuple[int, ...]:
+    """Which Krypton it is; (0,) when it does not say."""
+    try:
+        return tuple(int(part) for part in str(order("state").get("version")).split("."))
+    except (KryptonError, ValueError):
+        return (0,)
+
+
 def missing() -> str:
     """Why nothing can be built, or ""."""
     commands = next((p.commands for p in list_native_plugins() if p.id == ID), None)

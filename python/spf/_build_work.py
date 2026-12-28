@@ -23,6 +23,7 @@ _FIELDS = ("form", "pos", "yaw", "scale", "light")
 
 class Work:
     def __init__(self) -> None:
+        self.note = ""  # what the last change leaves for later
         self._store = get_global_storage("spf_build")
         self.data: dict[str, Any] = self._store.get("work") or self._empty()
 
@@ -121,22 +122,31 @@ class Work:
         row = self.rows().get(self.things[number]["id"])
         return int(row["form_id"]) if row else 0
 
-    def _reach(self, numbers: Iterable[str]) -> None:
-        """Things in the game whose place is not loaded: Krypton would forget them and leave them
-        there. Those without a reference are only written down, so they can go from anywhere."""
+    def _reach(self, wanted: dict[str, Thing | None]) -> None:
+        """Things in the game whose place is not loaded. Krypton takes them away when it is loaded
+        again (since 1.16.3; before, they stayed there for good), but moving them from afar is not
+        safe. Those without a reference are only written down: they can change from anywhere."""
         rows, far, places = self.rows(), [], set()
-        for number in numbers:
+        self.note = ""
+        for number in wanted:
+            if number not in self.things:
+                continue
             row = rows.get(self.things[number]["id"], {})
             ref = int(row.get("form_id") or 0)
             now = get_ref_details(ref) if ref else None
-            if now is not None and not now.is_3d_loaded:
-                far.append(f"w{number}")
+            if ref and (now is None or not now.is_3d_loaded):  # None: the game has put it aside
+                far.append(number)
                 places.add(str(row.get("place") or "another place"))
-        if far:
-            raise ValueError(
-                f"nothing was changed: {', '.join(far)} cannot be taken away from here, the place "
-                f"is not loaded. Go there first: {'; '.join(sorted(places))}"
-            )
+        if not far:
+            return
+        names, where = ", ".join(f"w{n}" for n in far), "; ".join(sorted(places))
+        if all(wanted[n] is None for n in far) and krypton.version() >= (1, 16, 3):
+            self.note = f" {names} will vanish when the place is loaded again: {where}."
+            return
+        raise ValueError(
+            f"nothing was changed: {names} cannot be changed from here, the place is not loaded. "
+            f"Go there first: {where}"
+        )
 
     def _put(self, thing: Thing) -> Thing:
         x, y, z = thing["pos"]
@@ -157,7 +167,7 @@ class Work:
 
     async def change(self, wanted: dict[str, Thing | None], what: str) -> dict[str, Any]:
         """One step: numbers with how they shall be; None takes a thing away."""
-        self._reach(n for n in wanted if n in self.things)
+        self._reach(wanted)
         before = {n: self.things.get(n) for n in wanted}
         step = {"step": len(self.data["steps"]) + 1, "what": what, "before": before}
         self.data["steps"].append(step)
@@ -201,7 +211,7 @@ class Work:
         ]  # fmt: skip
         if later:
             raise ValueError(f"step {later[-1]} changed the same things later: undo that one first")
-        self._reach(n for n in step["before"] if n in self.things)
+        self._reach(step["before"])
         self.data["saved"] = False
         await self._apply(step["before"])
         step["undone"] = True
@@ -212,7 +222,7 @@ class Work:
         """Take everything away, the project with it. False: the game has the plugin of its mod
         loaded, so the project stays, empty, until the mod is off (see `sweep`)."""
         self.check()
-        self._reach(self.things)
+        self._reach(dict.fromkeys(self.things))
         count = len(self.things)
         for number in list(self.things):
             self._take(self.things.pop(number))
