@@ -5,6 +5,7 @@
 - Take the build from a folder that nobody rebuilds meanwhile (`builds/<commit>/`), and compare md5 after copying.
 - Check that DLL and its data (INI, JSON, ESP, scripts) are of the same version. Copy only what changed. The user's INI stays; new keys are the mod's business to add.
 - Two enabled mods may carry the same file: in MO2 the one with the higher priority wins. `find <mods> -name MyMod.dll` shows copies. `overwrite` beats them all.
+- A file written into `overwrite` while the game runs (from outside, or by its full path from inside) is not seen through `Data` until the restart, and `Data` goes on showing the old copy. Seen with `overwrite` in MO2; read by the full path meanwhile.
 - For VFS: running programs outside MO2 do not see the merged `Data`; read files from the mod folders.
 
 ## Mod Organizer 2
