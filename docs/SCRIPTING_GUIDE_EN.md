@@ -539,6 +539,19 @@ film = await spf.take_film("dance", 3, 9, ahead=True)  # 9 moments of the next 3
 - `spf.show_overlaps(found, 15)`: show it on the screen: the things in yellow and blue, the place where they meet as a red frame with the depth. `spf.highlight(things, "green", 10)` paints anything, `spf.highlight_off()` puts out everything, also what others painted. It goes out by itself after ten minutes at most, on a load at once.
 - `find_path` checks the navmesh of the loaded area. It is a rough answer to "can the NPC get there": it sees neither locked doors nor moved objects, and the NPC may take another way. It is not free: do not call it every frame.
 - `get_navmesh(center, radius)` returns the walkable triangles, for your own maps.
+- **Things of the game and its mods, with their sizes** (`spf.catalog`):
+  ```python
+  for thing in spf.find_objects("barrel, cask", kind="static", near=0x14, limit=5):
+      print(thing)                                   # 0x10C0E3 Barrel02Static [Skyrim.esm], static, 58x59x83 cm
+  spf.find_objects(like=0x319E3, max_size=40)        # similar things, at most 40 units long
+  mug = spf.get_object(0x319E3)
+  mug.size, mug.low, mug.high, mug.falls             # units; the corners are around its origin
+  ```
+  - The words are looked for in the names, the editor ids and the models. Most things without a name in the game have an English editor id: give English words too, separated by commas.
+  - Editor ids of most kinds need po3's Tweaks; without it the search goes by names and models.
+  - `falls`: the thing has weight and can be pushed. To furnish a place take what does not fall.
+  - The first call reads the whole game (about half a second), sizes are measured from the model once. Do not call it every frame.
+  - `low.z` is rarely 0: a thing placed with its origin on the floor may sink or hang. Put it `-low.z` higher.
 - **What no picture shows**, for finding faults of mods. Everything only reads, and `print` gives short text; the fields are there for scripts:
   ```python
   print(spf.get_origin(0x1A2B))                      # Chest 0x1A2B [Skyrim.esm] / from Skyrim.esm, Towns.esp wins

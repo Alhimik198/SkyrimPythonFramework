@@ -28,6 +28,7 @@ SPF embeds Python in the game. You reach it by the MCP server `skyrim`: ready ac
 | Which mod a thing is from, why it is not there, where a way breaks, who sees the player, what shines or sounds | `spf_inspect` with `what`: origin, links, navmesh, senses, sources |
 | To walk, use, talk, fight, trade | `spf_go`, `spf_use`, `spf_talk`, `spf_fight`, `spf_items` |
 | An NPC to walk, sit, eat, look and come back | `spf_npc` with a list of steps |
+| To furnish a place: candles on a counter, barrels at a wall | `spf_build_find`, `spf_build_place`, `spf_build_change`, `spf_build_done` (needs Krypton), see [npc-and-world.md](references/npc-and-world.md) |
 | A window or a message box | `spf_answer`, `spf_move press` |
 | Several steps in a row, loops, measurements, NPCs, the world | one `spf_run_python` call |
 | To find a function | `spf_help` with English words, before inventing one |

@@ -58,6 +58,16 @@ Load-order proof: `lookup_form_by_mod_and_id("Mod.esp", 0x800)`, never a hard-co
 - Quests: `start_quest`, `set_quest_stage`, `force_ref_into_alias`...
 - Crime: a fine set by `set_crime_gold` alone may be ignored by guards near by; the alarm is raised by `steal_alarm` / `trespass_alarm` with the right owner. Any fine, even 1 gold, brings guards within seconds: `spf.set_crime_gold(<hold faction>, 0)` after tests (Whiterun: `0x267EA`).
 
+## Building
+
+With the mod Krypton: find the thing (`spf_build_find`, English words too, better what cannot fall), then `spf_build_place` with a place in words: `on` a table, `against` a wall, `near` a thing with `face: "target"`, or `look`. The height, the free room and the ways of people are worked out; do not compute coordinates yourself.
+
+- One call is one step; put what belongs together into one call. `dry: true` only tells where things would stand.
+- Look at `spf_build_done show` (before and after) and judge by eye: right numbers can still look silly.
+- A refusal says what is wrong ("in one row only 2 of 3 have room"): change the number, the thing or the place, do not repeat.
+- Light on a thing appears some seconds after placing, up to 20 s after a load.
+- `keep`, `mod` and `drop` only with the player's word. While the plugin of the mod is loaded, `drop` empties the project; it is deleted after the mod is off.
+
 ## Papyrus
 
 Anything SPF lacks is probably in an installed extender:

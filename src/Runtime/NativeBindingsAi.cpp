@@ -1,10 +1,12 @@
 #include "Runtime/NativeBindings.h"
 
 #include "Engine/ArmReach.h"
+#include "Engine/Catalog.h"
 #include "Engine/Film.h"
 #include "Engine/GameApi.h"
 #include "Engine/NpcControl.h"
 #include "Engine/Observe.h"
+#include "Engine/PictureFile.h"
 #include "Engine/PlayerControl.h"
 #include "Engine/PlayerView.h"
 #include "Engine/Highlight.h"
@@ -520,6 +522,32 @@ namespace SPF::Runtime
 			for (const auto& [x, y, digits, color] : a_labels) labels.push_back({ x, y, digits, color });
 			return SPF::Engine::Observe::RequestScreenshot(std::move(a_name), a_maxWidth, std::move(labels), a_window);
 		}, py::arg("name"), py::arg("max_width"), py::arg("labels") = py::list(), py::arg("window") = false);
+		a_m.def("join_pictures", [](const std::vector<std::string>& a_names, const std::string& a_name, std::uint32_t a_maxWidth) {
+			SPF::Runtime::WorkerRelease release;
+			return SPF::Engine::PictureFile::Join(a_names, a_name, a_maxWidth).path;
+		}, py::arg("names"), py::arg("name"), py::arg("max_width"));
+		a_m.def("measure_model", [](RE::FormID a_id) {
+			std::optional<std::array<float, 6>> res;
+			{
+				SPF::Runtime::WorkerRelease release;
+				res = SPF::Engine::Catalog::Measure(a_id);
+			}
+			return res ? py::object(py::tuple(py::cast(*res))) : py::object(py::none());
+		}, py::arg("form_id"));
+		a_m.def("list_placeable", []() -> py::object {
+			std::optional<std::vector<SPF::Engine::Catalog::Entry>> res;
+			{
+				SPF::Runtime::WorkerRelease release;
+				res = SPF::Engine::Catalog::ListPlaceable();
+			}
+			if (!res) return py::none();
+			py::list out;
+			for (const auto& e : *res) {
+				out.append(py::make_tuple(e.id, e.type, GameText(e.name), GameText(e.editorId), GameText(e.plugin), GameText(e.model),
+					e.scripted, e.marker, e.carried, py::tuple(py::cast(e.box))));
+			}
+			return out;
+		});
 		a_m.def("keep_film", &SPF::Engine::Film::Keep, py::arg("seconds"));
 		a_m.def("request_film", [](std::string a_name, double a_seconds, std::uint32_t a_frames, bool a_ahead, float a_zoom, std::uint32_t a_maxWidth) {
 			return SPF::Engine::Film::Request({ std::move(a_name), a_seconds, a_frames, a_maxWidth, a_ahead, a_zoom });

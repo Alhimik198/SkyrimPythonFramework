@@ -36,6 +36,8 @@ class InMemoryAiMixin:
         self.ray_hit: dict[str, Any] = {}  # laid over a free way
         self.overlaps: list[dict[str, Any]] | None = []  # what find_overlaps finds
         self.marks: list[dict[str, Any]] = []
+        self.measured: dict[int, tuple[float, ...]] = {}  # boxes from the vertices
+        self.placeable: list[tuple[Any, ...]] | None = []  # rows of the catalog
         self.hostility: dict[tuple[int, int], bool] = {}
         self.ui_state: dict[str, Any] = {
             "paused": False,
@@ -118,6 +120,16 @@ class InMemoryAiMixin:
 
     def get_sources(self, center: list[float], radius: float) -> dict[str, Any] | None:
         return self.sources
+
+    def list_placeable(self) -> list[tuple[Any, ...]] | None:
+        return self.placeable
+
+    def measure_model(self, form_id: int) -> tuple[float, ...] | None:
+        return self.measured.get(form_id)
+
+    def join_pictures(self, names: list[str], name: str, max_width: int) -> str:
+        self._record_ai("join_pictures", names, name, max_width)
+        return f"{name}.jpg" if names else ""
 
     def get_navmesh_facts(self, center: list[float], radius: float) -> dict[str, Any] | None:
         return self.navmesh_facts

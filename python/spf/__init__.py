@@ -239,6 +239,7 @@ from spf.behaviors import (
     bind_behavior,
 )
 from spf.body import reach_for
+from spf.catalog import PlaceableObject, find_objects, get_object
 from spf.events import EventBus, bus, off, on, on_hotkey, on_mod_event, resolve_key_vk
 from spf.exports import papyrus_callable
 from spf.extenders import (
@@ -441,6 +442,9 @@ from spf.ui import HudPanel, McmPage, UiManager, UiSurface, UiWindow, on_ui_acti
 __version__ = "0.1.3"
 
 __all__ = [
+    "PlaceableObject",
+    "find_objects",
+    "get_object",
     "Lamp",
     "Links",
     "NavmeshFacts",

@@ -137,6 +137,338 @@
    }
   },
   {
+   "name": "spf_build_find",
+   "title": "Find things to build with",
+   "description": "Search all things of the game and its mods that can furnish a place: FormID, name, plugin, size in cm, whether it can fall, how many stand near. What is already used around comes first and fits the style. Prefer things that cannot fall.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "what": {
+      "type": "string",
+      "description": "Words; commas separate alternatives: 'candle, candlestick, свеча'. Most names are English, so give English words too"
+     },
+     "kind": {
+      "type": "string",
+      "description": "static, furniture, light, container, plant, item, food, book, movable, activator, door..."
+     },
+     "size": {
+      "type": "number",
+      "description": "Longest side at most, cm"
+     },
+     "like": {
+      "type": "string",
+      "description": "FormID: find things similar to this one"
+     },
+     "limit": {
+      "type": "integer",
+      "description": "10 by default"
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "spf_build_place",
+   "title": "Put things in the world",
+   "description": "Put things where they make sense: on a table, at a wall, near something, in a row. The place is found by itself: level, free, not in a way, a door or a seat. One call is one step that can be undone. Needs the mod Krypton. The answer has a number for each thing and says what is wrong with it. Then look with spf_build_done show.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "items": {
+      "type": "array",
+      "description": "Things, each with one place: on, against, near, at or look",
+      "items": {
+       "type": "object",
+       "properties": {
+        "form_id": {
+         "type": "string",
+         "description": "From spf_build_find"
+        },
+        "count": {
+         "type": "integer",
+         "description": "1 to 20, side by side"
+        },
+        "on": {
+         "type": [
+          "integer",
+          "string"
+         ],
+         "description": "Stand on top of this thing (table, counter, shelf): a number from the picture, a FormID or a name"
+        },
+        "against": {
+         "type": [
+          "integer",
+          "string"
+         ],
+         "description": "Stand at the wall nearest to this thing or point; 'nearest' is the wall nearest to the player"
+        },
+        "near": {
+         "type": [
+          "integer",
+          "string"
+         ],
+         "description": "Stand on the floor beside this thing, a point 'x, y, z' or 'player'"
+        },
+        "at": {
+         "type": "string",
+         "description": "Exactly there: 'x, y, z' on the floor or on a table"
+        },
+        "look": {
+         "type": "boolean",
+         "description": "true: where the player looks"
+        },
+        "by": {
+         "type": [
+          "integer",
+          "string"
+         ],
+         "description": "With on and against: the free place nearest to this thing, point or 'player'"
+        },
+        "gap": {
+         "type": "number",
+         "description": "Free room around it in units (70 = 1 m); with near also how far from the thing"
+        },
+        "row": {
+         "type": "number",
+         "description": "With at and look: the row of `count` things goes this way, degrees, 0 is north, 90 east"
+        },
+        "face": {
+         "type": [
+          "integer",
+          "string"
+         ],
+         "description": "Where its front looks: 'target', 'away' from it, 'player', or a thing or a point"
+        },
+        "yaw": {
+         "type": "number",
+         "description": "Instead of face: degrees, 0 is north. By default it fits the place: its back to the wall"
+        },
+        "scale": {
+         "type": "number",
+         "description": "1 is as it is"
+        },
+        "light": {
+         "type": "object",
+         "description": "Make it shine: color [r, g, b] 0-1, strength (1.5), radius (200), up (height above its origin). {} takes all as usual",
+         "properties": {
+          "color": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           }
+          },
+          "strength": {
+           "type": "number"
+          },
+          "radius": {
+           "type": "number"
+          },
+          "up": {
+           "type": "number"
+          }
+         },
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "form_id"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "project": {
+      "type": "string",
+      "description": "Name of the work, with the first step: Latin letters, digits, _"
+     },
+     "dry": {
+      "type": "boolean",
+      "description": "Only tell where they would stand"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "spf_build_change",
+   "title": "Change what was placed",
+   "description": "Change things placed by spf_build_place, never those of the player or the game. `undo` takes back a whole step.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "do": {
+      "type": "string",
+      "description": "What to do",
+      "enum": [
+       "move",
+       "turn",
+       "scale",
+       "replace",
+       "remove",
+       "undo"
+      ]
+     },
+     "ids": {
+      "type": "array",
+      "items": {
+       "type": [
+        "integer",
+        "string"
+       ]
+      },
+      "description": "Numbers of things from spf_build_place"
+     },
+     "step": {
+      "type": "integer",
+      "description": "Instead of ids: all things of this step. For undo: which one, the last by default"
+     },
+     "where": {
+      "type": "object",
+      "description": "For move: a new place, as in spf_build_place",
+      "properties": {
+       "on": {
+        "type": [
+         "integer",
+         "string"
+        ],
+        "description": "Stand on top of this thing (table, counter, shelf): a number from the picture, a FormID or a name"
+       },
+       "against": {
+        "type": [
+         "integer",
+         "string"
+        ],
+        "description": "Stand at the wall nearest to this thing or point; 'nearest' is the wall nearest to the player"
+       },
+       "near": {
+        "type": [
+         "integer",
+         "string"
+        ],
+        "description": "Stand on the floor beside this thing, a point 'x, y, z' or 'player'"
+       },
+       "at": {
+        "type": "string",
+        "description": "Exactly there: 'x, y, z' on the floor or on a table"
+       },
+       "look": {
+        "type": "boolean",
+        "description": "true: where the player looks"
+       },
+       "by": {
+        "type": [
+         "integer",
+         "string"
+        ],
+        "description": "With on and against: the free place nearest to this thing, point or 'player'"
+       },
+       "gap": {
+        "type": "number",
+        "description": "Free room around it in units (70 = 1 m); with near also how far from the thing"
+       },
+       "row": {
+        "type": "number",
+        "description": "With at and look: the row of `count` things goes this way, degrees, 0 is north, 90 east"
+       },
+       "face": {
+        "type": [
+         "integer",
+         "string"
+        ],
+        "description": "Where its front looks: 'target', 'away' from it, 'player', or a thing or a point"
+       },
+       "yaw": {
+        "type": "number",
+        "description": "Instead of face: degrees, 0 is north. By default it fits the place: its back to the wall"
+       }
+      },
+      "additionalProperties": false
+     },
+     "by": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "description": "For move: [right, ahead, up] in units, as the player looks"
+     },
+     "yaw": {
+      "type": "number",
+      "description": "For turn: degrees, 0 is north"
+     },
+     "face": {
+      "type": [
+       "integer",
+       "string"
+      ],
+      "description": "For turn: 'player', a thing or a point that its front looks to"
+     },
+     "scale": {
+      "type": "number",
+      "description": "For scale"
+     },
+     "form_id": {
+      "type": "string",
+      "description": "For replace: another thing in the same place"
+     }
+    },
+    "required": [
+     "do"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "spf_build_done",
+   "title": "Show, keep or drop the work",
+   "description": "show: one picture with before and after. keep: save the work as a Krypton project. mod: save it as a mod of its own. drop: take everything away. Ask the player before keep, mod and drop.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "what": {
+      "type": "string",
+      "description": "What to do",
+      "enum": [
+       "show",
+       "keep",
+       "mod",
+       "drop"
+      ]
+     },
+     "mod": {
+      "type": "string",
+      "description": "For mod: its name, the one of the work by default"
+     }
+    },
+    "required": [
+     "what"
+    ],
+    "additionalProperties": false
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
    "name": "spf_go",
    "title": "Walk",
    "description": "Walk to somebody, something or a point, around obstacles, also to another place through doors. Long ways answer 'still running' with a job number for spf_wait. It stops when somebody attacks or speaks to the player.",

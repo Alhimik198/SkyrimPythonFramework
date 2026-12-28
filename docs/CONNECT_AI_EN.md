@@ -66,6 +66,7 @@ Load a save and write to the AI: **"Look around in Skyrim"**. The game will ask 
 - "Find out why this NPC stands still."
 - "Which mod placed this chest, and who sees me here?"
 - "What has just happened? Watch the last seconds."
+- "Put a candle and two mugs on the counter, and a stool at the fire." (needs the mod Krypton)
 - "Let Sigurd sit down at a free table, eat and go back."
 - "Watch Hulda and tell me whether her walk jerks."
 - "Make a script: guards greet me when I pass by."

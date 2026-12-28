@@ -289,6 +289,12 @@
 
 - `reach_for(actor_id: 'int', point: 'Sequence[float] | Vec3', at_moment: 'Callable[[], Any] | None' = None, *, hand: 'str' = '') -> 'bool'` — Stretch out an arm to a point in the world, seated or standing, over any animation.
 
+## `spf.catalog`
+
+- **class `PlaceableObject`** — A form that can stand in the world. `low` and `high` are its corners around the origin.
+- `find_objects(words: 'str' = '', *, kind: 'str' = '', max_size: 'float' = 0.0, like: 'int' = 0, near: 'int' = 20, limit: 'int' = 10) -> 'list[PlaceableObject]'` — Things to build with, the best first; what already stands around `near` goes before.
+- `get_object(form_id: 'int') -> 'PlaceableObject | None'` — One of them by the FormID of its base form, or None. Its model is loaded to measure it.
+
 ## `spf.events`
 
 - **class `EventBus`** — In-process pub/sub event bus with filters, throttling, profiling, and owner cleanup.

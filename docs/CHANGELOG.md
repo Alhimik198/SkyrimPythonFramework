@@ -2,6 +2,7 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- **AI Assistant: building by words.** "Put a candle and two mugs on the counter", "two barrels at the wall", "a stool at the fire, facing it". `spf_build_find` looks for things with their sizes, `spf_build_place` finds level and free places that block no way or door, `spf_build_change` moves, turns, replaces and undoes a whole step, `spf_build_done` shows before and after on one picture, saves the work as a Krypton project or a mod of its own, or takes it all away. Needs the mod Krypton 1.16. Scripts get `spf.find_objects` and `spf.get_object`.
 - **Skills for Claude** in the folder of the mod: `skyrim-control` (playing, NPCs, scripts) and `skyrim-mod-testing` (checking mods in the game). See `CONNECT_AI_EN.md`.
 - AI Assistant: during a long loading screen an action waits for the game instead of saying that Skyrim is not running.
 - **A sense of space without pictures.** `spf.survey` draws a plan of any place as text: heights, walls, drops and what stands there. `spf.body_fits` tells whether a person can stand, sit or lean in a place, and if not, which part of the body is in what.

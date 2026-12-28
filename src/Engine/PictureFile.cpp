@@ -41,6 +41,45 @@ namespace SPF::Engine::PictureFile
 		}
 	}
 
+	namespace
+	{
+		Picture Read(const std::filesystem::path& a_file)
+		{
+			ComPtr<IWICImagingFactory>    factory;
+			ComPtr<IWICBitmapDecoder>     decoder;
+			ComPtr<IWICBitmapFrameDecode> frame;
+			ComPtr<IWICFormatConverter>   plain;
+			UINT                          w = 0, h = 0;
+			if (FAILED(::CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))) ||
+				FAILED(factory->CreateDecoderFromFilename(a_file.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &decoder)) ||
+				FAILED(decoder->GetFrame(0, &frame)) || FAILED(factory->CreateFormatConverter(&plain)) ||
+				FAILED(plain->Initialize(frame.Get(), GUID_WICPixelFormat24bppBGR, WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom)) ||
+				FAILED(plain->GetSize(&w, &h))) {
+				return {};
+			}
+			Picture out(w, h);
+			return SUCCEEDED(plain->CopyPixels(nullptr, w * 3, static_cast<UINT>(out.bgr.size()), out.bgr.data())) ? std::move(out) : Picture{};
+		}
+	}
+
+	Saved Join(const std::vector<std::string>& a_names, const std::string& a_name, std::uint32_t a_maxWidth)
+	{
+		const auto logs = SKSE::log::log_directory();
+		if (!logs || !IsGoodName(a_name) || !std::ranges::all_of(a_names, IsGoodName)) return { .error = "a bad name" };
+		const auto               init = ::CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+		std::vector<Picture>     frames;
+		std::vector<std::string> numbers;
+		for (const auto& name : a_names) {
+			auto picture = Read(*logs / "SPF_Screenshots" / (name + ".jpg"));
+			if (!picture.width) continue;
+			frames.push_back(std::move(picture));
+			numbers.push_back(std::to_string(numbers.size() + 1));
+		}
+		auto out = Save(Sheet(frames, numbers), a_name, a_maxWidth);
+		if (SUCCEEDED(init)) ::CoUninitialize();
+		return out;
+	}
+
 	Pixels KindOf(DXGI_FORMAT a_format)
 	{
 		switch (a_format) {

@@ -1,0 +1,345 @@
+"""`spf.catalog` and the building actions, in a small room made of boxes."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import math
+
+import pytest
+
+import spf
+from spf import _agent_tools, _build_spots, _build_work, catalog
+from spf._build_spots import Pose, gap_between, stand
+from spf.observe import RayHit
+from spf.types import Vec3
+
+_agent_build = _agent_tools._build
+MUG, BARREL, TABLE, STOOL, CANDLE = 0xA1, 0xA2, 0xA3, 0xA4, 0xA5
+TABLE_REF = 0x900
+
+
+def row(form, kind, name, editor_id, box, model="", **more) -> tuple:
+    flags = more.get("scripted", False), more.get("marker", False), more.get("carried", False)
+    return (form, kind, name, editor_id, "Skyrim.esm", model or f"{editor_id}.nif", *flags, box)
+
+
+ROWS = [
+    row(MUG, 34, "", "MugStatic01", (-4, -4, 0, 4, 4, 10)),
+    row(BARREL, 28, "Barrel", "BarrelEmpty01", (-20, -20, 0, 20, 20, 60)),
+    row(TABLE, 34, "", "CommonTable01", (-60, -30, 0, 60, 30, 50)),
+    row(STOOL, 40, "Stool", "CommonStool01", (-14, -14, 0, 14, 14, 30)),
+    row(CANDLE, 31, "Candle", "CandleHorn01", (-3, -3, 0, 3, 3, 12), carried=True),
+    row(0xA6, 32, "Mug", "MugItem01", (-4, -4, 0, 4, 4, 10), "MugItem.nif"),
+    row(0xA7, 34, "", "MugMarker", (-4, -4, 0, 4, 4, 10)),
+    row(0xA8, 24, "Mug", "MugOfDoom", (-4, -4, 0, 4, 4, 10), scripted=True),
+]
+
+
+class Room:
+    """Boxes and rays; the floor is at 0, the walls at 300 on all sides."""
+
+    def __init__(self) -> None:
+        self.boxes = [
+            (0, (-400, -400, -10), (400, 400, 0)),
+            (0, (-400, 300, 0), (400, 320, 200)),
+            (0, (-400, -320, 0), (400, -300, 200)),
+            (0, (300, -400, 0), (320, 400, 200)),
+            (0, (-320, -400, 0), (-300, 400, 200)),
+            (TABLE_REF, (-60, 70, 0), (60, 130, 50)),
+        ]
+
+    def cast(self, rays, what="sight"):
+        return [self._one(a, b) for a, b in rays]
+
+    def _one(self, a: Vec3, b: Vec3) -> RayHit:
+        start, way = (a.x, a.y, a.z), (b.x - a.x, b.y - a.y, b.z - a.z)
+        length = math.hypot(*way)
+        best = (1.0, None, 0)
+        for ref, low, high in self.boxes:
+            enter, leave, side = 0.0, 1.0, None
+            for i in range(3):
+                if abs(way[i]) < 1e-9:
+                    if not low[i] < start[i] < high[i]:
+                        break
+                    continue
+                t = sorted(((low[i] - start[i]) / way[i], (high[i] - start[i]) / way[i]))
+                if t[0] > enter:
+                    enter, side = t[0], i
+                leave = min(leave, t[1])
+            else:
+                if side is not None and enter < leave and enter < best[0]:
+                    best = (enter, side, ref)
+        t, side, ref = best
+        normal = [0.0, 0.0, 0.0]
+        if side is not None:
+            normal[side] = -math.copysign(1.0, way[side])
+        at = Vec3(*(s + w * t for s, w in zip(start, way, strict=True)))
+        return RayHit(side is not None, at, Vec3(*normal), t * length, ref, 1)
+
+
+class FakeKrypton:
+    """The commands that are used, and what the player already has."""
+
+    def __init__(self) -> None:
+        self.objects: dict[str, dict] = {"p1": {"id": "p1", "form_id": 5, "set": "Mine"}}
+        self.projects = ["Mine"]
+        self.rules: dict[str, dict] = {}
+        self.target = ""
+        self.said: list[tuple[str, dict]] = []
+        self.panel, self.selected, self.next = False, 0, 0
+        self.loaded = False  # the plugin of an exported mod
+
+    def __call__(self, plugin, command, args_json):
+        args = json.loads(args_json)
+        self.said.append((command, args))
+        try:
+            return True, json.dumps(getattr(self, command)(args))
+        except ValueError as exc:
+            return False, json.dumps({"code": str(exc).split(":")[0], "error": str(exc)})
+
+    def state(self, args):
+        return {"panel": self.panel}
+
+    def panel_(self, args):
+        self.panel = args["open"]
+        return {}
+
+    def __getattribute__(self, name):
+        if name == "panel" and object.__getattribute__(self, "said"):
+            said = object.__getattribute__(self, "said")[-1][0]
+            if said == "panel":
+                return object.__getattribute__(self, "panel_")
+        return object.__getattribute__(self, name)
+
+    def build(self, args):
+        do = args["do"]
+        if do == "place":
+            self.next += 1
+            made = {"id": f"b{self.next}", "form_id": 0x1000 + self.next, "set": None, **args}
+            self.objects[made["id"]] = made
+            return made
+        if do == "list":
+            return {"next_offset": None, "objects": list(self.objects.values())}
+        if do == "remove":
+            if self.objects[args["id"]]["set"] == "Mine":
+                raise ValueError("not_ours: no")
+            del self.objects[args["id"]]
+        if do == "sets":
+            return {"sets": [{"name": name} for name in self.projects]}
+        if do in ("new_set", "use_set"):
+            self.target = args["name"]
+        if do == "save":
+            self.projects = list(dict.fromkeys([*self.projects, self.target]))
+            return {"ok": True, "problem": None, "warnings": []}
+        return {}
+
+    def project(self, args):
+        if args.get("do") == "delete":
+            if self.loaded:
+                raise ValueError("not_saved: The game has the plugin of this set loaded.")
+            self.projects.remove(args["name"])
+        return {"projects": [{"name": name} for name in self.projects]}
+
+    def export(self, args):
+        target = "taken" if args["mod"] == "Taken" else "new"
+        return {"problem": None, "target": target, "plugin": "X.esp", "note": "Refresh MO2."}
+
+    def rule(self, args):
+        key = args.get("key") or next(
+            f"placed:{o['id']}" for o in self.objects.values() if o["form_id"] == args["form_id"]
+        )
+        if args["do"] == "save":
+            self.rules[key] = {}
+        if args["do"] == "remove" and self.rules.pop(key, None) is None:
+            raise ValueError("not_ours: none")
+        return {}
+
+
+@pytest.fixture
+def game(isolated_spf_runtime, monkeypatch):
+    mock = isolated_spf_runtime
+    mock.session["in_game"] = True
+    zero = {"x": 0.0, "y": 0.0, "z": 0.0}
+    mock.player = {"form_id": 0x14, "name": "P", "health": 1.0, "max_health": 1.0, "pos": zero}
+    mock.player |= {"angle": zero, "cell_name": "Inn"}
+    mock.placeable = ROWS
+    mock.ref_details[TABLE_REF] = {
+        "form_id": TABLE_REF, "base_form_id": TABLE, "pos": {"x": 0.0, "y": 100.0, "z": 0.0},
+        "angle": zero, "scale": 1.0,
+    }  # fmt: skip
+    catalog._Index.objects, catalog._Index.measured = {}, set()
+    room = Room()
+    monkeypatch.setattr(_build_spots, "_cast", room.cast)
+    monkeypatch.setattr(_agent_build.spf, "cast_ray", lambda a, b, w="": room.cast([(a, b)])[0])
+    krypton = FakeKrypton()
+    mock.invoke_native_plugin_command = krypton
+    commands = [{"name": name} for name in ("build", "project", "export")]
+    mock.list_native_plugins = lambda: [{"id": "Krypton", "commands": commands}]
+
+    async def nothing(*_, **__):
+        return True
+
+    monkeypatch.setattr(_agent_build, "sleep", nothing)
+    monkeypatch.setattr(_agent_build, "_before", nothing)
+    mock.room, mock.krypton = room, krypton
+    yield mock
+    catalog._Index.objects, catalog._Index.measured = {}, set()
+
+
+def ask(tool: str, **args):
+    return asyncio.run(_agent_tools.ACTIONS[f"spf_build_{tool}"](None, args))  # type: ignore[arg-type]
+
+
+def placed(work: _build_work.Work | None = None) -> list[Pose]:
+    return [_agent_build._pose(t) for t in (work or _build_work.Work()).things.values()]
+
+
+def test_find_objects(game) -> None:
+    found = [one.form_id for one in spf.find_objects("mug, кружка")]
+    assert found == [MUG, 0xA6]  # what stays in place first; no marker, nothing with a script
+    assert spf.find_objects("barrel", max_size=30) == []
+    assert spf.find_objects("") == []
+    candle = spf.get_object(CANDLE)
+    assert candle is not None and candle.falls and "shines" in str(candle)
+    assert "9x9x17 cm" in ask("find", what="candle").text
+    assert not ask("find", what="mug", kind="nonsense").ok
+
+
+def test_stand_puts_the_bottom_where_it_is_asked(game) -> None:
+    odd = catalog.PlaceableObject(
+        1, "static", "", "", "", "", False, False, False, Vec3(0, 0, -5), Vec3(20, 10, 5)
+    )
+    pose = stand(odd, Vec3(100, 50, 7), 1.0, 2.0)
+    foot = pose.foot
+    assert [round(v, 3) for v in (foot.x, foot.y, foot.z)] == [100, 50, 7]
+    assert pose.pos.z == 17
+    barrel = spf.get_object(BARREL)
+    assert barrel is not None
+    one, two = stand(barrel, Vec3(0, 0, 0), 0.0), stand(barrel, Vec3(50, 0, 0), 0.0)
+    assert gap_between(one, two) == pytest.approx(10)
+
+
+def test_on_a_table(game) -> None:
+    reply = ask("place", items=[{"form_id": hex(MUG), "count": 3, "on": hex(TABLE_REF)}])
+    assert reply.ok and "Step 1" in reply.text, reply.text
+    cups = placed()
+    assert len(cups) == 3
+    for n, cup in enumerate(cups):
+        assert abs(cup.foot.z - 50) < 0.01
+        assert abs(cup.foot.x) < 57 and abs(cup.foot.y - 100) < 27
+        assert all(gap_between(cup, other) >= 2.9 for other in cups[n + 1 :])
+
+
+def test_on_a_table_that_is_full(game) -> None:
+    game.room.boxes.append((0x901, (-60, 70, 50), (60, 130, 60)))
+    reply = ask("place", items=[{"form_id": MUG, "on": hex(TABLE_REF)}])
+    assert not reply.ok and "Nothing was placed" in reply.text
+    assert not placed() and not any(a.get("do") == "place" for _, a in game.krypton.said)
+
+
+def test_where_the_player_looks(game, monkeypatch) -> None:
+    top = RayHit(True, Vec3(20.0, 90.0, 50.0), Vec3(0.0, 0.0, 1.0), 100.0, TABLE_REF, 1)
+    monkeypatch.setattr(_agent_build, "_seen", lambda: top)
+    reply = ask("place", items=[{"form_id": MUG, "look": True}])
+    assert reply.ok, reply.text
+    (cup,) = placed()
+    assert abs(cup.foot.z - 50) < 0.01 and abs(cup.foot.x - 20) < 12
+
+
+def test_a_row_at_the_wall(game) -> None:
+    reply = ask("place", items=[{"form_id": BARREL, "count": 3, "against": "-200, 0, 0"}])
+    assert reply.ok, reply.text
+    barrels = placed()
+    assert [round(b.foot.x, 1) for b in barrels] == [-278.5] * 3  # 1.5 off the wall
+    assert all(b.foot.z == 0 for b in barrels)
+    ys = sorted(b.foot.y for b in barrels)
+    assert [round(b - a) for a, b in zip(ys, ys[1:], strict=False)] == [43, 43]
+    assert math.degrees(barrels[0].yaw) % 360 == pytest.approx(270)  # its back to the wall
+
+
+def test_a_stool_near_a_table_looks_at_it(game) -> None:
+    reply = ask("place", items=[{"form_id": STOOL, "near": hex(TABLE_REF), "face": "target"}])
+    assert reply.ok, reply.text
+    (stool,) = placed()
+    table = _build_spots.pose_of(TABLE_REF)
+    assert table is not None and 20 < gap_between(stool, table) < 80
+    front = _build_spots._Frame(stool.foot, stool.yaw).at(-50, 0, 0)
+    assert _build_spots.flat(front, table.foot) < _build_spots.flat(stool.foot, table.foot)
+
+
+def test_doors_and_passages_stay_free(game) -> None:
+    barrel = spf.get_object(BARREL)
+    assert barrel is not None
+    around = _build_spots.Around(people=[Vec3(100, 0, 0)])
+    assert _build_spots.troubles(stand(barrel, Vec3(110, 0, 0), 0), around)[0][0] == 100
+    around = _build_spots.Around(doors=[("Door", stand(barrel, Vec3(0, -290, 0), 0))])
+    words = [text for _, text in _build_spots.troubles(stand(barrel, Vec3(0, -200, 0), 0), around)]
+    assert words == ["it blocks the door (Door)"]
+    game.room.boxes += [(0, (-55, -300, 0), (-50, -20, 90)), (0, (50, -300, 0), (55, -20, 90))]
+    corridor = _build_spots.troubles(stand(barrel, Vec3(0, -160, 0), 0), _build_spots.Around())
+    assert corridor and "to pass by" in corridor[0][1]
+
+
+def test_change_and_undo(game) -> None:
+    ask("place", items=[{"form_id": MUG, "count": 2, "on": hex(TABLE_REF)}])
+    start = {n: dict(t) for n, t in _build_work.Work().things.items()}
+    assert "Step 2" in ask("change", do="move", ids=[1], by=[5, 0, 0]).text
+    assert _build_work.Work().things["1"]["pos"][0] == pytest.approx(start["1"]["pos"][0] + 5)
+    assert not ask("change", do="undo", step=1).ok  # step 2 has touched the same thing
+    assert ask("change", do="replace", ids=["2"], form_id=hex(CANDLE)).ok
+    assert _build_work.Work().things["2"]["name"] == "Candle"
+    assert ask("change", do="undo").ok and ask("change", do="undo").ok
+    now = _build_work.Work().things
+    assert {n: t["pos"] for n, t in now.items()} == {n: t["pos"] for n, t in start.items()}
+    assert ask("change", do="undo").ok and not _build_work.Work().things
+    assert list(game.krypton.objects) == ["p1"]
+    assert "nothing to undo" in ask("change", do="undo").text
+    assert "no such things" in ask("change", do="remove", ids=[7]).text
+
+
+def test_light_goes_with_its_thing(game) -> None:
+    item = {"form_id": MUG, "on": hex(TABLE_REF), "light": {"color": [1, 0, 0]}}
+    assert ask("place", items=[item]).ok
+    assert list(game.krypton.rules) == ["placed:b1"] and not game.krypton.panel
+    assert ask("change", do="turn", ids=[1], yaw=90).ok
+    assert list(game.krypton.rules) == ["placed:b2"]
+    assert ask("done", what="drop").ok
+    assert not game.krypton.rules and list(game.krypton.objects) == ["p1"]
+
+
+def test_projects_of_the_player_are_left_alone(game) -> None:
+    items = [{"form_id": MUG, "on": hex(TABLE_REF)}]
+    assert "already" in ask("place", items=items, project="Mine").text
+    assert ask("place", items=items, project="Nook").ok
+    assert "not finished" in ask("place", items=items, project="Other").text
+    assert "Taken" in ask("done", what="mod", mod="Taken").text
+    assert "Refresh MO2" in ask("done", what="mod", mod="Nook Mod").text
+    assert game.krypton.projects == ["Mine", "Nook"]
+    assert "Nook Mod" in ask("done", what="drop").text
+    assert game.krypton.projects == ["Mine"]
+    assert "nothing is being built" in ask("done", what="keep").text
+    assert not any(a.get("do") in ("new", "use") for c, a in game.krypton.said if c == "project")
+
+
+def test_drop_while_the_game_has_the_plugin(game) -> None:
+    items = [{"form_id": MUG, "on": hex(TABLE_REF)}]
+    assert ask("place", items=items, project="Nook").ok and ask("done", what="mod").ok
+    game.krypton.loaded = True
+    reply = ask("done", what="drop")
+    assert reply.ok and "switches the mod off" in reply.text
+    assert list(game.krypton.objects) == ["p1"] and game.krypton.said[-1][1]["do"] == "save"
+    game.krypton.loaded = False
+    assert ask("place", items=items, project="Next").ok
+    assert "Nook" not in game.krypton.projects
+
+
+def test_dry_and_without_krypton(game) -> None:
+    items = [{"form_id": BARREL, "at": "-150, 0, 0"}]
+    assert "would stand" in ask("place", items=items, dry=True).text
+    assert not placed()
+    game.list_native_plugins = lambda: []
+    for tool, args in (("place", {"items": items}), ("change", {"do": "undo"}), ("done", {})):
+        reply = ask(tool, **args)
+        assert not reply.ok and "Krypton" in reply.text
+    assert ask("find", what="barrel").ok

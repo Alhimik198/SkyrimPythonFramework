@@ -22,6 +22,10 @@ namespace SPF::Engine::PictureFile
 	/// Takes tens of milliseconds: not in a thread of the game.
 	Saved Save(const Picture& a_picture, const std::string& a_name, std::uint32_t a_maxWidth);
 
+	/// Several saved pictures of one size side by side with numbers from 1, saved under a new name.
+	/// Not in a thread of the game either.
+	Saved Join(const std::vector<std::string>& a_names, const std::string& a_name, std::uint32_t a_maxWidth);
+
 	/// The event `screenshot_saved` for whoever waits for the picture.
 	void Report(const std::string& a_name, const Saved& a_saved, nlohmann::json a_more = nlohmann::json::object());
 }
