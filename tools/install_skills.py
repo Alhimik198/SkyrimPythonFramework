@@ -74,6 +74,11 @@ def main() -> int:
         if (ROOT / "skills_local" / file).is_file():
             for folder in homes:
                 shutil.copy2(ROOT / "skills_local" / file, folder / LOCAL_FOR / file)
+    agents = Path.home() / ".claude" / "agents"
+    for file in (ROOT / "skills_local" / "agents").glob("*.md"):
+        agents.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(file, agents / file.name)
+        print("installed:", agents / file.name)
     if args.mod_dir:
         shutil.copy2(ROOT / "skills" / "README.md", args.mod_dir / IN_MOD / "README.md")
     return 0

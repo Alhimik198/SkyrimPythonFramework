@@ -124,6 +124,30 @@ class record:
             spf.off(i)
 
 
+class trial:
+    """What an action changes around, and what looks broken meanwhile:
+    `async with trial(0x14, 1200) as t: ...` then `print(t)`. Give it time to end inside."""
+
+    def __init__(self, around=PLAYER, radius=1200):
+        self.around, self.radius, self.changes, self.alarms = around, radius, None, []
+
+    async def __aenter__(self):
+        self.before = spf.take_scene(self.around, self.radius)
+        if self.before is None:
+            raise RuntimeError("no scene: is the game loading?")
+        self.sentry = spf.post_sentry()
+        return self
+
+    async def __aexit__(self, *_):
+        self.alarms = self.sentry.read()
+        self.sentry.stop()
+        self.changes = self.before.changes()
+
+    def __str__(self):
+        alarms = "\n".join(f"  {a}" for a in self.alarms) or "  none"
+        return f"{self.changes}\nalarms:\n{alarms}"
+
+
 async def loaded(timeout=40):
     "Wait until the player stands in a loaded world (after a teleport, a door, coc)."
     return await pl.until(lambda: pl.about_me(), timeout, every=0.5)

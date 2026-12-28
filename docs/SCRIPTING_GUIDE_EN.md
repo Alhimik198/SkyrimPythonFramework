@@ -522,6 +522,16 @@ film = await spf.take_film("dance", 3, 9, ahead=True)  # 9 moments of the next 3
 - `get_recent_sounds` starts listening with its first call, so that one returns almost nothing. It stops a minute after the last call. No music; `name` is often empty because the game does not keep editor IDs, `descriptor_id` remains.
 - `spf.cast_ray(start, end, "sight")`: what a straight way meets first: `ref_id`, `pos`, `distance`, `normal`; false when the way is free. Kinds: `"sight"`, `"item"` (also people and small things), `"body"` (a walking person), `"projectile"`. For many rays use `cast_rays`: they fit in one frame.
 - `spf.survey(place, 160, yaw=0)`: a plan of a place from above, without a picture. `print(plan.text())` shows `.` level, a number the height, `##` a wall, `::` inside or behind it, `vv` a drop, `@` the middle, and below it the things with their height and direction. With the `yaw` of a marker or an NPC the top of the plan is where they look. What hangs higher than `up` (110) is not seen; give less under a low ceiling.
+- `spf.take_scene(place, 1500)` remembers what is around, `scene.changes()` tells in words what is different now: `new`, `gone` (deleted, disabled or carried away), `moved`, `turned`, `state` (died, health, fight, weapon, pose, lock). The game tells about 256 things at most, `scene.radius` is smaller when there are more. What stands within 60 units of the edge does not count as new or gone. Containers and what people carry are not compared.
+- `spf.post_sentry(2500)` watches people around the player for what looks broken: `falls`, `no floor`, `walks on the spot`, `frozen`, and `standstill` of the game. `read()` gives the alarms since the last time, `stop()` ends it. An alarm is a reason to look, not a proof: an NPC of an idle marker may stand still on purpose.
+  ```python
+  before = spf.take_scene(0x14, 1200)
+  sentry = spf.post_sentry()
+  ...
+  print(before.changes())      # gone: Barrel 0x1A2B at (..), disabled / new: 6 x Plank ...
+  print(*sentry.read(), sep="\n")
+  sentry.stop()
+  ```
 - `spf.body_fits(place, yaw, "sit")`: whether a person fits. An empty list: yes, else the reasons; `str(reason)` is like "chest: blocked by Table 0x1A2B (12)". Poses: `"stand"`, `"lean_back"` (a wall behind), `"lean_on"` (a rail ahead) from a point on the floor; `"sit"` from the middle of the surface of the seat. Somebody who is there already goes into `ignore=[npc]`. `None` means the game did not answer, not "fits": compare with `== []`.
 - `spf.find_overlaps(thing)`: what a thing is in, and how deep. It works with the real collision shapes, so nothing thin slips through as between rays. `for o in spf.find_overlaps(cup) or []: print(o)` gives "0x1A2B: 9 deep in Table 0x3C4D (45%)". Not seen: the ground outdoors, water, people, what has no collision (cloth, leaves), and a thing wholly inside a hollow one. Depth is that of the collision shapes; the visible model may be a little larger or smaller.
 - `spf.overlaps_near(place, 300)`: only what is suspicious around: a thing sunk by more than a third, or standing twice in one place. Walls and floors are not compared with each other: they overlap everywhere. It counts from 7 units by default: shapes are rounded, and a bottle that just stands on a table may be 5 or 6 deep.

@@ -2,6 +2,16 @@
 
 Compare **three sources**: what a query says, which events came, what is seen. A `True` alone proves nothing.
 
+## Before and after, in words
+
+```python
+async with trial(0x14, 1200) as t:      # prelude.py; around the player or a FormID
+    ...                                 # act, and wait until it has ended
+print(t)                                # gone / new / moved / turned / died..., and alarms
+```
+
+Take this first: it costs a few lines where two pictures cost thousands of tokens. Alarms (`falls`, `no floor`, `walks on the spot`, `frozen`, `standstill`) are reasons to look, not proofs. Without the helper: `spf.take_scene`, `spf.post_sentry`.
+
 ## Pictures
 
 - `spf_look`: numbers on people and things. `await spf.take_screenshot("name", 0, window=True)`: full size, with windows of mods; `window=False` leaves out everything drawn over the game by plugins. Exclusive full screen gives no window picture.

@@ -552,11 +552,29 @@
 
 - `ask(text: 'str', options: 'Sequence[str]', *, cancel: 'int | None' = None) -> 'int | None'` — Show a message box with buttons and wait. Returns the number of the button, from 0.
 
+## `spf.scene`
+
+- **class `Change`** — One difference. `kind`: "new", "gone", "moved", "turned" or "state".
+- **class `Changes`** — Differences between two scenes; false when there are none. `print` them to read them.
+  - `of(self, kind: 'str') -> 'list[Change]'`
+- **class `Scene`** — Everything around a point at one moment, from `take_scene`.
+  - `changes(self, later: 'Scene | None' = None, *, moved: 'float' = 4.0) -> 'Changes'` — What is different in `later`, by default now. `moved`: shorter ways do not count.
+- **class `SceneThing`** — One thing or person of a scene.
+- `take_scene(around: 'int' = 20, radius: 'float' = 1500.0) -> 'Scene | None'` — Remember what is around a person or a thing now, to compare with later.
+
 ## `spf.seats`
 
 - `find_seats(near: 'int', radius: 'float' = 1500.0, *, limit: 'int' = 4, at_table: 'bool' = False) -> 'list[int]'` — Free chairs, benches and stools around a person or a thing, the nearest first.
 - `is_seat_free(furniture_id: 'int') -> 'bool | None'` — Whether somebody else can still use a piece of furniture. None when the game did not answer.
 - `users_of(furniture_id: 'int') -> 'list[int]'` — Who sits, lies or works on a piece of furniture now, without those on their way to it.
+
+## `spf.sentry`
+
+- **class `Alarm`** — Something that looks broken. `kind`: "falls", "no floor", "walks on the spot", "frozen" or "standstill". `form_id` is who it is about, 0 for the game itself.
+- **class `Sentry`** — Watches the people around the player, from `post_sentry`.
+  - `read(self) -> 'list[Alarm]'` — Alarms since the last `read`, oldest first. The same one is not repeated for 30 s.
+  - `stop(self) -> 'None'`
+- `post_sentry(radius: 'float' = 2500.0, *, people: 'int' = 24) -> 'Sentry'` — Watch the nearest `people` around the player for what looks broken: somebody falls out of the world, stands over nothing, walks on the spot or is frozen; the game stands still.
 
 ## `spf.space`
 

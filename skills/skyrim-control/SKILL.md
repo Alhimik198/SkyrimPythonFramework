@@ -16,7 +16,7 @@ SPF embeds Python in the game. You reach it by the MCP server `skyrim`: ready ac
    ```python
    exec(open(r"<this skill's folder>/scripts/prelude.py", encoding="utf8").read(), globals())
    ```
-   It gives `nap tell menus shut state clips bag people record loaded view shot no_vanity frames dummy puppet brave clean leave`. Read the file once: the docstrings are the manual.
+   It gives `nap tell menus shut state clips bag people record trial loaded view shot no_vanity frames dummy puppet brave clean leave`. Read the file once: the docstrings are the manual.
 
 ## Which tool
 
