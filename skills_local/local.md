@@ -5,7 +5,7 @@
 - **Restarting the game is always allowed**, also while the user plays: one line in the feed before closing.
 - **Never close MO2. Never touch the installation legacy-build-9.**
 - `enblocal.ini` (60 fps cap), `enbseries.ini`, `EleriumUI.ini` and the user's HUD presets are theirs: single keys, back afterwards. The working `EleriumUI.ini` is the one in `mods\Elerium UI\SKSE\Plugins`.
-- Usual test save: `Save7_43BC30F5_0_D0B2D0B0D180D0B5D0BDD0BDD0B8D0BA_WhiterunBanneredMare_000008_20261225213451_1_1` (The Bannered Mare). The newest save of the user is theirs: load it back at the end if they were playing.
+- Usual test save: `Save7_43BC30F5_0_D0B2D0B0D180D0B5D0BDD0BDD0B8D0BA_WhiterunBanneredMare_000008_20261225213451_1_1` (The Bannered Mare). Saves here have no value (the user, 2026-12-28: the build exists for testing mods): no safety saves, no questions, no loading back; delete your own `spf_test_*` afterwards.
 - The user's own SPF scripts live in the MO2 mod `PyScr`. Never overwrite them.
 - During tests send pictures that show who does what. No high game speeds.
 - No perfectionism, few tokens: stop at "good enough" and say what is left. Fix the algorithm, not the single case by hand.
