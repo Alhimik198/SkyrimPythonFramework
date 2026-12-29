@@ -214,6 +214,7 @@ namespace SPF::Engine
 		std::optional<float>         spellRange;
 		std::string                  model;  // file of the 3D model, "" when the form has none
 		std::optional<std::string>   furnitureUse;  // FURN: sit, sleep or lean
+		std::optional<std::int32_t>  furniturePlaces;  // FURN: how many can use it at once
 		std::optional<std::string>   consumeAs;  // ALCH: food, drink, potion, poison
 		std::optional<bool>          isEssential;
 		std::optional<bool>          isProtected;

@@ -78,6 +78,10 @@ class NpcAiState:
     # The scene the NPC takes part in (a bard's song, a quest scene), 0 = none. While it plays,
     # the NPC ignores orders.
     scene_id: int = 0
+    # What the package does: "sandbox", "sit", "sleep", "follow", "guard", "travel", "escort"...
+    activity: str = "none"
+    # More than everyday life: it goes somewhere, escorts, talks, flees. Better leave it alone.
+    busy: bool = False
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> NpcAiState:
@@ -94,6 +98,8 @@ class NpcAiState:
             combat_target_ids=tuple(int(i) for i in data.get("combat_target_ids", ())),
             controls=_names(int(data.get("controls", 0))),
             scene_id=int(data.get("scene_id", 0)),
+            activity=str(data.get("activity", "none")),
+            busy=bool(data.get("busy", False)),
         )
 
 

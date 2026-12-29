@@ -6,6 +6,7 @@ from spf.actor_ai import get_ref_details
 from spf.api import get_actor_extended, get_references_in_range
 from spf.batch import read_many
 from spf.papyrus import bind
+from spf.reservations import places_of, reserved_for
 
 __all__ = ["find_seats", "is_seat_free", "users_of"]
 
@@ -24,13 +25,22 @@ def users_of(furniture_id: int) -> list[int]:
     return out
 
 
-async def is_seat_free(furniture_id: int) -> bool | None:
+async def is_seat_free(furniture_id: int, for_npc: int = 0) -> bool | None:
     """Whether somebody else can still use a piece of furniture. None when the game did not answer.
 
     Those who are on their way to it count as well. A bench is free while it has a place left.
+    Places promised by `reserve_place` are taken for everybody but the NPC `for_npc`.
     """
     used = await bind(int(furniture_id), "ObjectReference").IsFurnitureInUse(False)
-    return None if used is None else not used
+    if used is None or used:
+        return None if used is None else False
+    promised = set(reserved_for(furniture_id)) - {int(for_npc)}
+    if not promised:
+        return True
+    room = places_of(furniture_id)
+    if room == 1:
+        return False
+    return len(promised | set(users_of(furniture_id)) - {int(for_npc)}) < room
 
 
 async def find_seats(
@@ -39,7 +49,8 @@ async def find_seats(
     """Free chairs, benches and stools around a person or a thing, the nearest first.
 
     With `at_table` those that stand at a table come first. Beds, counters, cooking pots, walls to
-    lean on and invisible markers do not count. Another floor counts as far away.
+    lean on and invisible markers do not count. Another floor counts as far away. Places promised
+    to others by `reserve_place` do not count either.
     """
     here = get_ref_details(int(near))
     found = get_references_in_range(int(near), radius, 128, base_form_types=[_FURNITURE]) or []
@@ -64,7 +75,7 @@ async def find_seats(
     for ref in fits:
         if len(free) >= limit:
             break
-        if await is_seat_free(ref.form_id):
+        if await is_seat_free(ref.form_id, int(near)):
             free.append(ref.form_id)
     return free
 

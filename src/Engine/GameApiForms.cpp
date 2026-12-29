@@ -295,6 +295,7 @@ namespace SPF::Engine
 					out.furnitureUse = furn->furnFlags.any(Marker::kCanSleep) ? "sleep" :
 					                   furn->furnFlags.any(Marker::kCanSit)   ? "sit" :
 					                                                            "lean";
+					out.furniturePlaces = std::max(1, std::popcount(static_cast<std::uint32_t>(furn->furnFlags.underlying()) & 0x00FFFFFFu));
 				}
 				if (const auto* alch = inspectForm->As<RE::AlchemyItem>(); alch) {
 					// The game has no flag for drinks: food that is swallowed with the potion sound is one.

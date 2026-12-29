@@ -84,6 +84,8 @@ namespace
 		d["package"] = a_state.package ? py::object(SPF::Runtime::FormSnapshotToPyDict(*a_state.package)) : py::object(py::none());
 		d["package_type"] = a_state.packageType;
 		d["procedure_index"] = a_state.procedureIndex;
+		d["activity"] = a_state.activity;
+		d["busy"] = a_state.busy;
 		d["in_combat"] = a_state.inCombat;
 		d["is_fleeing"] = a_state.fleeing;
 		d["is_sneaking"] = a_state.sneaking;

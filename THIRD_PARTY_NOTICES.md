@@ -20,7 +20,7 @@ per-owner registry instead of each project's own configuration, plus Python bind
 |---|---|---|---|
 | PKID - Runtime NPC AI Package Distributor 1.0.3 | destorydream, Copyright (C) 2026 | GPL-3.0-or-later | Editing the base NPC package list with a snapshot of the original; voice type swap |
 | [Horde](https://github.com/heathbrownkeyworks/Horde) (`364df9b`) | Heath Brown, Copyright (c) 2026 | GPL-3.0-or-later with modding and linking exceptions | Home through the actor's editor location, with capture and restore |
-| [APMF (Harbinger)](https://github.com/marthofdoom/APMF) (`1089bb8`) | marth, Copyright (c) 2026 | MIT (text below) | Package offer, package input layout and travel orders, stand-still and offset following, target pin, combat re-entry deny, combat action deny, sneak inputs; verified engine ids and offsets |
+| [APMF (Harbinger)](https://github.com/marthofdoom/APMF) (`1089bb8`) | marth, Copyright (c) 2026 | MIT (text below) | Package offer, package input layout and travel orders, stand-still and offset following, target pin, combat re-entry deny, combat action deny, sneak inputs; verified engine ids and offsets; kinds of packages by their procedures (`PackageKind.cpp`), the blocked way and who stands in it |
 
 PKID's code is under the plain GPL without a linking exception, so SPF adds none either.
 

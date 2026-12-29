@@ -3,7 +3,8 @@
 // Reversible NPC control. Parts of this file are adapted from:
 //   APMF / Harbinger  https://github.com/marthofdoom/APMF  (MIT, Copyright (c) 2026 marth)
 //     package offer (Character vfunc 0x49), KeepOffset stand-still, target pin, StartCombat
-//     re-entry deny, combat behaviour tree deny pair, sneak inputs, verified ids and offsets.
+//     re-entry deny, combat behaviour tree deny pair, sneak inputs, verified ids and offsets,
+//     the blocked way (Movement Blocked package) and who stands in it.
 //   PKID - Runtime NPC AI Package Distributor  (GPL-3.0-or-later, Copyright (C) 2026 destorydream)
 //     base NPC package list rewrite with a snapshot, voice type swap.
 //   Horde  https://github.com/heathbrownkeyworks/Horde  (GPL-3.0-or-later, Copyright (c) 2026 Heath Brown)
@@ -15,10 +16,12 @@
 #include <numbers>
 
 #include "Core/Diagnostics.h"
+#include "Engine/EngineClass.h"
 #include "Engine/EventBridge.h"
 #include "Engine/GameThreadDispatcher.h"
 #include "Engine/ObjectHandle.h"
 #include "Engine/PackageFactory.h"
+#include "Engine/PackageKind.h"
 #include "Engine/SaveRules.h"
 
 #include <intrin.h>
@@ -110,6 +113,11 @@ namespace SPF::Engine
 			float                     elapsed{ 0.0f };
 			float                     still{ 0.0f };
 			RE::NiPoint3              lastPos;
+			float                     blocked{ 0.0f };   // seconds the engine says "cannot get through"
+			float                     foreign{ 0.0f };   // seconds another package runs instead
+			bool                      reminded{ false };
+			RE::FormID                blocker{ 0 };      // who stood in the way
+			nlohmann::json            instead;           // the package that won
 		};
 		struct Turn
 		{
@@ -180,27 +188,6 @@ namespace SPF::Engine
 			const auto v = REL::Module::get().version();
 			return (v[0] == 1 && v[1] == 5 && v[2] == 97) ||
 			       (v[0] == 1 && v[1] == 6 && (v[2] == 1170 || v[2] == 1179));
-		}
-
-		// MSVC RTTI class name behind a vtable, or nullptr when it is not a well-formed one.
-		const char* VtableClassName(std::uintptr_t a_vtable)
-		{
-			const auto& mod = REL::Module::get();
-			const auto  base = mod.base();
-			const auto  rdata = mod.segment(REL::Segment::rdata);
-			const auto  data = mod.segment(REL::Segment::data);
-			const auto  inSeg = [](const auto& a_seg, std::uintptr_t a_addr, std::size_t a_size) {
-				return a_addr >= a_seg.address() && a_addr + a_size <= a_seg.address() + a_seg.size();
-			};
-			if (!inSeg(rdata, a_vtable - sizeof(void*), sizeof(void*))) return nullptr;
-			const auto colAddr = *reinterpret_cast<const std::uintptr_t*>(a_vtable - sizeof(void*));
-			if (!inSeg(rdata, colAddr, 0x18)) return nullptr;
-			const auto* col = reinterpret_cast<const std::uint32_t*>(colAddr);
-			if (col[0] != 1 || col[5] != static_cast<std::uint32_t>(colAddr - base)) return nullptr;
-			const auto name = base + col[3] + 0x10;
-			if (!inSeg(data, name, 256)) return nullptr;
-			const auto* text = reinterpret_cast<const char*>(name);
-			return text[0] == '.' && std::memchr(text, 0, 256) ? text : nullptr;
 		}
 
 		bool VtableNames(std::uintptr_t a_vtable, std::string_view a_part)
@@ -753,6 +740,10 @@ namespace SPF::Engine
 		constexpr RE::FormID kXMarker = 0x0000003B;
 		constexpr float      kStuckSeconds = 20.0f;
 		constexpr float      kStuckDistance = 32.0f;
+		constexpr float      kBlockedSeconds = 3.0f;          // a closed gate, a wall of things
+		constexpr float      kBlockedByPersonSeconds = 8.0f;  // people usually step aside
+		constexpr float      kForeignRemind = 2.0f;           // ask the engine once more
+		constexpr float      kForeignSeconds = 8.0f;
 
 		// False when the marker is not in memory now.
 		bool DeleteMarker(const Marker& a_marker)
@@ -859,7 +850,8 @@ namespace SPF::Engine
 			const auto     pos = actor ? actor->GetPosition() : a_order.lastPos;
 			nlohmann::json payload{ { "actor_id", a_id }, { "result", a_result }, { "arrived", std::string_view(a_result) == "arrived" },
 				{ "destination_id", a_order.marker ? 0 : a_order.destination }, { "seconds", a_order.elapsed },
-				{ "pos", { { "x", pos.x }, { "y", pos.y }, { "z", pos.z } } }, { "owner", a_owner } };
+				{ "pos", { { "x", pos.x }, { "y", pos.y }, { "z", pos.z } } }, { "owner", a_owner }, { "blocker_id", a_order.blocker } };
+			if (a_order.instead.is_object()) payload["package"] = a_order.instead;
 			EventBridge::GetSingleton()->EmitSyntheticEvent("npc_travel_end", "native", std::move(payload));
 		}
 
@@ -932,6 +924,83 @@ namespace SPF::Engine
 			cold.order = std::move(a_order);
 		}
 
+		// The living person right in front of an actor, on the way it looks or the way it goes. 0 = nobody.
+		RE::FormID WhoIsInTheWay(RE::Actor* a_actor, RE::FormID a_destination)
+		{
+			constexpr float kReach = 192.0f, kHeight = 128.0f, kCos = 0.5f;  // 60 degrees to each side
+			const auto      me = a_actor->GetPosition();
+			const float     face = a_actor->data.angle.z;
+			RE::NiPoint3    ways[2]{ { std::sin(face), std::cos(face), 0.0f }, {} };
+			if (const auto* to = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_destination)) {
+				const auto  d = to->GetPosition() - me;
+				const float dist = std::hypot(d.x, d.y);
+				if (dist > 1.0f) ways[1] = { d.x / dist, d.y / dist, 0.0f };
+			}
+			RE::FormID who = 0;
+			float      nearest = kReach;
+			const auto consider = [&](const RE::Actor* a_other) {
+				if (!a_other || a_other == a_actor || a_other->IsDead() || a_other->IsDisabled() || !a_other->Is3DLoaded()) return;
+				const auto  d = a_other->GetPosition() - me;
+				const float away = std::hypot(d.x, d.y);
+				if (std::abs(d.z) > kHeight || away >= nearest) return;
+				if (away >= 1.0f && std::ranges::none_of(ways, [&](const auto& w) { return (d.x * w.x + d.y * w.y) / away >= kCos; })) return;
+				nearest = away;
+				who = a_other->GetFormID();
+			};
+			if (auto* lists = RE::ProcessLists::GetSingleton()) {
+				lists->ForEachHighActor([&](RE::Actor* a_other) {
+					consider(a_other);
+					return RE::BSContainer::ForEachResult::kContinue;
+				});
+			}
+			consider(RE::PlayerCharacter::GetSingleton());
+			return who;
+		}
+
+		// The engine says itself that an actor cannot get through, or that something else outranks the
+		// order. nullptr while there is hope.
+		const char* CheckRunning(RE::Actor* a_actor, Order& a_order, float a_delta, bool a_excused)
+		{
+			auto* process = a_actor->GetActorRuntimeData().currentProcess;
+			if (!process || !a_actor->Is3DLoaded() || a_actor->IsPlayerRef()) return nullptr;
+			auto& running = process->middleHigh && process->middleHigh->runOncePackage.package ? process->middleHigh->runOncePackage : process->currentPackage;
+			bool  blocked = false;
+			bool  foreign = false;
+			{
+				RE::BSSpinLockGuard lk(running.packageLock);
+				const auto*         package = running.package;
+				blocked = package && package->packData.packType == RE::PACKAGE_TYPE::kMovementBlocked;
+				foreign = package && package != a_order.package && !blocked;
+				if (foreign && a_order.foreign + a_delta >= kForeignSeconds) {
+					const auto kind = KindOfPackage(package);
+					const auto* file = package->GetFile(0);
+					a_order.instead = { { "form_id", package->GetFormID() }, { "plugin", file ? std::string(file->GetFilename()) : std::string{} },
+						{ "activity", kind.activity }, { "busy", kind.busy } };
+				}
+			}
+			if (blocked) {
+				a_order.blocked += a_delta;
+				if (a_order.blocked >= kBlockedSeconds) {
+					a_order.blocker = WhoIsInTheWay(a_actor, a_order.destination);
+					if (!a_order.blocker || a_order.blocked >= kBlockedByPersonSeconds) return "blocked";
+				}
+			} else {
+				a_order.blocked = std::max(0.0f, a_order.blocked - 2.0f * a_delta);
+				a_order.blocker = 0;
+			}
+			if (!foreign || a_excused) {
+				a_order.foreign = 0.0f;
+				a_order.reminded = false;
+				a_order.instead = nullptr;
+			} else if ((a_order.foreign += a_delta) >= kForeignSeconds) {
+				return "overruled";
+			} else if (a_order.foreign >= kForeignRemind && !a_order.reminded) {
+				a_order.reminded = true;
+				Reevaluate(a_actor);
+			}
+			return nullptr;
+		}
+
 		// Why the journey is over, or nullptr while it goes on.
 		const char* CheckTravel(RE::FormID a_id, Order& a_order, float a_delta)
 		{
@@ -966,6 +1035,7 @@ namespace SPF::Engine
 				if (fighting && a_order.options.stopOnCombat) return "combat";
 				const auto* topics = RE::MenuTopicManager::GetSingleton();
 				const bool  talking = topics && topics->speaker.get().get() == actor;
+				if (const auto* why = CheckRunning(actor, a_order, a_delta, fighting || talking)) return why;
 				if (fighting || talking || !actor->Is3DLoaded() || pos.GetDistance(a_order.lastPos) > kStuckDistance) {
 					a_order.lastPos = pos;
 					a_order.still = 0.0f;
@@ -1255,6 +1325,9 @@ namespace SPF::Engine
 				out.package = GameApi::BuildFormSnapshot(pkg);
 				out.packageType = static_cast<std::int32_t>(pkg->packData.packType.underlying());
 				out.fleeing = pkg->packData.packType == RE::PACKAGE_TYPE::kFlee || pkg->packData.packType == RE::PACKAGE_TYPE::kFleeNotCombat;
+				const auto kind = KindOfPackage(pkg);
+				out.activity = kind.activity;
+				out.busy = kind.busy;
 				if (rt.currentProcess) out.procedureIndex = rt.currentProcess->currentPackage.currentProcedureIndex;
 			}
 			if (const auto* scene = actor->GetCurrentScene()) out.scene = scene->GetFormID();

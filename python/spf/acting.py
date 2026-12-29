@@ -176,6 +176,7 @@ class BorrowedNpc:
     name: str
     _loan: _Loan
     _changed: set[str] = field(default_factory=set)
+    _blocker: int = 0  # who stood in the way of the last walk
 
     def check(self) -> None:
         """Raise ``NpcInterrupted`` when any NPC of the scene can no longer act."""
@@ -212,6 +213,7 @@ class BorrowedNpc:
             )
             self.check()
             if ev is not None:
+                self._blocker = int(ev.payload.get("blocker_id") or 0)
                 return str(ev.payload.get("result", ""))
             timeout -= min(time.monotonic() - began, _STEP) or _STEP
         return "timeout"
@@ -231,10 +233,13 @@ class BorrowedNpc:
             if not travel_to(self.form_id, place, radius, speed, stay=True, timeout=timeout):
                 return "refused"
             result = await self._result("npc_travel_end", timeout + 5.0)
-            if result != "stuck":
+            if result == "stuck":
+                move_to_nearest_navmesh(self.form_id)
+                await self.wait(0.5)
+            elif result == "blocked" and self._blocker:
+                await self.wait(1.5)  # a person: they usually go on
+            else:
                 break
-            move_to_nearest_navmesh(self.form_id)
-            await self.wait(0.5)
         if result == "arrived":
             await self._settle()
         return result
@@ -257,15 +262,18 @@ class BorrowedNpc:
         Returns the same as `go_to`, and "occupied" at once when no place is left there.
         """
         self.check()
-        if self.form_id not in users_of(furniture) and await is_seat_free(furniture) is False:
+        if self.form_id not in users_of(furniture) and await self._no_room(furniture):
             return "occupied"
         self.check()
         if not use_furniture(self.form_id, furniture, timeout=timeout):
             return "refused"
         result = await self._result("npc_travel_end", timeout + 5.0)
         # Somebody was faster: the game only says that the NPC did not get there.
-        others = result == "stuck" and set(users_of(furniture)) - {self.form_id}
-        return "occupied" if others and await is_seat_free(furniture) is False else result
+        others = result in ("stuck", "blocked") and set(users_of(furniture)) - {self.form_id}
+        return "occupied" if others and await self._no_room(furniture) else result
+
+    async def _no_room(self, furniture: int) -> bool:
+        return await is_seat_free(furniture, self.form_id) is False
 
     async def face(self, target: int | Sequence[float]) -> None:
         """Turn the whole body there. Seated NPCs stay as they are: use `look_at` for them."""
@@ -415,16 +423,19 @@ class borrow_npcs:  # noqa: N801 - used like a function
     """Take NPCs for a scene: all of them or, with ``NpcUnavailable``, none.
 
     A higher `priority` takes NPCs from a lower one, whose scene then ends with
-    ``NpcInterrupted("taken")``. The events ``npc_borrowed`` and ``npc_returned`` tell the rest.
+    ``NpcInterrupted("taken")``. With `idle_only` an NPC with business of its own (it travels,
+    escorts, runs an errand of a quest: `NpcAiState.busy`) is refused as "busy". The events
+    ``npc_borrowed`` and ``npc_returned`` tell the rest.
     """
 
-    __slots__ = ("_ids", "_loan", "_npcs", "_priority")
+    __slots__ = ("_idle_only", "_ids", "_loan", "_npcs", "_priority")
 
-    def __init__(self, *actor_ids: int, priority: int = 0) -> None:
+    def __init__(self, *actor_ids: int, priority: int = 0, idle_only: bool = False) -> None:
         self._ids = tuple(dict.fromkeys(int(i) for i in actor_ids))
         if not self._ids:
             raise ValueError("borrow_npcs needs at least one NPC")
         self._priority = int(priority)
+        self._idle_only = bool(idle_only)
         self._npcs: list[BorrowedNpc] = []
         self._loan: _Loan | None = None
 
@@ -447,6 +458,8 @@ class borrow_npcs:  # noqa: N801 - used like a function
                 raise NpcUnavailable(npc, reason)
             if held is None and state is not None and {"package", "movement"} & set(state.controls):
                 raise NpcUnavailable(npc, "under orders")
+            if self._idle_only and held is None and state is not None and state.busy:
+                raise NpcUnavailable(npc, "busy")
         loan = _Loan(owner, self._priority, self._ids)
         for npc, actor, _state in seen:
             _loans[npc] = loan

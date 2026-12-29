@@ -624,6 +624,7 @@ class InMemoryBackend(InMemoryAiMixin):
             "spell_range": None,
             "consume_as": None,
             "furniture_use": None,
+            "furniture_places": None,
             "model": "",
             "is_essential": None,
             "is_protected": None,

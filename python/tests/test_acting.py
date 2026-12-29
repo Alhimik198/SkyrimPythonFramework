@@ -212,3 +212,37 @@ def test_gaze(cast) -> None:
     gaze = spf.get_gaze(A)
     assert gaze is not None and gaze.y > 0.99 and abs(gaze.z) < 0.05
     assert spf.get_gaze(B) is None
+
+
+def test_idle_only_leaves_the_busy_alone(cast) -> None:
+    log: list[str] = []
+    cast.npc_ai_states[A] = {"form_id": A, "activity": "escort", "busy": True}
+
+    async def scene(idle_only: bool) -> None:
+        try:
+            async with spf.borrow_npcs(A, idle_only=idle_only):
+                log.append("took")
+        except spf.NpcUnavailable as exc:
+            log.append(exc.reason)
+
+    spf.spawn_task(scene(True))
+    spf.spawn_task(scene(False))
+    assert log == ["busy", "took"]
+    state = spf.get_npc_ai_state(A)
+    assert state is not None and state.busy and state.activity == "escort"
+
+
+@pytest.mark.parametrize(("blocker", "walks"), [(B, 2), (0, 1)])
+def test_a_person_in_the_way_is_waited_for_a_wall_is_not(cast, blocker, walks) -> None:
+    ends: list[str] = []
+
+    async def scene() -> None:
+        async with spf.borrow_npcs(A) as (a,):
+            ends.append(await a.go_to((1.0, 2.0, 3.0)))
+
+    spf.spawn_task(scene())
+    for _ in range(2):
+        data = {"actor_id": A, "result": "blocked", "blocker_id": blocker}
+        bus.dispatch(EventContext("npc_travel_end", "native", 0, 0, data))
+        run(2.5)
+    assert ends == ["blocked"] and len(done(cast, "npc_travel")) == walks

@@ -800,6 +800,8 @@ async def deliver(npc_id: int, chest_id: int) -> None:
 | `arrived` | дошёл |
 | `combat` | вступил в бой (отключается `stop_on_combat=False`) |
 | `stuck` | 20 секунд не двигается с места |
+| `blocked` | сама игра говорит, что NPC не пройти: 3 секунды у закрытых ворот или стены, 8 секунд, если дорогу загородил персонаж. `blocker_id` — кто загородил, 0 = никто |
+| `overruled` | 8 секунд работало что-то сильнее приказа: пакет игры или другого мода. Какой — в `package`: `form_id`, `plugin`, `activity`, `busy` |
 | `timeout` | вышло время `timeout` |
 | `lost` | цель удалена или выгружена |
 | `dead` | NPC погиб или отключён |
@@ -862,6 +864,7 @@ def forget(_ev):
 - Не держите через `override_actor_values` текущие `Health`, `Magicka`, `Stamina`: при возврате NPC может погибнуть.
 - `release_npc` снимает только то, что поставил ваш модуль: приказ другого модуля останется. Снять всё — `release_npc(npc, force=True)`.
 - Прежде чем брать NPC, проверьте `spf.get_npc_ai_state(npc_id).controls`: если список не пуст, им уже управляет какой-то модуль.
+- **Занят ли NPC делом?** `state.activity` говорит, чем занят его пакет (`"sandbox"`, `"sit"`, `"eat"`, `"sleep"`, `"guard"`, `"follow"`, `"travel"`, `"escort"`, `"dialogue"`...), а `state.busy` равно `True`, когда это больше, чем обычная жизнь: куда-то идёт, ведёт кого-то, начинает разговор, убегает. Занятого NPC не трогай, иначе можно сломать квест. `borrow_npcs(npc_id, idle_only=True)` отказывает с причиной `"busy"`. Пакет, которого SPF не понимает, считается делом.
 - Если одним и тем же управляют два модуля, действует последний вызов. Исходное состояние запоминается один раз и не теряется.
 - На игрока эти функции не действуют.
 - Поддерживаются 1.5.97, 1.6.1170 и 1.6.1179. На других версиях движение, цель, блок боя и запрет действий выключены, и функция вернёт `False`. Что доступно, скажет `spf.npc_control_support()`.
@@ -1045,6 +1048,7 @@ async def greet(npc_id: int) -> None:
 - Проверены в игре на обычных NPC. Разовые: `IdleWave`, `IdleApplaud2`, `IdleSalute`, `IdleSilentBow`, `IdleComeThisWay`, `IdleWipeBrow`, `IdleLaugh`, `IdleCivilWarCheer`, `IdlePointClose`, `IdleGive`, `IdleTake`, `IdlePickup_Ground`, `IdleExamine`, `IdleDrinkPotion`, `IdleCiceroDance1`, `IdleCiceroDance2`, `IdleCiceroDance3`. Длятся до `stop_animation`: `IdleEatingStandingStart`, `IdleDrinkingStandingStart`, `IdleLuteStart`, `IdleFluteStart`, `IdleDrumStart`, `IdleHammerWallEnter`, `IdlePrayCrouchedEnter`, `IdleWarmHandsCrouched`, `IdleHandsBehindBack`, `IdleSitCrossLeggedEnter`, `IdleLayDownEnter`, `IdleCowerEnter`, `IdleStudy`, `IdleNoteRead`.
 - Для сидящих. На стульях и скамьях: `ChairEatingStart`, `ChairDrinkingStart`, `ChairReadingStart`; на барных табуретах: `IdleTableDrinkEnter`, `IdleTablePassOutEnter`. Все длятся до `stop_animation`, NPC остаётся на месте. Жесты вроде `IdleWave` или `IdleApplaud2` поднимут его со стула.
 - Свободно ли место: `await spf.is_seat_free(стул)`. Считаются и те, кто только идёт к нему; скамья свободна, пока на ней есть место. `None` — игра не ответила. Проверяйте прямо перед приказом: в таверне стул занимают за секунды. `await npc.sit_on(стул)` в сцене проверяет сам и сразу отвечает `"occupied"`, а `spf.use_furniture` не проверяет и закончится `stuck`. Кто сидит сейчас: `spf.users_of(стул)`.
+- **Обещать место заранее**, пока NPC ещё не там: `spf.reserve_place(стул, npc_id, 60)`. `False` — место уже обещано другим. Обещания видят все скрипты: `is_seat_free(стул, npc_id)`, `find_seats` и `sit_on` считают место занятым для всех, кроме этого NPC. Обещание кончается через указанные секунды (`None` — само не кончается), по `spf.unreserve_place(стул, npc_id)`, при выгрузке модуля и загрузке сохранения; повторный вызов продлевает его. На скамью обещают столько мест, сколько на ней есть (`spf.places_of(скамья)`); для других вещей число задаёт `places=2`. Кому обещано: `spf.reserved_for(стул)`. Обычные NPC, которыми управляет игра, об обещаниях не знают и могут сесть первыми: `sit_on` тогда вернёт `"occupied"`.
 - Найти, куда сесть: `await spf.find_seats(npc_id, 1500, limit=4, at_table=True)` — FormID свободных стульев, скамей и табуретов, ближние первыми, а с `at_table` сначала те, что у стола. Кровати, стойки, котлы и невидимые метки не считаются. Пройдёт ли туда NPC, функция не знает: если `sit_on` вернул `stuck`, берите следующий.
   ```python
   for seat in await spf.find_seats(npc.form_id, at_table=True):

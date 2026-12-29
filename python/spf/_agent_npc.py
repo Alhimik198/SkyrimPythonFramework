@@ -28,6 +28,8 @@ _WHY = {
 }
 _ENDS = {
     "stuck": "found no way there",
+    "blocked": "something or somebody stands in the way",
+    "overruled": "the game or another mod gave them something else to do",
     "timeout": "did not get there in time",
     "refused": "the game refused the order",
     "occupied": "the place is taken",

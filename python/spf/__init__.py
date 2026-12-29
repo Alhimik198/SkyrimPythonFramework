@@ -359,6 +359,7 @@ from spf.plugins import (
     probe_optional_skyrim_plugins,
 )
 from spf.question import ask
+from spf.reservations import places_of, reserve_place, reserved_for, unreserve_place
 from spf.scene import Change, Changes, Scene, SceneThing, take_scene
 from spf.seats import find_seats, is_seat_free, users_of
 from spf.sentry import Alarm, Sentry, post_sentry
@@ -470,6 +471,10 @@ __all__ = [
     "SceneThing",
     "Sentry",
     "find_seats",
+    "places_of",
+    "reserve_place",
+    "reserved_for",
+    "unreserve_place",
     "post_sentry",
     "take_scene",
     "is_seat_free",

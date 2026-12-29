@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from spf import acting, events, exports
+from spf import acting, events, exports, reservations
 from spf._backend import get_backend
 from spf._release import let_go
 from spf._undo import undo_for
@@ -26,6 +26,7 @@ def release_all(owner: str) -> None:
     scheduler.clear_owner(owner)
     forget_papyrus_callbacks(owner)
     acting.forget_owner(owner)
+    reservations.forget_owner(owner)
     let_go(owner)
     backend = get_backend()
     for name in ("clear_hotkeys_for_owner", "combat_clear_owner_rules", "npc_release_owner"):

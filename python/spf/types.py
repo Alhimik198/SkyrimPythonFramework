@@ -476,6 +476,7 @@ class FormDetailsSnapshot:
     model: str = ""  # file of the 3D model: the same for every language and load order
     # Furniture: "sit" (chairs, benches, stools, counters), "sleep" or "lean".
     furniture_use: str | None = None
+    furniture_places: int | None = None  # how many can use it at once
     is_essential: bool | None = None
     is_protected: bool | None = None
     armor_slots: int | None = (
@@ -513,6 +514,7 @@ class FormDetailsSnapshot:
             furniture_use=(
                 None if data.get("furniture_use") is None else str(data["furniture_use"])
             ),
+            furniture_places=_opt_int(data.get("furniture_places")),
             is_essential=_opt_bool(data.get("is_essential")),
             is_protected=_opt_bool(data.get("is_protected")),
         )

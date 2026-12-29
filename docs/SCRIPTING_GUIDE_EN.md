@@ -800,6 +800,8 @@ async def deliver(npc_id: int, chest_id: int) -> None:
 | `arrived` | got there |
 | `combat` | entered combat (turn off with `stop_on_combat=False`) |
 | `stuck` | has not moved for 20 seconds |
+| `blocked` | the game itself says that the NPC cannot get through: 3 seconds at a closed gate or a wall, 8 seconds when a person stands in the way. `blocker_id` is that person, 0 = nobody |
+| `overruled` | something stronger than the order ran for 8 seconds: a package of the game or of another mod. `package` tells which: `form_id`, `plugin`, `activity`, `busy` |
 | `timeout` | the `timeout` ran out |
 | `lost` | the destination was deleted or unloaded |
 | `dead` | the NPC died or was disabled |
@@ -862,6 +864,7 @@ def forget(_ev):
 - Do not hold current `Health`, `Magicka` or `Stamina` with `override_actor_values`: the NPC may die when they are put back.
 - `release_npc` drops only what your module holds: another module's order stays. To drop everything: `release_npc(npc, force=True)`.
 - Before you take an NPC, check `spf.get_npc_ai_state(npc_id).controls`: if it is not empty, some module already controls the NPC.
+- **Is the NPC busy?** `state.activity` says what its package does (`"sandbox"`, `"sit"`, `"eat"`, `"sleep"`, `"guard"`, `"follow"`, `"travel"`, `"escort"`, `"dialogue"`...), `state.busy` is `True` when it is more than everyday life: it goes somewhere, escorts, starts a talk, flees. Leave a busy NPC alone, or you may break a quest. `borrow_npcs(npc_id, idle_only=True)` refuses such an NPC with the reason `"busy"`. A package that SPF does not understand counts as busy.
 - If two modules control the same thing, the last call wins. The original state is captured once and is not lost.
 - These functions do not affect the player.
 - Supported versions are 1.5.97, 1.6.1170 and 1.6.1179. On others, movement, target, combat block and action deny are off and the function returns `False`. `spf.npc_control_support()` lists what is available.
@@ -1045,6 +1048,7 @@ async def greet(npc_id: int) -> None:
 - Checked in the game on ordinary NPCs. One-shot: `IdleWave`, `IdleApplaud2`, `IdleSalute`, `IdleSilentBow`, `IdleComeThisWay`, `IdleWipeBrow`, `IdleLaugh`, `IdleCivilWarCheer`, `IdlePointClose`, `IdleGive`, `IdleTake`, `IdlePickup_Ground`, `IdleExamine`, `IdleDrinkPotion`, `IdleCiceroDance1`, `IdleCiceroDance2`, `IdleCiceroDance3`. Lasting until `stop_animation`: `IdleEatingStandingStart`, `IdleDrinkingStandingStart`, `IdleLuteStart`, `IdleFluteStart`, `IdleDrumStart`, `IdleHammerWallEnter`, `IdlePrayCrouchedEnter`, `IdleWarmHandsCrouched`, `IdleHandsBehindBack`, `IdleSitCrossLeggedEnter`, `IdleLayDownEnter`, `IdleCowerEnter`, `IdleStudy`, `IdleNoteRead`.
 - For seated NPCs. On chairs and benches: `ChairEatingStart`, `ChairDrinkingStart`, `ChairReadingStart`; on bar stools: `IdleTableDrinkEnter`, `IdleTablePassOutEnter`. All last until `stop_animation`, and the NPC keeps its seat. Gestures such as `IdleWave` or `IdleApplaud2` get it up from the chair.
 - Is there room: `await spf.is_seat_free(chair)`. Those on their way to it count as well; a bench is free while it has a place left. `None`: the game did not answer. Ask right before the order, in an inn a chair is taken within seconds. `await npc.sit_on(chair)` in a scene asks by itself and answers `"occupied"` at once, while `spf.use_furniture` does not ask and ends with `stuck`. Who sits there now: `spf.users_of(chair)`.
+- **Promise a place beforehand**, while the NPC is not there yet: `spf.reserve_place(chair, npc_id, 60)`. `False`: it is promised to others. All scripts see the promises: for `is_seat_free(chair, npc_id)`, `find_seats` and `sit_on` the place is taken for everybody but this NPC. A promise ends after the seconds given (`None`: not by itself), by `spf.unreserve_place(chair, npc_id)`, when the module unloads and when a save is loaded; calling again prolongs it. A bench is promised to as many as it has places (`spf.places_of(bench)`); for other things `places=2` sets the number. Who has it: `spf.reserved_for(chair)`. NPCs led by the game do not know about promises and may sit down first: `sit_on` then returns `"occupied"`.
 - Find where to sit: `await spf.find_seats(npc_id, 1500, limit=4, at_table=True)` gives the FormIDs of free chairs, benches and stools, the nearest first; with `at_table` those at a table come first. Beds, counters, cooking pots and invisible markers do not count. It does not know whether the NPC can walk there: when `sit_on` returns `stuck`, take the next one.
   ```python
   for seat in await spf.find_seats(npc.form_id, at_table=True):

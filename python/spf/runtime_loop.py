@@ -15,6 +15,7 @@ from spf import (
     guard,
     module_log,
     module_texts,
+    reservations,
     sandbox,
 )
 from spf._backend import get_backend
@@ -300,6 +301,7 @@ def tick(
                 task_runner.clear_session_tasks()
                 clear_pending_papyrus_futures("Game load cancelled pending Papyrus call")
                 acting.forget_all()
+                reservations.forget_all()
                 let_go()
                 _undo.end_session()
                 behavior_manager.clear_instance_cache()
@@ -334,6 +336,7 @@ def shutdown() -> None:
     task_runner.clear_all()
     clear_pending_papyrus_futures("SPF runtime shutting down")
     acting.forget_all()
+    reservations.forget_all()
     let_go()
     exports.clear_all()
     module_texts.forget()

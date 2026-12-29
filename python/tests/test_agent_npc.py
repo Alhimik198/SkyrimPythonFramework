@@ -160,7 +160,7 @@ def test_find_seats(monkeypatch):
         ref(0x40, 4, 20.0),
     ]
 
-    async def free(seat):
+    async def free(seat, _npc=0):
         return seat != 0x13
 
     monkeypatch.setattr(seats, "get_ref_details", lambda _i: SimpleNamespace(pos=Vec3(0, 0, 0)))

@@ -84,6 +84,7 @@ set(CORE_SOURCES
     src/Engine/MoreEvents.cpp
     src/Engine/NpcControl.cpp
     src/Engine/PackageFactory.cpp
+    src/Engine/PackageKind.cpp
     src/Engine/ObjectHandle.cpp
     src/Engine/Observe.cpp
     src/Engine/PictureFile.cpp

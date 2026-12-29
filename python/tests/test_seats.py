@@ -17,7 +17,7 @@ def inn(isolated_spf_runtime, monkeypatch):
     game.npc_ai_states[NPC] = {"form_id": NPC}
     game.free, game.users = True, []
 
-    async def free(_ref):
+    async def free(_ref, _npc=0):
         return game.free
 
     monkeypatch.setattr(acting, "is_seat_free", free)

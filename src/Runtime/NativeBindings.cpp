@@ -327,6 +327,7 @@ namespace
 		d["consume_as"] = OptionalToPy(a_d.consumeAs);
 		d["model"] = a_d.model;
 		d["furniture_use"] = OptionalToPy(a_d.furnitureUse);
+		d["furniture_places"] = OptionalToPy(a_d.furniturePlaces);
 		d["is_essential"] = OptionalToPy(a_d.isEssential);
 		d["is_protected"] = OptionalToPy(a_d.isProtected);
 		return d;

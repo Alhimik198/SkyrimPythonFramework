@@ -13,6 +13,7 @@ from spf import (
     guard,
     module_log,
     module_texts,
+    reservations,
     sandbox,
 )
 from spf.api import clear_pending_papyrus_futures, expire_papyrus_futures, resolve_papyrus_future

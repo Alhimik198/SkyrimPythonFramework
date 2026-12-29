@@ -60,6 +60,8 @@ namespace SPF::Engine
 			std::optional<FormSnapshot> package;
 			std::int32_t               packageType{ -1 };
 			std::int32_t               procedureIndex{ -1 };
+			std::string                activity{ "none" };  // see PackageKind
+			bool                       busy{ false };
 			bool                       inCombat{ false };
 			bool                       fleeing{ false };
 			bool                       sneaking{ false };

@@ -587,6 +587,13 @@
 
 - `ask(text: 'str', options: 'Sequence[str]', *, cancel: 'int | None' = None) -> 'int | None'` — Show a message box with buttons and wait. Returns the number of the button, from 0.
 
+## `spf.reservations`
+
+- `places_of(place_id: 'int') -> 'int'` — How many NPCs can use a thing at once: 1 for a chair, 2 or more for a bench.
+- `reserve_place(place_id: 'int', npc_id: 'int', seconds: 'float | None' = 60.0, *, places: 'int | None' = None) -> 'bool'` — Promise a place to an NPC. False when it is promised to others already.
+- `reserved_for(place_id: 'int') -> 'tuple[int, ...]'` — The NPCs that are promised this place now.
+- `unreserve_place(place_id: 'int', npc_id: 'int' = 0) -> 'None'` — Take back the promise to an NPC, or to all when none is named. Only those of this module.
+
 ## `spf.scene`
 
 - **class `Change`** — One difference. `kind`: "new", "gone", "moved", "turned" or "state".
@@ -600,7 +607,7 @@
 ## `spf.seats`
 
 - `find_seats(near: 'int', radius: 'float' = 1500.0, *, limit: 'int' = 4, at_table: 'bool' = False) -> 'list[int]'` — Free chairs, benches and stools around a person or a thing, the nearest first.
-- `is_seat_free(furniture_id: 'int') -> 'bool | None'` — Whether somebody else can still use a piece of furniture. None when the game did not answer.
+- `is_seat_free(furniture_id: 'int', for_npc: 'int' = 0) -> 'bool | None'` — Whether somebody else can still use a piece of furniture. None when the game did not answer.
 - `users_of(furniture_id: 'int') -> 'list[int]'` — Who sits, lies or works on a piece of furniture now, without those on their way to it.
 
 ## `spf.sentry`
@@ -729,7 +736,7 @@
   - `from_dict(data: 'dict[str, Any]') -> 'EventContext'`
 - **class `FactionRank`** — FactionRank(form_id: 'int', editor_id: 'str', name: 'str', rank: 'int', is_vendor: 'bool' = False)
   - `from_dict(data: 'dict[str, Any]') -> 'FactionRank'`
-- **class `FormDetailsSnapshot`** — FormDetailsSnapshot(valid: 'bool', form_id: 'int', local_form_id: 'int', plugin_name: 'str', stable_key: 'str', form_type: 'int', editor_id: 'str', name: 'str', base_form_type: 'int' = 0, value: 'int' = 0, weight: 'float' = 0.0, keywords: 'tuple[str, ...]' = (), attack_damage: 'int | None' = None, weapon_speed: 'float | None' = None, weapon_reach: 'float | None' = None, weapon_stagger: 'float | None' = None, crit_damage: 'int | None' = None, armor_rating: 'float | None' = None, spell_cost: 'int | None' = None, spell_charge_time: 'float | None' = None, spell_cast_duration: 'float | None' = None, spell_range: 'float | None' = None, consume_as: 'str | None' = None, model: 'str' = '', furniture_use: 'str | None' = None, is_essential: 'bool | None' = None, is_protected: 'bool | None' = None, armor_slots: 'int | None' = None)
+- **class `FormDetailsSnapshot`** — FormDetailsSnapshot(valid: 'bool', form_id: 'int', local_form_id: 'int', plugin_name: 'str', stable_key: 'str', form_type: 'int', editor_id: 'str', name: 'str', base_form_type: 'int' = 0, value: 'int' = 0, weight: 'float' = 0.0, keywords: 'tuple[str, ...]' = (), attack_damage: 'int | None' = None, weapon_speed: 'float | None' = None, weapon_reach: 'float | None' = None, weapon_stagger: 'float | None' = None, crit_damage: 'int | None' = None, armor_rating: 'float | None' = None, spell_cost: 'int | None' = None, spell_charge_time: 'float | None' = None, spell_cast_duration: 'float | None' = None, spell_range: 'float | None' = None, consume_as: 'str | None' = None, model: 'str' = '', furniture_use: 'str | None' = None, furniture_places: 'int | None' = None, is_essential: 'bool | None' = None, is_protected: 'bool | None' = None, armor_slots: 'int | None' = None)
   - `from_dict(data: 'dict[str, Any]') -> 'FormDetailsSnapshot'`
 - **class `FormSnapshot`** — FormSnapshot(valid: 'bool', form_id: 'int', local_form_id: 'int', plugin_name: 'str', stable_key: 'str', form_type: 'int', editor_id: 'str', name: 'str')
   - `from_dict(data: 'dict[str, Any]') -> 'FormSnapshot'`
