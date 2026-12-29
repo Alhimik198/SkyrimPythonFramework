@@ -1474,6 +1474,21 @@ The line stands where the game shows speech, under the name of the speaker: do n
 
 Instead of an NPC you may give any name: `spf.show_subtitle("Voice", "Who is there?")`, or `""` for a line without a name. Such a line lives only in the HUD of the game: the next words of an NPC replace it, and mods with subtitles of their own do not show it.
 
+### A line said aloud
+
+```python
+await spf.narrate("Welcome to Whiterun.", who="Narrator")
+await spf.narrate("Follow me.", who="Claude", voice="Mark", volume=0.8, quiet=True)
+spf.quiet_npcs(120)      # two minutes without voices and subtitles of NPCs; 0 ends it sooner
+```
+
+A subtitle under any name and a voice of Windows: no network, nothing to install. The voice is chosen by the language of the text; `voice` is a part of a name from `spf.voices()`, or `False` for the text alone. If that voice reads another language, a fitting one is taken. `sound="file.wav"` plays a recording of yours instead; `volume` does not change it. Over a menu the line becomes a plate by itself. `wait=False` does not wait for the end, `spf.stop_narration()` cuts it short.
+
+- A new line cuts the old one short, whoever said it: for several in a row use `await`.
+- `False` means "not said aloud": no voice for this language, or `voice=False`. The text is shown all the same.
+- The volume of the game does not change the voice: it goes past the sound of the game.
+- `quiet_npcs` lasts ten minutes at most. The settings of the player come back by themselves: with time, with your module, with another save, and while the journal with the settings is open.
+
 ### A question to the player
 
 `spf.ask` shows the game's own message box with buttons and waits for the answer:

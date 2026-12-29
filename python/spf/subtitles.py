@@ -8,6 +8,10 @@ from spf.api import get_actor, show_notification
 _SHORTEST, _LETTERS_A_SECOND = 2.5, 14.0
 
 
+def time_to_read(text: str) -> float:
+    return max(_SHORTEST, 1.0 + len(text) / _LETTERS_A_SECOND)
+
+
 def show_subtitle(speaker_id: int | str, text: str, seconds: float = 0.0) -> bool:
     """Show what an NPC says as a subtitle, under their name. Shown even with subtitles off.
 
@@ -21,7 +25,7 @@ def show_subtitle(speaker_id: int | str, text: str, seconds: float = 0.0) -> boo
     if not text:
         return False
     if seconds <= 0.0:
-        seconds = max(_SHORTEST, 1.0 + len(text) / _LETTERS_A_SECOND)
+        seconds = time_to_read(text)
     if isinstance(speaker_id, str):
         show_as = getattr(get_backend(), "show_subtitle_as", None)
         if show_as is not None:

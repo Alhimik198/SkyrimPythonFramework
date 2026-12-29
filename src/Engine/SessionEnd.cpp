@@ -7,6 +7,8 @@
 #include "Engine/PlayerControl.h"
 #include "Engine/PlayerView.h"
 #include "Engine/Question.h"
+#include "Engine/QuietNpcs.h"
+#include "Engine/Speech.h"
 #include "Engine/Subtitles.h"
 
 namespace SPF::Engine
@@ -20,6 +22,8 @@ namespace SPF::Engine
 		PlayerControl::ForgetKeys();
 		PlayerView::LetGoAll();
 		Question::Forget();
+		QuietNpcs::EndNow();
+		Speech::Silence();
 		Subtitles::Forget();
 	}
 }

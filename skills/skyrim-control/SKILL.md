@@ -11,7 +11,7 @@ SPF embeds Python in the game. You reach it by the MCP server `skyrim`: ready ac
 
 1. The `spf_*` tools may be deferred: load them all in one ToolSearch call. No such tools at all: see [references/connection.md](references/connection.md).
 2. `spf_status`: is a save loaded, which windows are open. Then `spf_look`.
-3. Tell the person at the screen what you are about to do: `spf_say`, in their language. They see the game, not your chat. Repeat for every step of a long run.
+3. Tell the person at the screen what you are about to do: `spf_say`, in their language. They see the game, not your chat. Repeat for every step of a long run. For a show `way: "voice"` says it aloud under a subtitle, `until_said` keeps several in order, `quiet` silences NPCs; in code `await spf.narrate(text, who)`.
 4. For more than a couple of calls load the helpers. They stay until the game restarts:
    ```python
    exec(open(r"<this skill's folder>/scripts/prelude.py", encoding="utf8").read(), globals())

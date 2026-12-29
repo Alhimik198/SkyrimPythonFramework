@@ -1,6 +1,7 @@
 #include "UI/AgentTab.h"
 
 #include "Engine/EventBridge.h"
+#include "Engine/Speech.h"
 #include "Runtime/AgentSetup.h"
 #include "UI/AgentChat.h"
 #include "UI/Localization.h"
@@ -64,6 +65,32 @@ namespace SPF::UI::AgentTab
 			const auto key = AgentChat::Key();
 			Option(a_state, "chat", std::format("{} ({})###chat", T("Window for writing to the AI"), ControlCenter::FormatHotkeyCombo(key.vk, key.shift, key.ctrl, key.alt)).c_str(),
 				T("A small window over the game. Change its key on the Settings tab."));
+		}
+
+		void DrawVoice(const json& a_state)
+		{
+			const auto name = Str(a_state, "voice_name");
+			const auto send = [](const char* a_name, json a_value) { Send({ { "action", "voice" }, { "name", a_name }, { "value", std::move(a_value) } }); };
+			Option(a_state, "voice", T("The AI may speak aloud"), T("With the voices of Windows. More of them: Windows settings, Time and language, Speech."));
+			G::BeginDisabled(!a_state.value("voice", true));
+			const auto voices = Engine::Speech::Voices(false);
+			const auto chosen = std::ranges::find(voices, name, &Engine::Speech::Voice::id);
+			G::SetNextItemWidth(Style::Em(22.0f));
+			if (G::BeginCombo(T("Voice"), chosen != voices.end() ? chosen->name.c_str() : T("By the language of the text"))) {
+				if (G::Selectable(T("By the language of the text"), chosen == voices.end())) send("voice_name", "");
+				for (const auto& v : voices) {
+					if (G::Selectable(std::format("{}##{}", v.name, v.id).c_str(), v.id == name)) send("voice_name", v.id);
+				}
+				G::EndCombo();
+			}
+			if (G::IsItemHovered()) G::SetTooltip("%s", T("A voice reads only its own language. A text in another one gets a voice that can."));
+			G::SameLine();
+			G::SetNextItemWidth(Style::Em(10.0f));
+			int volume = a_state.value("voice_volume", 100);
+			if (G::SliderInt(T("Volume"), &volume, 0, 100, "%d%%")) send("voice_volume", volume);
+			G::SameLine();
+			if (G::Button(T("Listen"))) send("try", true);
+			G::EndDisabled();
 		}
 
 		void DrawPrograms(const json& a_state)
@@ -234,6 +261,7 @@ namespace SPF::UI::AgentTab
 			state = g_state;
 		}
 		DrawNow(state);
+		DrawVoice(state);
 		G::Separator();
 		if (G::CollapsingHeader(T("Programs with access"), ImGuiTreeNodeFlags_DefaultOpen)) DrawPrograms(state);
 		if (G::CollapsingHeader(T("Connect a program"), ImGuiTreeNodeFlags_DefaultOpen)) DrawConnect();

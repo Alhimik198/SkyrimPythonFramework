@@ -406,6 +406,14 @@
 
 - `tr(text: 'str', owner: 'str | None' = None) -> 'str'` — The text in the player's language, from `lang/<code>.json` of the calling script.
 
+## `spf.narrator`
+
+- **class `Voice`** — A voice of Windows. `language` is like "en-US"; `usual`: the one chosen in Windows.
+- `narrate(text: 'str', who: 'str' = '', *, voice: 'str | bool' = True, volume: 'float' = 1.0, rate: 'int' = 0, sound: 'str | PathLike[str] | None' = None, seconds: 'float' = 0.0, quiet: 'bool' = False, color: 'str' = '#D9A441', wait: 'bool' = True) -> 'bool'` — Say a line in the name of `who`, who need not be in the world: aloud and as a subtitle.
+- `quiet_npcs(seconds: 'float' = 60.0) -> 'bool'` — Take the voices and the subtitles of all NPCs away for a while; 0 gives them back.
+- `stop_narration() -> 'None'` — End the line that is being said.
+- `voices() -> 'list[Voice]'` — The voices of this computer. More of them: Windows settings, Time and language, Speech.
+
 ## `spf.npc_control`
 
 - **class `NpcAiState`** — What an NPC's AI is doing now, and which controls SPF holds on it.

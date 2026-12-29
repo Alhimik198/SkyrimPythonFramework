@@ -413,6 +413,8 @@ class Link:
             now = {"client": job.client["title"], "text": text, "seconds": seconds}
         return {
             **self.access.options,
+            "voice_name": self.access.voice_name,
+            "voice_volume": self.access.voice_volume,
             "now": now,
             "last_client": self._last_client,
             "last_ago": min(round(time.monotonic() - self._last_call), 9999)
@@ -476,12 +478,32 @@ class Link:
             self.access.set_option(name, value)
             if name == "enabled" and not value:
                 self.end_all("the player turned the assistant off")
+        elif action == "voice":
+            self._set_voice(str(at.get("name", "")), at.get("value"))
         if action in ("deny", "forget"):
             self.end_all("the player took the access away")
         allowed = {c["id"] for c in self.access.clients.values() if c["access"] == "allowed"}
         for job in list(self.jobs.values()):
             if job.client["id"] not in allowed:
                 self.stop(job, "the player took the access away")
+
+    def _set_voice(self, name: str, value: Any) -> None:
+        if name == "try":
+            text = _say("This is how I sound.", "Вот так я звучу.")
+            task_runner.spawn(self.speak(text, "AI"), owner=OWNER, name="ai.voice")
+        elif name == "voice_name":
+            self.access.voice_name = str(value)
+        elif name == "voice_volume":
+            self.access.voice_volume = min(max(int(value), 0), 100)
+        self.access.save()
+
+    async def speak(self, text: str, who: str, aloud: bool = True, **how: Any) -> bool:
+        """A line with the voice that the player has chosen."""
+        from spf.narrator import narrate
+
+        voice = (self.access.voice_name or True) if aloud else False
+        volume = self.access.voice_volume / 100
+        return await narrate(text, who, voice=voice, volume=volume, **how)
 
 
 _link: Link | None = None

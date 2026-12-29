@@ -111,7 +111,7 @@ namespace SPF::Engine::Subtitles
 		if (a_text.empty() || !std::isfinite(a_seconds) || a_seconds <= 0.0f) return false;
 		auto line = a_name.empty() ? std::move(a_text) : a_name + ": " + a_text;
 		return GameThreadDispatcher::GetSingleton()
-			->RunSyncQuery<bool>("ShowSubtitleAs", [line = std::move(line), seconds = std::min(a_seconds, 60.0f)]() {
+			->RunSyncQuery<bool>("ShowSubtitleAs", [line = std::move(line), seconds = std::min(a_seconds, 300.0f)]() {
 				auto* shown = RE::SubtitleManager::GetSingleton();
 				if (!shown || !Hud("ShowSubtitle", line.c_str())) return false;
 				std::scoped_lock own(g_lock);
@@ -121,6 +121,19 @@ namespace SPF::Engine::Subtitles
 					g_named.before = shown->currentSpeaker;
 				}
 				g_any.store(true, std::memory_order_release);
+				return true;
+			})
+			.value_or(false);
+	}
+
+	bool HideNamed()
+	{
+		return GameThreadDispatcher::GetSingleton()
+			->RunSyncQuery<bool>("HideSubtitleAs", []() {
+				auto* shown = RE::SubtitleManager::GetSingleton();
+				if (!shown) return false;
+				std::scoped_lock own(g_lock);
+				EndNamed(shown);
 				return true;
 			})
 			.value_or(false);

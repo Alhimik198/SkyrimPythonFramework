@@ -4,6 +4,9 @@
 ## Unreleased
 - `spf.show_subtitle`: a line leaves the screen when its time is over, and a second line of the same speaker replaces the first. Before, the first one stayed.
 - `spf.show_subtitle("Voice", "...")`: any name instead of an NPC. `HudPanel(font_size=...)`: larger or smaller letters.
+- **Lines said aloud.** `await spf.narrate("...", who="Claude")` shows a subtitle and says it with a voice of Windows that reads the language of the text: no network, nothing to install. Under a menu the line becomes a plate. `spf.voices()` lists the voices, `sound=` plays a wav file of yours, `spf.stop_narration()` ends the line.
+- `spf.quiet_npcs(seconds)`: NPCs without voices and subtitles for a while; the player's settings come back by themselves.
+- **AI Assistant:** `spf_say` can write in the corner, as a subtitle, or say it aloud (`way`). The voice, its volume and a switch are on the tab.
 
 ## [0.2.0] - 2026-12-29 — The Elder Python Scrolls
 - **Skills with one button.** "Install the skills" on the AI Assistant tab puts them where Claude Code, Codex and Cursor look for them, and updates them later; a zip for Claude Desktop is beside it.

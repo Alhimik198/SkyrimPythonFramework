@@ -466,6 +466,20 @@ async def say(link: Link, args: Args) -> Reply:
     me = next((j for j in link.jobs.values() if j.args is args), None)
     if me is not None:
         link.chat.say(me.client, text)
+    way = str(args.get("way", "note"))
+    if way not in ("note", "subtitle", "voice"):
+        raise ValueError(f'way "{way}" is not one of note, subtitle, voice')
+    if way != "note":
+        who = me.client["title"] if me is not None else "AI"
+        allowed = link.access.options["voice"]
+        least = min(max(float(args.get("seconds", 0)), 0.0), 30.0)
+        quiet, wait = bool(args.get("quiet")), bool(args.get("until_said"))
+        aloud = way == "voice" and allowed
+        said = await link.speak(text, who, aloud, seconds=least, quiet=quiet, wait=wait)
+        if way == "subtitle" or said:
+            return Reply("Said aloud." if said else "Shown as a subtitle.")
+        why = "no voice of Windows reads this language" if allowed else "the player has it off"
+        return Reply(f"Shown as a subtitle, without the voice: {why}.")
     try:
         seconds = min(max(float(args.get("seconds", 8)), 2.0), 30.0)
         note = {"text": text, "seconds": seconds, "color": "#FFD27A"}

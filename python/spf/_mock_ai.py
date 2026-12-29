@@ -57,6 +57,12 @@ class InMemoryAiMixin:
         self.vendor_refuses: set[tuple[int, int]] = set()
         self.settings: dict[str, Any] = {}
         self.stolen_items: dict[int, list[dict[str, Any]]] = {}
+        self.windows_voices = [
+            ("mark", "Microsoft Mark", "en-US", False),
+            ("david", "Microsoft David", "en-US", True),
+            ("irina", "Microsoft Irina", "ru-RU", False),
+        ]
+        self.speech_lines, self.speech_now = 0, 1  # 0: speaks, 1: is over, 2: failed
         self.menu_values: dict[str, Any] = {}
         self.relationship_ranks: dict[tuple[int, int], int] = {}
         self.faction_reactions: dict[tuple[int, int], int] = {}
@@ -661,6 +667,27 @@ class InMemoryAiMixin:
 
     def show_subtitle_as(self, name: str, text: str, seconds: float) -> bool:
         return self._record_ai("show_subtitle_as", name, text, seconds)
+
+    def hide_subtitle_as(self) -> bool:
+        return self._record_ai("hide_subtitle_as")
+
+    def quiet_npcs(self, seconds: float) -> bool:
+        return self._record_ai("quiet_npcs", seconds)
+
+    def speech_voices(self) -> list[tuple[str, str, str, bool]]:
+        return list(self.windows_voices)
+
+    def speech_speak(self, text: str, voice: str, volume: int, rate: int) -> int:
+        self._record_ai("speech_speak", text, voice, volume, rate)
+        self.speech_lines += 1
+        self.speech_now = 0
+        return self.speech_lines
+
+    def speech_stage(self, line: int) -> int:
+        return self.speech_now if line == self.speech_lines else 1
+
+    def speech_stop(self) -> None:
+        self.speech_now = 1
 
     def get_relations(self, actor: int) -> list[dict[str, Any]] | None:
         return [dict(item) for item in self.relations.get(actor, [])]

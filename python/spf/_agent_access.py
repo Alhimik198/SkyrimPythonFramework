@@ -17,7 +17,7 @@ from typing import Any
 
 from spf._backend import get_backend
 
-OPTIONS = ("enabled", "hud", "interrupt", "chat")
+OPTIONS = ("enabled", "hud", "interrupt", "chat", "voice")
 _TITLES = {
     "claude-code": "Claude Code",
     "claude-ai": "Claude Desktop",
@@ -38,11 +38,15 @@ class Access:
     def __init__(self, folder: Path) -> None:
         self._file = folder / "clients.json"
         self.options = dict.fromkeys(OPTIONS, True)
+        self.voice_name = ""  # empty: by the language of the text
+        self.voice_volume = 100
         self.clients: dict[str, dict[str, Any]] = {}
         # Whatever is wrong with the file: then the player is asked again.
         with contextlib.suppress(OSError, ValueError, AttributeError, KeyError, TypeError):
             data = json.loads(self._file.read_text(encoding="utf-8"))
             self.options |= {k: bool(v) for k, v in data["options"].items() if k in OPTIONS}
+            self.voice_name = str(data.get("voice_name", ""))
+            self.voice_volume = min(max(int(data.get("voice_volume", 100)), 0), 100)
             for client_id, saved in data["clients"].items():
                 if saved["access"] in ("allowed", "denied"):
                     self.clients[str(client_id)] = dict(saved)
@@ -50,7 +54,12 @@ class Access:
     def save(self) -> None:
         part = self._file.with_suffix(".part")
         decided = {i: c for i, c in self.clients.items() if c["access"] in ("allowed", "denied")}
-        data = {"options": self.options, "clients": decided}
+        data = {
+            "options": self.options,
+            "voice_name": self.voice_name,
+            "voice_volume": self.voice_volume,
+            "clients": decided,
+        }
         try:
             part.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
             os.replace(part, self._file)

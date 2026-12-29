@@ -89,9 +89,11 @@ set(CORE_SOURCES
     src/Engine/PlayerControl.cpp
     src/Engine/PlayerView.cpp
     src/Engine/Question.cpp
+    src/Engine/QuietNpcs.cpp
     src/Engine/SessionEnd.cpp
     src/Engine/Screenshot.cpp
     src/Engine/ProjectileWatcher.cpp
+    src/Engine/Speech.cpp
     src/Engine/StolenItems.cpp
     src/Engine/Highlight.cpp
     src/Engine/Catalog.cpp

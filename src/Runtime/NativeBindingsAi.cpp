@@ -15,6 +15,8 @@
 #include "Engine/Inspect.h"
 #include "Engine/ItemMoves.h"
 #include "Engine/StolenItems.h"
+#include "Engine/QuietNpcs.h"
+#include "Engine/Speech.h"
 #include "Engine/Subtitles.h"
 #include "Engine/WorldFacts.h"
 #include "Runtime/RuntimeTelemetry.h"
@@ -747,6 +749,21 @@ namespace SPF::Runtime
 		a_m.def("drop_item", &SPF::Engine::ItemMoves::Drop, Released());
 		a_m.def("show_subtitle", &SPF::Engine::Subtitles::Show, Released());
 		a_m.def("show_subtitle_as", &SPF::Engine::Subtitles::ShowAs, Released());
+		a_m.def("hide_subtitle_as", &SPF::Engine::Subtitles::HideNamed, Released());
+		a_m.def("quiet_npcs", &SPF::Engine::QuietNpcs::Set, Released());
+		a_m.def("speech_speak", &SPF::Engine::Speech::Speak, Released());
+		a_m.def("speech_stage", [](std::uint64_t a_line) { return static_cast<int>(SPF::Engine::Speech::StageOf(a_line)); }, Released());
+		a_m.def("speech_stop", &SPF::Engine::Speech::Silence, Released());
+		a_m.def("speech_voices", []() {
+			std::vector<SPF::Engine::Speech::Voice> voices;
+			{
+				SPF::Runtime::WorkerRelease release;
+				voices = SPF::Engine::Speech::Voices(true);
+			}
+			py::list out;
+			for (const auto& v : voices) out.append(py::make_tuple(GameText(v.id), GameText(v.name), v.language, v.usual));
+			return out;
+		});
 		a_m.def("ask_question", &SPF::Engine::Question::Show, Released());
 		a_m.def("player_open_container", &Pc::OpenContainer, Released());
 		a_m.def("player_open_barter", &Pc::OpenBarter, Released());

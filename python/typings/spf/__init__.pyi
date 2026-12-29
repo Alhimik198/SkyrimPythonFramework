@@ -288,6 +288,7 @@ from spf.mechanics import (
     registry,
 )
 from spf.module_texts import tr
+from spf.narrator import Voice, narrate, quiet_npcs, stop_narration, voices
 from spf.npc_control import (
     NpcAiState,
     block_combat,
@@ -860,6 +861,11 @@ __all__ = [
     "set_time_scale",
     "show_notification",
     "show_subtitle",
+    "Voice",
+    "narrate",
+    "quiet_npcs",
+    "stop_narration",
+    "voices",
     "sleep",
     "spawn_task",
     "start_combat",

@@ -969,7 +969,20 @@
      },
      "seconds": {
       "type": "number",
-      "description": "8 by default"
+      "description": "8 by default; a subtitle stays as long as it takes to read or to say"
+     },
+     "way": {
+      "type": "string",
+      "enum": ["note", "subtitle", "voice"],
+      "description": "note (default): in the corner. subtitle: where the game shows speech. voice: a subtitle said aloud by a voice of Windows, for shows and when the player wants to hear you"
+     },
+     "quiet": {
+      "type": "boolean",
+      "description": "NPCs are silent while a subtitle or voice lasts"
+     },
+     "until_said": {
+      "type": "boolean",
+      "description": "Answer when the line is over, to say several in a row; a new line cuts the old one short"
      }
     },
     "required": [

@@ -12,6 +12,9 @@ namespace SPF::Engine::Subtitles
 	/// has it: what an NPC says takes its place.
 	bool ShowAs(std::string a_name, std::string a_text, float a_seconds);
 
+	/// Ends what ShowAs shows.
+	bool HideNamed();
+
 	/// Takes away lines whose time is over. Nobody else would: they have no voice that ends.
 	void OnFrame();
 	void Forget();

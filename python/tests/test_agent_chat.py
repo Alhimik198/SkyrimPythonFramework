@@ -105,3 +105,18 @@ def test_switched_off_takes_nothing(link, caller, option):  # noqa: F811
     control(action="option", name=option, value=False)
     write("lost")
     assert shown() == []
+
+
+def test_said_aloud_when_the_player_lets_it(link, caller):  # noqa: F811
+    backend = get_backend()
+    backend.speech_stage = lambda line: 1
+    control(action="voice", name="voice_volume", value=40)
+    control(action="voice", name="voice_name", value="mark")
+    assert caller("spf_say", text="Look here", way="voice")["text"] == "Said aloud."
+    spoken = [args for op, args in backend.mutations if op == "speech_speak"]
+    assert spoken == [("Look here", "mark", 40, 0)]
+    control(action="option", name="voice", value=False)
+    assert "the player has it off" in caller("spf_say", text="And here", way="voice")["text"]
+    assert not caller("spf_say", text="x", way="shout")["ok"]
+    again = type(link.access)(link.folder)
+    assert (again.voice_name, again.voice_volume, again.options["voice"]) == ("mark", 40, False)

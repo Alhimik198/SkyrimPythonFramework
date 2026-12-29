@@ -7,6 +7,7 @@
 #include "Engine/Highlight.h"
 #include "Engine/ProjectileWatcher.h"
 #include "Engine/Question.h"
+#include "Engine/QuietNpcs.h"
 #include "Engine/Subtitles.h"
 #include "UI/AgentChat.h"
 #include "UI/AgentTab.h"
@@ -1994,6 +1995,7 @@ namespace SPF::UI
 		Engine::EventBridge::GetSingleton()->RefreshGamePausedState();
 		Engine::ProjectileWatcher::GetSingleton()->OnFrame();
 		Engine::Subtitles::OnFrame();
+		Engine::QuietNpcs::OnFrame();
 		Engine::MoreEvents::OnFrame();
 		Engine::NpcControl::GetSingleton()->OnFrame();
 		Engine::GameApi::OnFrame();
