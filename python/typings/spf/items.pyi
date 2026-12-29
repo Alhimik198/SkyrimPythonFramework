@@ -2,10 +2,8 @@
 # ruff: noqa
 from __future__ import annotations
 from spf.types import PLAYER_FORM_ID
-__all__ = ['drop_item', 'move_item']
 
-def move_item(from_id: int, to_id: int, item_id: int, count: int=1) -> int:
-    ...
+__all__ = ["drop_item", "move_item"]
 
-def drop_item(item_id: int, count: int=1, actor_id: int=PLAYER_FORM_ID) -> int:
-    ...
+def move_item(from_id: int, to_id: int, item_id: int, count: int = 1) -> int: ...
+def drop_item(item_id: int, count: int = 1, actor_id: int = PLAYER_FORM_ID) -> int: ...

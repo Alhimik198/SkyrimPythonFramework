@@ -5,9 +5,15 @@ from collections.abc import Callable, Sequence
 from typing import Any
 from spf.tasks import sleep
 from spf.types import Vec3
-__all__ = ['reach_for']
+
+__all__ = ["reach_for"]
 _HANDS = ...
 _WHERE = ...
 
-async def reach_for(actor_id: int, point: Sequence[float] | Vec3, at_moment: Callable[[], Any] | None=None, *, hand: str='') -> bool:
-    ...
+async def reach_for(
+    actor_id: int,
+    point: Sequence[float] | Vec3,
+    at_moment: Callable[[], Any] | None = None,
+    *,
+    hand: str = "",
+) -> bool: ...
