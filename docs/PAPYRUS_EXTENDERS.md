@@ -7,7 +7,7 @@
 ## Поиск по всем функциям
 
 ```
-python -m tools.gen_papyrus_index --mo2 "X:/LastriumApp/SKYRIM AEGIS/MO2"
+python -m tools.gen_papyrus_index --mo2 "C:/Games/MO2"
 python -m tools.gen_papyrus_index --find "headtrack"
 python -m tools.gen_papyrus_index --find "бросить предмет на землю"
 python -m tools.gen_papyrus_index --find "actor range" --script PO3_SKSEFunctions

@@ -1,0 +1,4 @@
+# Not for the source archive of a release
+skills_local export-ignore
+CLAUDE.md export-ignore
+.gitattributes export-ignore

@@ -4,7 +4,7 @@
 
 *Also available in [Russian (Русская версия)](SCRIPTING_GUIDE.md).*
 
-This guide explains how to write modules for The Elder Python Scrolls: from your first script to mechanics, UI, Papyrus interop, and data persistence. The full list of functions with exact signatures is in [API_REFERENCE.md](API_REFERENCE.md) (generated from code). For an overview of how the framework works, see [MOD_DESCRIPTION.md](MOD_DESCRIPTION.md).
+This guide explains how to write modules for The Elder Python Scrolls: from your first script to mechanics, UI, Papyrus interop, and data persistence. The full list of functions with exact signatures is in [API_REFERENCE.md](API_REFERENCE.md) (generated from code). For an overview of how the framework works, see the [README](https://github.com/Alhimik198/SkyrimPythonFramework).
 
 Table of Contents:
 
@@ -42,7 +42,7 @@ Table of Contents:
 
 Modules live in `Data/PythonScripts/<module_id>/` (similar to Papyrus's `Data/Scripts`). In MO2, a script mod looks like `MyMod/PythonScripts/my_module/main.py`. No matter how many such mods are installed, MO2 merges them into one folder.
 
-Create a `scripts/my_first/` folder and put two files in it.
+Create a `Data/PythonScripts/my_first/` folder and put two files in it.
 
 `spf_module.json`:
 
@@ -1529,6 +1529,8 @@ Surfaces are destroyed automatically when the module unloads.
 
 ## 17. Papyrus: Calls, Events, Exports
 
+New to Papyrus? The shortest way, with an example you can compile: [PAPYRUS_EN.md](PAPYRUS_EN.md).
+
 ### Calling Papyrus from Python
 
 Calls are asynchronous: they return a `PapyrusFuture` that you `await` inside an async task.
@@ -1915,6 +1917,8 @@ File: `Data/SKSE/Plugins/SkyrimPythonFramework.ini`.
 
 ## Examples
 
-Ready-to-study modules:
+Shipped with the mod, switched off: `auto_heal` (events, timers, settings) and `starter_spells` (things given once per save).
+
+In the [repository](https://github.com/Alhimik198/SkyrimPythonFramework), for developers:
 - `python/examples/`: `hello_player`, `come_here`, `half_health_test`, `scared_of_shootings`, `last_stand_mechanic`, `combat_ward_mechanic`, `hud_mcm_behavior_demo`;
 - `examples/`: `arena_trial`, `python_blacksmith`, `papyrus_event_spy`, `watchdog_test`, `clone_lab`.

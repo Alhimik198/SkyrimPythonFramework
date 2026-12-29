@@ -72,6 +72,8 @@ Load a save and write to the AI: **"Look around in Skyrim"**. The game will ask 
 - "Make a script: guards greet me when I pass by."
 - "Which scripts are on? Make the fine smaller in the settings."
 
+**Building needs Krypton.** It is a separate mod. Without it the AI answers that Krypton is missing; everything else works.
+
 ## Write to it from the game
 
 Press **Shift+F6**: a small window opens over the game. Write a line and press Enter; Esc closes the window. The game goes on, and the AI goes on with what it is doing.

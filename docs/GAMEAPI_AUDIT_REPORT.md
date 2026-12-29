@@ -70,8 +70,8 @@
 
 ## Проверки (все пройдены)
 
-- `cmd /c "D:\SKSE_dev\SkyrimPythonFramework\build.bat"` (`SPF_DEPLOY_DIR` пуст, `post-build deploy disabled`) → `[SUCCESS] SkyrimPythonFramework compiled.` (0 ошибок).
-- `ctest --test-dir D:\SKSE_dev\SkyrimPythonFramework\build -C Release --output-on-failure` → `1/1` (`spf_cpp_unit_tests`).
+- `cmd /c "build.bat"` (`SPF_DEPLOY_DIR` пуст, `post-build deploy disabled`) → `[SUCCESS] SkyrimPythonFramework compiled.` (0 ошибок).
+- `ctest --test-dir build -C Release --output-on-failure` → `1/1` (`spf_cpp_unit_tests`).
 - `ruff check python tools examples/api_smoke_test` → `All checks passed!`.
 - `cd python && python -m pytest tests -q` → `71 passed in 3.03s`.
 

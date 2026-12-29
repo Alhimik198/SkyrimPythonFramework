@@ -41,4 +41,4 @@ PKID grants no linking exception, so SPF cannot add one for the combined work.
 | Project | License | Usage in SPF |
 |---|---|---|
 | **Skyrim Platform** (`skyrim-multiplayer/skymp`) | MIT (with GPLv3/LGPL components in wider skymp repo) | Conceptual study only (event patterns, Hot Reload, Papyrus bridge design). Zero code copied. |
-| **PapyrusExtenderSSE** (`powerof3/PapyrusExtenderSSE`) | MIT | Conceptual & Papyrus interoperability reference (`D:\SKSE_dev\donors\PapyrusExtenderSSE`). Optional third-party integration in P2. |
+| **PapyrusExtenderSSE** (`powerof3/PapyrusExtenderSSE`) | MIT | Conceptual & Papyrus interoperability reference (`..\donors\PapyrusExtenderSSE`). Optional third-party integration in P2. |

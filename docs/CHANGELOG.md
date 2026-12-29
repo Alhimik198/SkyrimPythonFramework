@@ -2,6 +2,8 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- **Documents in the archive** (`SKSE\Plugins\SkyrimPythonFramework\docs`), a new README in English and Russian, and a short page about Papyrus with an example to compile: `PAPYRUS_EN.md`.
+- The archive has two examples, both off and without hotkeys: Auto Heal and Starter Spells. The others stay in the repository.
 - **Write to the AI without leaving the game.** Shift+F6 opens a small window: write, press Enter, and the AI gets the line with its next answer. The window shows what was read and what the AI says, and its red button ends everything the AI is doing at once. The AI walks on while you write. The key is changed on the Settings tab, the window is turned off on the AI Assistant tab. `spf_wait` ends when the player writes; scripts get the event `player_wrote`.
 - **AI Assistant: building by words.** "Put a candle and two mugs on the counter", "two barrels at the wall", "a stool at the fire, facing it". `spf_build_find` looks for things with their sizes, `spf_build_place` finds level and free places that block no way or door, `spf_build_change` moves, turns, replaces and undoes a whole step, `spf_build_done` shows before and after on one picture, saves the work as a Krypton project or a mod of its own, or takes it all away. A table, chairs around it and a plate before each go into one call. Pictures and shelves hang on walls, fences follow a slope, and things placed before are named `w1`, `w2`. Several works can be kept and opened again. Needs the mod Krypton 1.16. Scripts get `spf.find_objects` and `spf.get_object`.
 - **Building by words: circles, sounds, effects.** Things stand `around` a fire or a table with their fronts to the middle; `sound` and `vfx` go with a thing like `light`, so "a burning, crackling campfire with logs around it" is one call and one undo. Refusals tell the size of the table top or wall, the largest free place and what was asked. `light: {}` gives the usual light, as described.
@@ -275,7 +277,7 @@
   - Python SDK upgrades: `StateMachine`, `StackCounter`, `ScopedStorage.migrate()`, `EventBus` predicates/throttling/history/stats, topological cascade hot-reload with syntax pre-compile rollback, and `combat_ward_mechanic` example.
 - **P3 Tooling**:
   - Added `tools/package_release.py` generating MO2-ready folder, `.zip` archive (`1,176,164` B, `23` files), SHA-256 `manifest.json`, and `--deploy-mod-dir` / `--python-home` MO2 deployment (`meta.ini`, INI update, custom script preservation).
-  - Verified `ruff check` (`0` errors) and `pytest` (`18/18` passed), plus live MO2 deployment into `X:\LastriumApp\legacy-build-9\modpack\mods\SkyrimPythonFramework`.
+  - Verified `ruff check` (`0` errors) and `pytest` (`18/18` passed), plus live MO2 deployment into a Mod Organizer 2 profile.
 
 ### Added
 - Owner-scoped cleanup across `ControlCenter` (`ClearHotkeysForOwner`) and `CombatRuleEngine` (`ClearOwnerRules`) when a module unloads, reloads, or is toggled off via `spf_module.json`.

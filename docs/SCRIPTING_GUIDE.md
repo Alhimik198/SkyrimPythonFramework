@@ -4,7 +4,7 @@
 
 *Также доступно на [английском языке](SCRIPTING_GUIDE_EN.md).*
 
-Руководство описывает, как писать модули для The Elder Python Scrolls: от первого скрипта до механик, интерфейсов, работы с Papyrus и сохранения данных. Полный список функций с точными сигнатурами лежит в [API_REFERENCE.md](API_REFERENCE.md); он генерируется из кода. Как устроен фреймворк, описано в [MOD_DESCRIPTION.md](MOD_DESCRIPTION.md).
+Руководство описывает, как писать модули для The Elder Python Scrolls: от первого скрипта до механик, интерфейсов, работы с Papyrus и сохранения данных. Полный список функций с точными сигнатурами лежит в [API_REFERENCE.md](API_REFERENCE.md); он генерируется из кода. Как устроен фреймворк, описано в [MOD_DESCRIPTION.md](https://github.com/Alhimik198/SkyrimPythonFramework/blob/master/docs/MOD_DESCRIPTION.md).
 
 Содержание:
 
@@ -42,7 +42,7 @@
 
 Модули лежат в `Data/PythonScripts/<id модуля>/` (по аналогии с `Data/Scripts` у Papyrus). Мод со скриптом для MO2 выглядит так: `MyMod/PythonScripts/my_module/main.py`. Сколько бы таких модов ни было, MO2 сольёт их в одну папку.
 
-Создайте папку `scripts/my_first/` и положите в неё два файла.
+Создайте папку `Data/PythonScripts/my_first/` и положите в неё два файла.
 
 `spf_module.json`:
 
@@ -1529,6 +1529,8 @@ def _mult_changed(ev: spf.EventContext) -> None:
 
 ## 17. Papyrus: вызовы, события, экспорт
 
+Впервые с Papyrus? Самый короткий путь, с примером для компиляции: [PAPYRUS.md](PAPYRUS.md).
+
 ### Вызов Papyrus из Python
 
 Вызов асинхронный: результат приходит как `PapyrusFuture`, который ждут через `await` внутри задачи.
@@ -1915,6 +1917,8 @@ my_module._ouch(ev)
 
 ## Примеры
 
-Готовые модули для изучения:
+Идут вместе с модом, выключенными: `auto_heal` (события, таймеры, настройки) и `starter_spells` (вещи один раз на сохранение).
+
+В [репозитории](https://github.com/Alhimik198/SkyrimPythonFramework), для разработчиков:
 - `python/examples/`: `hello_player`, `come_here`, `half_health_test`, `scared_of_shootings`, `last_stand_mechanic`, `combat_ward_mechanic`, `hud_mcm_behavior_demo`;
 - `examples/`: `arena_trial`, `python_blacksmith`, `papyrus_event_spy`, `watchdog_test`, `clone_lab`.

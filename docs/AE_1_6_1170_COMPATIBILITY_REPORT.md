@@ -1,7 +1,7 @@
 # Отчёт аудита совместимости `SkyrimPythonFramework` с Skyrim AE 1.6.1170 и `dMenu`
 
 > **Статус документа:** только отчёт об исследовании. Исходный код, система сборки и конфигурации проекта не изменялись.  
-> **Проверенная версия проекта:** `SkyrimPythonFramework v0.1.3` ([SkyrimPythonFramework.dll](file:///D:/SKSE_dev/SkyrimPythonFramework/build/Release/SkyrimPythonFramework.dll) `614 912` байт; [SkyrimPythonFrameworkCore.dll](file:///D:/SKSE_dev/SkyrimPythonFramework/build/Release/SkyrimPythonFramework/SkyrimPythonFrameworkCore.dll) `3 018 752` байт)  
+> **Проверенная версия проекта:** `SkyrimPythonFramework v0.1.3` ([SkyrimPythonFramework.dll](../build/Release/SkyrimPythonFramework.dll) `614 912` байт; [SkyrimPythonFrameworkCore.dll](../build/Release/SkyrimPythonFramework/SkyrimPythonFrameworkCore.dll) `3 018 752` байт)  
 > **Эталоны бинарной сверки:** `SkyrimSE.exe 1.5.97.0` (`version-1-5-97-0.bin`) и `SkyrimSE.exe 1.6.1170.0` (`versionlib-1-6-1170-0.bin`), `dmenu.dll v1.0.0.0`.
 
 ---
@@ -11,7 +11,7 @@
 | Критерий | Статус | Причина |
 |---|---|---|
 | **Совместимость с Skyrim AE `1.6.1170`** | **ГОТОВ ПО ДВИЖКУ (бинарно подтверждён)** | Проект уже собирается на `CommonLibSSE-NG-alandtse` (`v16.12.0`). `SKSEPlugin_Version` корректно выставлен (`viEx=0x3`, `vi=0x1`). Все хуки, VTABLE-слоты и смещения структур бинарно сверены и совпадают в `1.6.1170`. |
-| **Совместимость с `dMenu` (SE `1.5.97` И AE `1.6.1170`)** | **КРИТИЧЕСКИЙ ЛАТЕНТНЫЙ CTD** | В [EventBridge.cpp:500](file:///D:/SKSE_dev/SkyrimPythonFramework/src/Engine/EventBridge.cpp#L500) имеется **точно такой же баг невалидного указателя `a_event->sender`**, как и в `AmbientAwareness`. Как только любой Python-модуль подпишется на событие `"mod_event"`, изменение настроек в `dMenu` вызовет мгновенный CTD. |
+| **Совместимость с `dMenu` (SE `1.5.97` И AE `1.6.1170`)** | **КРИТИЧЕСКИЙ ЛАТЕНТНЫЙ CTD** | В [EventBridge.cpp:500](../src/Engine/EventBridge.cpp#L500) имеется **точно такой же баг невалидного указателя `a_event->sender`**, как и в `AmbientAwareness`. Как только любой Python-модуль подпишется на событие `"mod_event"`, изменение настроек в `dMenu` вызовет мгновенный CTD. |
 | **Конфликт хуков ввода / `WndProc` с `dMenu`** | **Совместимо при текущем порядке инициализации (есть UI-особенности)** | `WndProcHook` ставится лениво после `D3DInitHook`, а `ProcessInputQueueHook` чейнится через `Core::IsRelCallSite`. При одновременном открытии панелей `dMenu` и SPF возможен конфликт курсора/ввода. |
 
 ---
@@ -24,7 +24,7 @@
 
 ### 2.2. Уязвимый код в `SkyrimPythonFramework`
 
-В [EventBridge.cpp:485-504](file:///D:/SKSE_dev/SkyrimPythonFramework/src/Engine/EventBridge.cpp#L485-L504):
+В [EventBridge.cpp:485-504](../src/Engine/EventBridge.cpp#L485-L504):
 ```cpp
 485: RE::BSEventNotifyControl EventBridge::ProcessEvent(const SKSE::ModCallbackEvent* a_event, RE::BSTEventSource<SKSE::ModCallbackEvent>*)
 486: {
@@ -65,10 +65,10 @@
 
 ## 3. Взаимодействие `ControlCenter` с `dMenu` (`WndProc` и ввод)
 
-1. **`WndProcHook` ([ControlCenter.cpp:808-825, 2247-2309](file:///D:/SKSE_dev/SkyrimPythonFramework/src/UI/ControlCenter.cpp#L808-L825)):**
+1. **`WndProcHook` ([ControlCenter.cpp:808-825, 2247-2309](../src/UI/ControlCenter.cpp#L808-L825)):**
    - `dmenu.dll` хукает `D3DInit` и ставит свой перехватчик окна через **`SetWindowLongPtrA`** (`dmenu.dll+0x1B035`), а в своём `WndProc` (`+0x1C730`) завершается прямым **`jmp [origWndProc]`** (`+0x1C79E`), не импортируя `CallWindowProcA/W`.
    - `ControlCenter::AttachWindowHook()` вызывает `SetWindowLongPtrW` и `CallWindowProcW` **лениво** внутри `InitImGui()` на первом кадре `Renderer::End` — уже **после** `dmenu`'s `D3DInitHook`. Поэтому цепочка вызовов `SPF(W) -> CallWindowProcW -> Windows thunk -> dmenu(A) -> jmp SkyrimWndProc` безопасна. Переносить `AttachWindowHook()` в `D3DInit` или `kDataLoaded` нельзя.
-2. **`ProcessInputQueueHook` ([ControlCenter.cpp:339-364, 2180-2245](file:///D:/SKSE_dev/SkyrimPythonFramework/src/UI/ControlCenter.cpp#L339-L364)):**
+2. **`ProcessInputQueueHook` ([ControlCenter.cpp:339-364, 2180-2245](../src/UI/ControlCenter.cpp#L339-L364)):**
    - Защищён проверкой `Core::IsRelCallSite(site)` и логирующей диагностикой `VerifyHooksAtDataLoaded()` (`ControlCenter.cpp:366-409`), поэтому корректно чейнится с хуком `dmenu.dll+0x8F80` на `PollInputDevices+0x7B`.
 3. **Потенциальный UI-конфликт:** `dMenu` рисует ImGui напрямую без `RE::IMenu`, поэтому `ControlCenter::HasInteractiveUiOpen()` и `RE::UI` не знают об открытии `dMenu` — при одновременном открытии обоих окон возможен захват курсора/мыши обеими панелями.
 
@@ -78,8 +78,8 @@
 
 | Узел / файл | Релокация / структура | Верификация `1.5.97` vs `1.6.1170` | Статус |
 |---|---|---|---|
-| Сборка и хедеры | `../donors/CommonLibSSE-NG-alandtse` ([CMakeLists.txt:19](file:///D:/SKSE_dev/SkyrimPythonFramework/CMakeLists.txt#L19), [build.bat:19](file:///D:/SKSE_dev/SkyrimPythonFramework/build.bat#L19)) | `SKSE_SUPPORT_PATCH_SAFETY=OFF`, `COMMONLIB_ENABLE_IPO=OFF`, `SkyrimPythonFramework.dll`: `viEx=0x3`, `vi=0x1`. | **OK** |
-| Bootstrap + Core логгер | [BootstrapMain.cpp:56](file:///D:/SKSE_dev/SkyrimPythonFramework/src/Bootstrap/BootstrapMain.cpp#L56), [main.cpp:267](file:///D:/SKSE_dev/SkyrimPythonFramework/src/main.cpp#L267) | Оба используют `SKSE::InitInfo{ .log = false }`, дефолтный `spdlog` не перезатирается. | **OK** |
+| Сборка и хедеры | `../donors/CommonLibSSE-NG-alandtse` ([CMakeLists.txt:19](../CMakeLists.txt#L19), [build.bat:19](../build.bat#L19)) | `SKSE_SUPPORT_PATCH_SAFETY=OFF`, `COMMONLIB_ENABLE_IPO=OFF`, `SkyrimPythonFramework.dll`: `viEx=0x3`, `vi=0x1`. | **OK** |
+| Bootstrap + Core логгер | [BootstrapMain.cpp:56](../src/Bootstrap/BootstrapMain.cpp#L56), [main.cpp:267](../src/main.cpp#L267) | Оба используют `SKSE::InitInfo{ .log = false }`, дефолтный `spdlog` не перезатирается. | **OK** |
 | `CombatHook.cpp:44-48` | `RE::Character::VTABLE[0]` & `PlayerCharacter::VTABLE[0]`, слот `0x104` (`HandleHealthDamage`) | SE `0x627d50` vs AE `0x6b9950` — идентичные прологи, вызов `[rax+0x4c8]` и регистры `xmm2`. | **OK** |
 | `PapyrusEventHook.cpp:49-51` | `VTABLE_BSScript__Internal__VirtualMachine[0]` (`302434` / `252631`), слоты `0x24` (`SendEvent`) и `0x25` (`SendEventAll`) | `0x24`: `0x125a700` SE vs `0x14477f0` AE; `0x25`: `0x125aab0` SE vs `0x1447b40` AE (оба берут замок `[rcx+0x93a0]`). | **OK** |
 | `ControlCenter.cpp:319` | `RELOCATION_ID(75461, 77246), 0x9` (`BSGraphics::Renderer::End+0x9`) | SE `0xd6a2b9` (`E8 F2 04 5D 00`) vs AE `0xe44779` (`E8 92 39 6E 00`) — оба `CALL rel32`, проверены `Core::IsRelCallSite`. | **OK** |
