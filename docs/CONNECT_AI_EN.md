@@ -103,7 +103,7 @@ This needs Whisper, which is not part of the mod. AI Assistant tab, **Download a
 
 | Choice | Size | For |
 |---|---|---|
-| Quick | 68 MB | any computer; a phrase takes 2 to 3 s, it mishears words quite often |
+| Quick | 68 MB | any computer; a phrase takes 2 to 3 s, it sometimes mishears, above all rare words, names and a strong accent |
 | Accurate | 1.2 GB (about 3 GB free while it installs) | NVIDIA cards; a phrase takes about a second |
 
 Without the game: `python.exe server.py --voice-setup` (`quick` or `best` may follow), `--voice-check`, `--voice-remove` in `%LOCALAPPDATA%\TheElderPythonScrolls\ai` (its python is there too, in `python`).

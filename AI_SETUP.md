@@ -173,7 +173,7 @@ Offer them, do not push them.
 
 ### Talking to you by voice
 
-The player holds `]`, speaks and lets go: the words become text and come to you. It needs a version of SPF newer than 0.2.0 and Whisper, which is downloaded separately. First see whether this version has it:
+The player holds `]`, waits for `Listening`, speaks and lets go: the words become text and come to you. It needs a version of SPF newer than 0.2.0 and Whisper, which is downloaded separately. First see whether this version has it:
 
 ```powershell
 Test-Path "$ai\voice_setup.py"     # False: this version cannot do it yet, say so and go on
@@ -184,7 +184,7 @@ Test-Path "$ai\voice_setup.py"     # False: this version cannot do it yet, say s
 
    | Kind | For | Download | A phrase takes |
    |---|---|---|---|
-   | `quick` | any computer | 68 MB | about 2 s, but it mishears words quite often |
+   | `quick` | any computer | 68 MB | about 2 s, but it sometimes mishears, above all rare words, names and a strong accent |
    | `best` | NVIDIA cards only | 1.24 GB; 1.6 GB on the disk, about 3.1 GB free while it installs | about 1 s |
 
 3. **Install.** Always name the kind: without a word the command takes `best` by itself when there is an NVIDIA card. It shows no progress and `best` can take many minutes, so run it in the background or with a long time limit.
@@ -200,7 +200,7 @@ Test-Path "$ai\voice_setup.py"     # False: this version cannot do it yet, say s
 
    The answer looks like `Whisper (quick) works, 2.0 s. A microphone is connected and allowed.` This records nothing: it only shows that the program runs and that Windows sees and allows a microphone. A wav file after the command is recognised too.
 5. **What only the player can do:** allow the microphone in the Windows settings (*Privacy*, *Microphone*, also for desktop apps) and choose the right one as the default input in the sound settings.
-6. **Try it.** The game notices Whisper by itself. A save is loaded and you are allowed in the game: the player holds `]`, says a sentence (up to 29 s), lets go. You wait with `spf_wait`: it ends as soon as the words arrive. Answer with `spf_say`, `way` `voice`, in their language. Tell the player: an AI that has finished its turn does not hear them, the words wait for its next action in the game. For a long talk they write once: *"Stay in the game and wait for what I say."*
+6. **Try it.** The game notices Whisper by itself. A save is loaded and you are allowed in the game: the player holds `]`, waits for `Listening`, says a sentence (up to 29 s), lets go. If the words you get are odd or would do harm, ask before you act. You wait with `spf_wait`: it ends as soon as the words arrive. Answer with `spf_say`, `way` `voice`, in their language. Tell the player: an AI that has finished its turn does not hear them, the words wait for its next action in the game. For a long talk they write once: *"Stay in the game and wait for what I say."*
 
 The key is changed on the tab **Settings** (*Talk to the AI (hold)*), the switch is on the tab **AI Assistant**. `--voice-remove` takes Whisper off the disk again.
 
