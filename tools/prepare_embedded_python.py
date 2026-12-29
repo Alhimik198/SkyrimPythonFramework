@@ -74,6 +74,10 @@ def _extract_embed_archive(source: Path, dest_python_dir: Path) -> None:
         (dest_python_dir / exe).unlink(missing_ok=True)
 
 
+# The others in examples/ and python/examples/ are for developers: they take hotkeys.
+RELEASE_EXAMPLES = ("auto_heal", "starter_spells")
+
+
 def _copy_tree_clean(src: Path, dst: Path) -> None:
     if dst.exists():
         shutil.rmtree(dst)
@@ -109,9 +113,9 @@ def stage_spf_layout(
         for examples_dir in (root / "python" / "examples", root / "examples"):
             if not examples_dir.is_dir():
                 continue
-            for example in examples_dir.iterdir():
-                if example.is_dir() and (example / "spf_module.json").is_file():
-                    _copy_tree_clean(example, scripts_dir / example.name)
+            for name in RELEASE_EXAMPLES:
+                if (examples_dir / name / "spf_module.json").is_file():
+                    _copy_tree_clean(examples_dir / name, scripts_dir / name)
 
     has_dll = (python_dir / "python313.dll").is_file()
     has_pth = any(python_dir.glob("python*._pth"))

@@ -157,6 +157,19 @@ def get_object(form_id: int) -> PlaceableObject | None:
     return _measured(one) if one is not None else None
 
 
+_HUGE = 700.0  # units: 10 m
+_LARGE = {
+    *("arch", "barn", "boat", "bridge", "building", "castle", "cave", "cliff", "fort", "gate"),
+    *("hall", "house", "mill", "mountain", "palace", "pine", "platform", "rock", "roof", "ruin"),
+    *("ruins", "ship", "stable", "temple", "tent", "tower", "tree", "wall", "walls", "wreck"),
+}
+"""Who asks for one of these wants something large."""
+
+
+def _longest(one: PlaceableObject) -> float:
+    return max(one.size.x, one.size.y, one.size.z)
+
+
 def _is_good(one: PlaceableObject) -> bool:
     if one.marker or (one.scripted and one.kind in ("activator", "door", "item")):
         return False
@@ -229,7 +242,9 @@ def find_objects(
     """
     objects = _index()
     wishes = _wishes(words)
+    any_size = bool(kind or max_size or like)
     asked = {word for wish in wishes for word in wish}
+    any_size = any_size or bool(asked & _LARGE)
     pattern = objects.get(int(like)) if like else None
     if not wishes and pattern is None:
         return []
@@ -263,16 +278,19 @@ def find_objects(
         score -= 0.3 if one.scripted else 0.0
         score -= 1.5 if _OF_QUEST.match(one.editor_id) else 0.0
         score -= 0.01 * len(one.editor_id or one.name)
+        score -= 1.5 if not any_size and _longest(one) > _HUGE else 0.0
         key = (one.model.casefold(), one.kind)
         if key not in found or found[key][0] < score:
             found[key] = (score, one)
     best: list[PlaceableObject] = []
+    huge: list[PlaceableObject] = []  # "mead" is a bottle and not the hall of Sovngarde
     pool = max(4 * int(limit), 60 if max_size else 12)
     for _, one in sorted(found.values(), key=lambda pair: -pair[0])[:pool]:
         one = _measured(one)
-        longest = max(one.size.x, one.size.y, one.size.z)
+        longest = _longest(one)
         if longest >= 2 and not (max_size and longest > max_size):
-            best.append(replace(one, nearby=here.get(one.form_id, 0)))
+            row = huge if longest > _HUGE and not any_size else best
+            row.append(replace(one, nearby=here.get(one.form_id, 0)))
         if len(best) >= limit:
             break
-    return best
+    return [*best, *huge][: int(limit)]

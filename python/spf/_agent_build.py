@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 import spf
 from spf import _agent_tools as tools
+from spf import _build_clear as clearing
 from spf import _build_extras as extras
 from spf import _build_ring as rings
 from spf import _build_spots as spots
@@ -33,6 +34,8 @@ Action = Callable[["Link", Args], Awaitable[Reply]]
 _PLACES = ("on", "against", "near", "at", "look", "wall", "around")
 _SLOPE = spots.SLOPE
 _SIDES = ((30, 0), (-30, 0), (0, 30), (0, -30))
+_TOGETHER = 260.0  # things farther from each other get pictures of their own
+_PICTURES = 4  # pairs on one sheet
 _MORE = "Another `project` in spf_build_place now begins new work; this name opens this one again."
 _ASK = "Ask the player before spf_build_done keep or mod; change or undo what they do not like."
 
@@ -313,8 +316,14 @@ class _Plan:
                 )
                 return spots.flat(pose.foot, goal) + max(0.0, side / 2 + 5 - edge) * 4
 
+            choose = functools.partial(
+                spots.choose, rate=rate, taken=taken, around=None, ignore=[ref] if ref else []
+            )
+            ways = [usual, target.yaw, target.yaw + math.pi / 2]
+            if wish.yaw is not None or wish.face is not None:
+                ways = ways[:1]
             try:
-                spot = spots.choose(wish, level, usual, rate, taken, None, [ref] if ref else [])
+                spot = _first(choose, wish, level, ways)
             except NoRoom as exc:
                 top = f"the top is {spots.cm(*(2 * side for side in target.half))}"
                 if not number:
@@ -331,11 +340,14 @@ class _Plan:
         center, target = self._place_of(item["against"])
         if item.get("by") is not None:
             center, target = self._place_of(item["by"])
-        self._wall(item, Vec3(center.x, center.y, center.z + 2), 700.0 if target is None else 400.0)
+        reach = 700.0 if target is None else 400.0
+        self._wall(item, Vec3(center.x, center.y, center.z + 2), reach, target)
 
-    def _wall(self, item: Args, center: Vec3, reach: float) -> None:
+    def _wall(self, item: Args, center: Vec3, reach: float, target: Pose | None = None) -> None:
         wishes = _wishes(item, center, 3.0)
-        self._add(item, spots.along_wall(wishes, center, self.taken, self.around, reach))
+        found = spots.along_wall(wishes, center, self.taken, self.around, reach)
+        self._tell_distance(found, center, target)
+        self._add(item, found)
 
     def _ring(self, item: Args) -> None:
         center, target = self._place_of(item["around"])
@@ -355,8 +367,18 @@ class _Plan:
         wishes = _wishes(item, center, 8.0)
         up = float(item["height"]) * 0.7 if item.get("height") is not None else None
         reach = 700.0 if target is None else 400.0
-        found = spots.on_wall(wishes, center, self.taken, up, reach)
+        named = item["wall"] if target is not None else None
+        ref = tools._ref(named) if named is not None and self._planned(named) is None else 0
+        found = spots.on_wall(wishes, center, self.taken, up, reach, target, ref or PLAYER_FORM_ID)
+        self._tell_distance(found, center, target)
         self._add(item, found)
+
+    def _tell_distance(self, found: Sequence[Spot], center: Vec3, target: Pose | None) -> None:
+        pose = found[0].pose
+        away = spots.gap_between(pose, target) if target else spots.flat(pose.foot, center)
+        if away > 200:
+            name = target.thing.title if target else "the place you gave"
+            found[0].notes.append(f"this wall is {away / 70:.1f} m away from {name}")
 
     def _near(self, item: Args) -> None:
         center, target = self._place_of(item["near"])
@@ -451,6 +473,14 @@ class _Plan:
                 )
                 spot.notes.append(words)
             self._add(item, [spot])
+
+
+def _first(choose: Callable[..., Spot], wish: Wish, level: spots.Level, ways: list[float]) -> Spot:
+    """The place in the usual turn, or in another one when there is none."""
+    for way in ways[:-1]:
+        with contextlib.suppress(NoRoom):
+            return choose(wish, level, way)
+    return choose(wish, level, ways[-1])
 
 
 def _is_long(wish: spots.Wish) -> bool:
@@ -587,12 +617,8 @@ async def place(link: Link, args: Args) -> Reply:
         lines = [_line("-", spot.pose, spot.notes) for _, spot in plan.out]
         return tools._done("\n".join(["This is where they would stand:", *lines, *failed]))
     work.begin(str(args.get("project") or ""))
-    feet = [
-        replace(spot.pose.foot, z=spot.pose.foot.z + max(min(spot.pose.height / 2, 60.0) - 15, 0))
-        for _, spot in plan.out
-    ]
-    middle = min(feet, key=lambda at: max(spots.flat(at, other) for other in feet))
-    await _before(work, middle, max(spots.flat(middle, other) for other in feet))
+    feet = [_to_see(spot.pose) for _, spot in plan.out]
+    await _before_all(work, feet)
     wanted: dict[str, Thing | None] = {
         work.number(): _record(spot.pose, _extras(item, spot.pose), bool(item.get("wall")))
         for item, spot in plan.out
@@ -622,7 +648,8 @@ def _chosen(work: Work, args: Args) -> list[str]:
 
 
 def _listed(work: Work) -> str:
-    return ", ".join(f"w{n} {thing['name']}" for n, thing in work.things.items()) or "none"
+    words = ", ".join(f"w{n} {thing['name']}" for n, thing in work.things.items()) or "none"
+    return words + (f"; {len(work.hidden)} things of the game are cleared" if work.hidden else "")
 
 
 def _keeping_foot(pose: Pose, thing: catalog.PlaceableObject, yaw: float, scale: float) -> Pose:
@@ -649,6 +676,55 @@ def _moved(work: Work, ids: list[str], args: Args) -> list[Pose]:
     return [spot.pose for _, spot in plan.out]
 
 
+async def _clear(work: Work, args: Args) -> Reply:
+    """Hide things of the game, so that a table can be laid anew."""
+    on, named = args.get("on"), args.get("refs") or []
+    if on is None and not named:
+        raise ValueError("clear needs `on` (a table, a shelf) or `refs` (the things themselves)")
+    support = tools._ref(on) if on is not None else 0
+    ours = {thing["id"]: number for number, thing in work.things.items()}
+    placed = {
+        int(row.get("form_id") or 0): f"it is w{ours[key]}: use remove"
+        if key in ours
+        else "placed by the player or another work: ask them"
+        for key, row in work.rows().items()
+    }
+    refs = clearing.standing_on(support) if support else []
+    if support and not refs and not named:
+        return tools._done(f"Nothing stands on {_title(support)}.", False)
+    keep = [tools._ref(raw) for raw in args.get("except") or []]
+    items, stay = clearing.choose([*refs, *map(tools._ref, named)], placed, keep)
+    left = [f"These stay: {'; '.join(stay)}."] if stay else []
+    if not items:
+        return tools._done(" ".join(["Nothing can be cleared.", *left]), False)
+    if len(items) > clearing.MOST:
+        raise ValueError(f"these are {len(items)} things; clear at most {clearing.MOST} at once")
+    if args.get("dry"):
+        words = f"These would be hidden: {clearing.listed(items)}."
+        return tools._done(
+            " ".join([words, *left, "Leave some of them with `except`, or name others in `refs`."])
+        )
+    work.begin(str(args.get("project") or ""))
+    poses = [pose for item in items if (pose := spots.pose_of(item.ref)) is not None]
+    base = spots.pose_of(support) if support else None
+    await _before_all(work, [_to_see(pose) for pose in ([base] if base and not named else poses)])
+    step, refused = await work.hide(items)
+    hidden = [item for item in items if f"0x{item.ref:X}" in step["hid"]]
+    if not hidden:
+        return tools._done("Nothing was cleared. " + "; ".join(refused), False)
+    if refused:
+        left.append(f"Krypton refused: {'; '.join(refused)}.")
+    words = f"Step {step['step']} of the work {work.project!r}: hidden {clearing.listed(hidden)}."
+    return tools._done(
+        " ".join([words, *left, "Undo brings them back; keep and mod keep them hidden."])
+    )
+
+
+def _title(ref: int) -> str:
+    pose = spots.pose_of(ref)
+    return f"{pose.thing.title if pose else 'it'} 0x{ref:X}"
+
+
 @_building
 async def change(link: Link, args: Args) -> Reply:
     work = Work()
@@ -663,6 +739,8 @@ async def change(link: Link, args: Args) -> Reply:
         return tools._done(
             f"Step {last} is undone ({what}).{work.note} There are now: {_listed(work)}"
         )
+    if do == "clear":
+        return await _clear(work, args)
     if isinstance(args.get("where"), dict) and args["where"].get("look"):
         await _settle()
     where = args.get("where") if do == "move" else None
@@ -673,6 +751,7 @@ async def change(link: Link, args: Args) -> Reply:
         return tools._done(f"Removed.{work.note} There are now: {_listed(work)}")
     if do == "move":
         new = _moved(work, ids, args)
+        await _before_all(work, [_to_see(pose) for pose in new])
     elif do == "turn":
         if args.get("yaw") is None and args.get("face") is None:
             raise ValueError("turn needs `yaw` (degrees, 0 is north) or `face`")
@@ -689,7 +768,7 @@ async def change(link: Link, args: Args) -> Reply:
         thing = _thing(args.get("form_id"))
         new = [_keeping_foot(p, thing, p.yaw, p.scale) for p in old]
     else:
-        raise ValueError("`do` is one of: move, turn, scale, replace, remove, undo")
+        raise ValueError("`do` is one of: move, turn, scale, replace, remove, clear, undo")
     wanted: dict[str, Thing | None] = {}
     for number, pose in zip(ids, new, strict=True):
         old_one = work.things[number]
@@ -762,6 +841,38 @@ def _viewpoint(aim: Vec3, wide: float) -> Vec3 | None:
     return None if chosen is here else chosen
 
 
+def _to_see(pose: Pose) -> Vec3:
+    """The point of a thing at which a picture is aimed."""
+    foot = pose.foot
+    return replace(foot, z=foot.z + max(min(pose.height / 2, 60.0) - 15, 0))
+
+
+def _groups(points: Sequence[Vec3]) -> list[list[Vec3]]:
+    """Things that fit on one picture together, as few pictures as may be."""
+    groups = [[point] for point in points]
+    while len(groups) > 1:
+        wide, a, b = min(
+            (max(math.dist((p.x, p.y, p.z), (q.x, q.y, q.z)) for p in one for q in two), a, b)
+            for a, one in enumerate(groups)
+            for b, two in enumerate(groups[:a])
+        )
+        if wide > _TOGETHER and len(groups) <= _PICTURES:
+            break
+        groups[b] += groups.pop(a)
+    return groups
+
+
+async def _before_all(work: Work, points: Sequence[Vec3]) -> None:
+    """Pictures of before for every group of places; the last `show` has all of them."""
+    names = []
+    for group in _groups(points):
+        middle = min(group, key=lambda at: max(spots.flat(at, other) for other in group))
+        await _before(work, middle, max(spots.flat(middle, other) for other in group))
+        if (view := work.view_of(middle)) is not None:
+            names.append(view["name"])
+    work.data["seen"] = names
+
+
 async def _before(work: Work, at: Vec3, wide: float = 0.0) -> None:
     """A picture of the place as it was, from where the player can see it."""
     if work.view_of(at) is not None:
@@ -793,7 +904,9 @@ async def _show(work: Work) -> Reply:
         return tools._done("There is no picture of before for this place: go there first.", False)
     names = []
     eyes = await _own_eyes()
-    for view in views[-3:]:
+    last = [view for view in views if view["name"] in work.data.get("seen", [])]
+    others = [view for view in views if view not in last]
+    for view in [*others[len(others) - max(3 - len(last), 0) :], *last]:
         spf.set_position(PLAYER_FORM_ID, *view["pos"])
         await sleep(0.5, pause_in_menus=False)
         at = view["at"]
@@ -827,6 +940,7 @@ async def done(link: Link, args: Args) -> Reply:
         return await _show(work)
     if what == "drop":
         mod = work.data["mod"]
+        hidden = len(work.hidden)
         count, gone = work.drop()
         note = f" The mod {mod!r} stays on the disk: the player can remove it." if mod else ""
         if not gone:
@@ -835,11 +949,12 @@ async def done(link: Link, args: Args) -> Reply:
                 "player switches the mod off and restarts."
             )
         return tools._done(
-            f"All {count} things are gone, with their lights, sounds and effects.{work.note}{note}"
+            f"All {count} things are gone, with their lights, sounds and effects."
+            f"{f' What was cleared is back ({hidden}).' if hidden else ''}{work.note}{note}"
         )
     if what not in ("keep", "mod"):
         raise ValueError("`what` is one of: show, keep, mod, drop, open")
-    if not work.things:
+    if not work.things and not work.hidden:
         raise ValueError("there is nothing to keep; `drop` ends the work")
     if what == "keep":
         warnings = work.keep()

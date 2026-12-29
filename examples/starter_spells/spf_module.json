@@ -1,0 +1,11 @@
+{
+  "id": "starter_spells",
+  "name": "Starter Spells",
+  "version": "0.1.0",
+  "entry": "main.py",
+  "enabled": false,
+  "description": "Starter kit: basic spells + Soul Trap, basic shouts (learned and unlocked), soul gems of every size, 10000 gold (gems/gold once per save).",
+  "category": "Gameplay",
+  "trust_level": "standard",
+  "reloadable": true
+}

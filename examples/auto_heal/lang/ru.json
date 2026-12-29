@@ -1,0 +1,8 @@
+{
+  "Auto Heal": "Автолечение",
+  "Automatically heals the player to 100% when Health drops below the configured threshold (default 50%).": "Лечит вас полностью, когда здоровье падает ниже заданного порога.",
+  "Enable Auto Heal": "Лечить автоматически",
+  "Heal Below HP (%)": "Лечить, когда здоровья меньше, %",
+  "Cooldown (sec)": "Перерыв между лечениями, с",
+  "Show Heal Notification": "Сообщать о лечении"
+}

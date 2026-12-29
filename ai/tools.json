@@ -343,7 +343,7 @@
   {
    "name": "spf_build_change",
    "title": "Change what was placed",
-   "description": "Change things placed by spf_build_place, never those of the player or the game. `undo` takes back a whole step.",
+   "description": "Change things placed by spf_build_place, never those of the player. `clear` hides things of the game, so that a table can be laid anew. `undo` takes back a whole step.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -356,6 +356,7 @@
        "scale",
        "replace",
        "remove",
+       "clear",
        "undo"
       ]
      },
@@ -372,6 +373,41 @@
      "step": {
       "type": "integer",
       "description": "Instead of ids: all things of this step. For undo: which one, the last by default"
+     },
+     "on": {
+      "type": [
+       "integer",
+       "string"
+      ],
+      "description": "For clear: hide all that stands on this thing of the game (table, counter, shelf). Never quest things, full containers, doors, people or what the player placed: the answer tells what stays"
+     },
+     "refs": {
+      "type": "array",
+      "items": {
+       "type": [
+        "integer",
+        "string"
+       ]
+      },
+      "description": "For clear: hide these things of the game, alone or besides `on`: numbers from the picture, FormIDs, names"
+     },
+     "except": {
+      "type": "array",
+      "items": {
+       "type": [
+        "integer",
+        "string"
+       ]
+      },
+      "description": "For clear with `on`: leave these there"
+     },
+     "dry": {
+      "type": "boolean",
+      "description": "For clear: only tell what would be hidden"
+     },
+     "project": {
+      "type": "string",
+      "description": "For clear as the first step of a new work: the name of the project"
      },
      "where": {
       "type": "object",

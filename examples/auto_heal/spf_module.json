@@ -1,0 +1,11 @@
+{
+  "id": "auto_heal",
+  "name": "Auto Heal",
+  "version": "0.1.0",
+  "entry": "main.py",
+  "trust_level": "standard",
+  "enabled": false,
+  "reloadable": true,
+  "description": "Automatically heals the player to 100% when Health drops below the configured threshold (default 50%).",
+  "category": "Gameplay"
+}

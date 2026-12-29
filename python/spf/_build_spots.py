@@ -23,6 +23,7 @@ from spf.types import PLAYER_FORM_ID, Vec3
 
 BODY = 45.0  # a person gets through a gap of this width
 SLOPE = 16.0  # outdoors a thing may sink so deep into the ground, or hang so high at one end
+_CLOSE = 3.0  # the usual gap between things on a table
 _TRIES = 6  # places that are looked at closely
 _DOOR, _FURNITURE = 29, 40
 
@@ -218,7 +219,11 @@ def room_words(level: Level, wish: Wish, taken: Sequence[Pose] = ()) -> str:
     asked = sorted((size.x * wish.scale, size.y * wish.scale))
     words = f"largest free place {cm(*room)}, asked {cm(*asked)}"
     if room[0] >= asked[0] and room[1] >= asked[1]:
-        words += ", so it may fit when turned (`yaw`)"
+        turned = wish.yaw is not None or wish.face is not None
+        if turned and asked[1] > 1.2 * asked[0]:
+            words += ", so it may fit when turned (leave out `yaw` and `face`)"
+        else:
+            words += ", which is too tight between the things there"
     return words
 
 
@@ -682,6 +687,11 @@ def choose(
         return choose(
             wish, level, usual_yaw, rate, taken, around, ignore, reachable_from, grown=0.0
         )
+    if not closer and 0.5 < wish.gap <= _CLOSE:  # rather close together than not at all
+        close = replace(wish, gap=0.5)
+        return choose(
+            close, level, usual_yaw, rate, taken, around, ignore, reachable_from, grown=0.0
+        )
     if not closer:
         reason = why_not(level, rated[0][1], taken, wish.gap) if rated else ""
         why_words = "; ".join(filter(None, (reason, room_words(level, wish, taken))))
@@ -799,18 +809,50 @@ def _back_of(thing: PlaceableObject) -> tuple[float, bool]:
     return (math.pi / 2 if ahead > 0 else -math.pi / 2), known
 
 
+FAR = 300.0  # a wall farther from a thing is not "its" wall
+
+
 def on_wall(
-    wishes: Sequence[Wish], center: Vec3, taken: Sequence[Pose], up: float | None, reach: float
+    wishes: Sequence[Wish],
+    center: Vec3,
+    taken: Sequence[Pose],
+    up: float | None,
+    reach: float,
+    target: Pose | None = None,
+    origin: int = PLAYER_FORM_ID,
 ) -> list[Spot]:
-    """Side by side on a wall, their middle `up` above the floor, where the wall is plain."""
+    """Side by side on a wall, their middle `up` above the floor, where the wall is plain. Near to
+    `target`, and over what hangs there already only when there is no other place."""
     until = time.monotonic() + 6.0
     runs = [0.0]
+    decor = Decor(origin)
+    over: list[Spot] = []
+    far: list[tuple[float, Vec3]] = []
     for start in [center, *_other_places(center, reach)]:
         for wall in walls_near(start, reach)[:16]:
-            if found := _hung_at(wishes, wall, taken, up, runs):
-                return found
+            found, covers = _hung_at(wishes, wall, taken, up, runs, decor)
+            if found:
+                away = min(
+                    gap_between(s.pose, target) if target else flat(s.pose.foot, center) - 100
+                    for s in found
+                )
+                if away > FAR:
+                    far.append((away, found[0].pose.foot))
+                elif not covers:
+                    return found
+                else:
+                    over = over or found
             if time.monotonic() > until:
                 break
+    if over:
+        return over
+    if far:
+        away, at = min(far, key=lambda one: one[0])
+        raise NoRoom(
+            f"no wall within {FAR / 70:.0f} m has a free place; the nearest one is "
+            f"{away / 70:.1f} m away: give `wall` '{at.x:.0f}, {at.y:.0f}, {center.z:.0f}' to use "
+            "it, or another `height` or a smaller thing"
+        )
     asked = sum(_hung_size(w)[0] + w.gap for w in wishes)
     tall = max(w.thing.size.z * w.scale for w in wishes)
     raise NoRoom(
@@ -818,6 +860,45 @@ def on_wall(
         f"{cm(max(runs))}, asked {asked / 0.7:.0f} cm wide, {tall / 0.7:.0f} cm high); "
         "give another `height` (cm above the floor), a smaller thing or a point at another wall"
     )
+
+
+class Decor:
+    """What hangs on the walls already, also what no ray meets."""
+
+    def __init__(self, origin: int) -> None:
+        refs = get_references_in_range(origin, 1000.0, 256) or []
+        self.refs = [(ref.form_id, ref.pos) for ref in refs if not ref.is_actor]
+
+    def under(self, pose: Pose, yaw: float) -> list[str]:
+        """What a thing would cover on a wall into which `yaw` looks."""
+        frame, foot = _Frame(pose.foot, yaw), pose.foot
+        wide = _along(pose, yaw)
+        out = []
+        for ref, at in self.refs:
+            ahead, right, up = frame.of(at)
+            if abs(ahead) > 45 or abs(right) > wide + 60 or not -80 < up < pose.height + 80:
+                continue
+            other = pose_of(ref)
+            if other is None or other.thing.marker:
+                continue
+            size = other.thing.size
+            ahead, right, up = frame.of(other.foot)
+            if (
+                2 < max(size.x, size.y, size.z) * other.scale < 200
+                and abs(ahead) < 35
+                and abs(right) < wide + _along(other, yaw) - 2
+                and other.foot.z + other.height > foot.z + 2
+                and other.foot.z < foot.z + pose.height - 2
+            ):
+                out.append(f"{other.thing.title} 0x{ref:X}")
+        return out
+
+
+def _along(pose: Pose, yaw: float) -> float:
+    """Half of the width of a thing along a wall into which `yaw` looks."""
+    ahead, right = pose.half
+    turn = pose.yaw - yaw
+    return ahead * abs(math.sin(turn)) + right * abs(math.cos(turn))
 
 
 def _hung_size(wish: Wish) -> tuple[float, float, float]:
@@ -828,8 +909,15 @@ def _hung_size(wish: Wish) -> tuple[float, float, float]:
 
 
 def _hung_at(
-    wishes: Sequence[Wish], wall: Wall, taken: Sequence[Pose], up: float | None, runs: list[float]
-) -> list[Spot]:
+    wishes: Sequence[Wish],
+    wall: Wall,
+    taken: Sequence[Pose],
+    up: float | None,
+    runs: list[float],
+    decor: Decor,
+) -> tuple[list[Spot], bool]:
+    """Places on this wall, and whether they cover something that hangs there."""
+    over: list[Spot] = []
     fronts = [_back_of(w.thing) for w in wishes]
     sizes = [_hung_size(wish) for wish in wishes]
     frame = _Frame(wall.foot, wall.yaw)
@@ -874,9 +962,20 @@ def _hung_at(
                 break
             words = "which side is its front is not known: look at the picture, else turn it"
             out.append(Spot(pose, [] if known else [words]))
-        if len(out) == len(wishes):
-            return out
-    return []
+        if len(out) < len(wishes):
+            continue
+        covered = [decor.under(spot.pose, wall.yaw) for spot in out]
+        if not any(covered):
+            return out, False
+        if not over:
+            over = out
+            for spot, names in zip(out, covered, strict=True):
+                if names:
+                    spot.notes.append(
+                        f"it covers what hangs there: {', '.join(names[:4])} (move it, or hide "
+                        "them: spf_build_change clear with `refs`)"
+                    )
+    return over, bool(over)
 
 
 def _is_same(one: Wall, other: Wall) -> bool:

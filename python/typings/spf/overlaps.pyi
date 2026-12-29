@@ -6,16 +6,7 @@ from dataclasses import dataclass
 from spf.observe import _point
 from spf.space import _Frame, _label
 from spf.types import Vec3
-
-__all__ = [
-    "Overlap",
-    "body_overlaps",
-    "find_overlaps",
-    "highlight",
-    "highlight_off",
-    "overlaps_near",
-    "show_overlaps",
-]
+__all__ = ['Overlap', 'body_overlaps', 'find_overlaps', 'highlight', 'highlight_off', 'overlaps_near', 'show_overlaps']
 COLORS: dict[str, tuple[float, float, float]] = ...
 
 @dataclass(frozen=True, slots=True)
@@ -32,40 +23,33 @@ class Overlap:
     high: Vec3
     twins: bool
 
-    def __str__(self) -> str: ...
+    def __str__(self) -> str:
+        ...
 
-def _ask(
-    ref: int,
-    center: Sequence[float],
-    radius: float,
-    capsules: list[list[float]],
-    ignore: list[int],
-    min_depth: float,
-    parts: Sequence[str] = (),
-) -> list[Overlap] | None: ...
-def find_overlaps(ref_id: int, min_depth: float = 2.0) -> list[Overlap] | None: ...
-def overlaps_near(
-    place: int | Sequence[float] | Vec3,
-    radius: float = 300.0,
-    *,
-    min_depth: float = 7.0,
-    min_share: float = 0.34,
-) -> list[Overlap] | None: ...
-def _upright(ahead: float, back: float) -> tuple[_Limb, ...]: ...
+def _ask(ref: int, center: Sequence[float], radius: float, capsules: list[list[float]], ignore: list[int], min_depth: float, parts: Sequence[str]=()) -> list[Overlap] | None:
+    ...
 
+def find_overlaps(ref_id: int, min_depth: float=2.0) -> list[Overlap] | None:
+    ...
+
+def overlaps_near(place: int | Sequence[float] | Vec3, radius: float=300.0, *, min_depth: float=7.0, min_share: float=0.34) -> list[Overlap] | None:
+    ...
+
+def _upright(ahead: float, back: float) -> tuple[_Limb, ...]:
+    ...
 _BODIES: dict[str, tuple[_Limb, ...]] = ...
 
-def body_overlaps(
-    place: int | Sequence[float] | Vec3,
-    yaw: float = 0.0,
-    pose: str = "stand",
-    *,
-    min_depth: float = 2.0,
-    ignore: Iterable[int] = (),
-) -> list[Overlap] | None: ...
-def _color(color: str | Sequence[float]) -> list[float]: ...
-def highlight(
-    refs: int | Iterable[int], color: str | Sequence[float] = "yellow", seconds: float = 10.0
-) -> bool: ...
-def highlight_off() -> None: ...
-def show_overlaps(found: Iterable[Overlap], seconds: float = 15.0) -> None: ...
+def body_overlaps(place: int | Sequence[float] | Vec3, yaw: float=0.0, pose: str='stand', *, min_depth: float=2.0, ignore: Iterable[int]=()) -> list[Overlap] | None:
+    ...
+
+def _color(color: str | Sequence[float]) -> list[float]:
+    ...
+
+def highlight(refs: int | Iterable[int], color: str | Sequence[float]='yellow', seconds: float=10.0) -> bool:
+    ...
+
+def highlight_off() -> None:
+    ...
+
+def show_overlaps(found: Iterable[Overlap], seconds: float=15.0) -> None:
+    ...

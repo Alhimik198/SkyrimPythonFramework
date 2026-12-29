@@ -233,8 +233,7 @@ def test_typings_examples_and_staging_tool(tmp_path) -> None:
     assert (staged_py / "Lib" / "os.pyc").is_file()
     assert not list(staged_py.glob("*.zip")) and not (staged_py / "python.exe").exists()
     modules_dir = out_spf.parent.parent.parent / "PythonScripts"
-    assert (modules_dir / "hello_player" / "main.py").is_file()
-    assert (modules_dir / "last_stand_mechanic" / "main.py").is_file()
+    assert {d.name for d in modules_dir.iterdir()} == {"auto_heal", "starter_spells"}
 
 
 def test_alarms_are_raised_by_the_criminal() -> None:

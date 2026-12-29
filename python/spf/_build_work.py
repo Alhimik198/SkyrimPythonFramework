@@ -6,16 +6,19 @@ after a restart. Krypton holds the things themselves.
 
 from __future__ import annotations
 
+import contextlib
 import math
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator, Sequence
 from typing import Any
 
+from spf import _build_clear as clearing
 from spf import _build_extras as extras
 from spf import _krypton as krypton
 from spf._player_view import until
 from spf.actor_ai import get_ref_details
 from spf.api import get_player
 from spf.storage import get_global_storage
+from spf.tasks import sleep
 from spf.types import Vec3
 
 Thing = dict[str, Any]  # form, name, pos, yaw (degrees), scale, light, sound, vfx, id
@@ -67,7 +70,7 @@ class Work:
     def begin(self, name: str) -> None:
         """Take a project for this work. One that was not made here belongs to the player."""
         if self.project and name and name.casefold() != self.project.casefold():
-            if not self.data["saved"] and self.things:
+            if not self.data["saved"] and (self.things or self.hidden):
                 raise ValueError(
                     f"the work {self.project!r} is not saved: keep, mod or drop it first "
                     "(spf_build_done), or go on without `project`"
@@ -97,6 +100,11 @@ class Work:
     @property
     def things(self) -> dict[str, Thing]:
         return self.data["things"]  # type: ignore[no-any-return]
+
+    @property
+    def hidden(self) -> dict[str, dict[str, Any]]:
+        """Things of the game that were cleared away, by their FormID in hex."""
+        return self.data.setdefault("hidden", {})  # type: ignore[no-any-return]
 
     def rows(self) -> dict[str, dict[str, Any]]:
         """What Krypton knows, by its ids."""
@@ -197,6 +205,64 @@ class Work:
             if any(new.get(kind) for kind in extras.KINDS):
                 await self.dress(number)
 
+    # -- Things of the game --------------------------------------------------------------------
+
+    @contextlib.contextmanager
+    def _panel(self) -> Iterator[None]:
+        """Some orders of Krypton need its panel; it is closed again."""
+        was_open = bool(krypton.order("state")["panel"])
+        if not was_open:
+            krypton.order("panel", open=True)
+        try:
+            yield
+        finally:
+            if not was_open:
+                krypton.order("panel", open=False, discard=True)
+
+    async def hide(self, items: Sequence[clearing.Item]) -> tuple[dict[str, Any], list[str]]:
+        """One step: clear things of the game away. Also in words which ones Krypton refused."""
+        hid: list[str] = []
+        refused = []
+        step = {"step": len(self.data["steps"]) + 1, "what": "cleared", "before": {}, "hid": hid}
+        with self._panel():
+            for item in items:
+                try:
+                    krypton.order("edit", do="delete", form_id=item.ref)
+                except krypton.KryptonError as exc:
+                    refused.append(f"{item}: {exc}")
+                    continue
+                hid.append(f"0x{item.ref:X}")
+                self.hidden[hid[-1]] = {"name": item.name, "place": item.place}
+                await sleep(0.02, pause_in_menus=False)
+        if hid:
+            step["what"] = f"cleared {len(hid)}"
+            self.data["steps"].append(step)
+            self.data["saved"] = False
+            self.data["edits"] = True
+            self.save()
+        return step, refused
+
+    def _bring_back(self, keys: Iterable[str]) -> None:
+        """Show cleared things again; all of them must be loaded, else nothing is done."""
+        keys = [key for key in keys if key in self.hidden]
+        far = [self.hidden[key] for key in keys if get_ref_details(int(key, 16)) is None]
+        if far:
+            places = "; ".join(sorted({one["place"] for one in far if one["place"]}))
+            raise ValueError(
+                "nothing was changed: the place of the cleared things is not loaded. Go there "
+                f"first{f': {places}' if places else ''}"
+            )
+        if not keys:
+            return
+        with self._panel():
+            for key in keys:
+                try:
+                    krypton.order("edit", do="restore", form_id=int(key, 16))
+                except krypton.KryptonError as exc:
+                    if exc.code != "not_ours":  # the player has brought it back already
+                        raise
+                del self.hidden[key]
+
     def number(self) -> str:
         self.data["next"] += 1
         return str(self.data["next"] - 1)
@@ -214,6 +280,7 @@ class Work:
         if later:
             raise ValueError(f"step {later[-1]} changed the same things later: undo that one first")
         self._reach(step["before"])
+        self._bring_back(step.get("hid", ()))
         self.data["saved"] = False
         await self._apply(step["before"])
         step["undone"] = True
@@ -225,6 +292,7 @@ class Work:
         loaded, so the project stays, empty, until the mod is off (see `sweep`)."""
         self.check()
         self._reach(dict.fromkeys(self.things))
+        self._bring_back(list(self.hidden))
         count = len(self.things)
         for number in list(self.things):
             self._take(self.things.pop(number))
@@ -232,7 +300,7 @@ class Work:
         gone = self.project not in self.ours() or self._delete(self.project)
         if not gone:
             krypton.order("build", do="use_set", name=self.project, format="json")
-            krypton.order("build", do="save")  # else the things are back after a restart
+            self._write()  # else the things are back after a restart
             self._store.set("empty", [*self._store.get("empty", []), self.project])
         self.clear()
         return count, gone
@@ -253,6 +321,10 @@ class Work:
         if empty:
             self._store.set("empty", [p for p in empty if p in self.ours() and not self._delete(p)])
 
+    def _write(self) -> dict[str, Any]:
+        """Save the set; with the things of the game that were cleared away, if there were any."""
+        return krypton.order("build", do="save", world_edits=self.data.get("edits") or None)
+
     def keep(self) -> list[str]:
         """Write the project. Only what was placed from here goes into it."""
         known = [s["name"] for s in krypton.order("build", do="sets")["sets"]]
@@ -260,7 +332,7 @@ class Work:
             raise ValueError(f"a project {self.project!r} has appeared that is not from here")
         do = "use_set" if self.project in known else "new_set"
         krypton.order("build", do=do, name=self.project, format="json")
-        done = krypton.order("build", do="save")
+        done = self._write()
         if not done["ok"]:
             raise ValueError(f"Krypton did not save it: {done['problem']}")
         if self.project not in self.ours():
@@ -304,18 +376,12 @@ class Work:
             raise ValueError(
                 f"thing {number} is not in the world yet, so it got no light, sound or effect"
             )
-        was_open = bool(krypton.order("state")["panel"])
-        if not was_open:
-            krypton.order("panel", open=True)
-        try:
+        with self._panel():
             for kind in extras.KINDS:
                 if items := extras.items(thing, kind):
                     rule = {"kind": kind, "form_id": ref, "scope": "ref"}
                     krypton.order("rule", do="preview", params={"items": items}, **rule)
                     krypton.order("rule", do="save", **rule)
-        finally:
-            if not was_open:
-                krypton.order("panel", open=False, discard=True)
 
     # -- The place for pictures ----------------------------------------------------------------
 

@@ -19,6 +19,18 @@ from tools.prepare_embedded_python import download_embed, stage_spf_layout
 
 VERSION = "0.1.3"
 LICENSE_FILES = ("LICENSE", "THIRD_PARTY_NOTICES.md")
+# For people; the AI has its own copy of the manual in ai/docs.
+DOCS = (
+    "API_REFERENCE.md",
+    "CHANGELOG.md",
+    "CONNECT_AI.md",
+    "CONNECT_AI_EN.md",
+    "PAPYRUS.md",
+    "PAPYRUS_EN.md",
+    "PAPYRUS_EXTENDERS.md",
+    "SCRIPTING_GUIDE.md",
+    "SCRIPTING_GUIDE_EN.md",
+)
 
 
 def _repo_root() -> Path:
@@ -54,7 +66,6 @@ def deploy_to_mo2_mod(
     python_home: str | None = None,
     scripts_dir: str | None = None,
     use_vfs_scripts_dir: bool = False,
-    disable_combat_examples: bool = True,
 ) -> dict[str, object]:
     """Deploy staged SPF artifacts into a live MO2 mod folder cleanly."""
     mod_dir = Path(mod_dir)
@@ -117,6 +128,9 @@ def deploy_to_mo2_mod(
     if (src_spf / "skills").is_dir():
         shutil.copytree(src_spf / "skills", dst_spf / "skills", dirs_exist_ok=True)
 
+    if (src_spf / "docs").is_dir():
+        shutil.copytree(src_spf / "docs", dst_spf / "docs", dirs_exist_ok=True)
+
     src_python = src_spf / "python"
     if src_python.is_dir():
         shutil.copytree(src_python, dst_spf / "python", dirs_exist_ok=True)
@@ -124,18 +138,9 @@ def deploy_to_mo2_mod(
     src_scripts = stage_dir / "PythonScripts"
     if src_scripts.is_dir():
         for entry in src_scripts.iterdir():
-            if entry.is_dir():
-                shutil.copytree(entry, dst_scripts / entry.name, dirs_exist_ok=True)
-
-    if disable_combat_examples:
-        for mod_name in ("last_stand_mechanic", "combat_ward_mechanic"):
-            manifest_file = dst_scripts / mod_name / "spf_module.json"
-            if manifest_file.is_file():
-                data = json.loads(manifest_file.read_text(encoding="utf-8"))
-                data["enabled"] = False
-                manifest_file.write_text(
-                    json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-                )
+            # One that is there may be switched on or changed by the user.
+            if entry.is_dir() and not (dst_scripts / entry.name).exists():
+                shutil.copytree(entry, dst_scripts / entry.name)
 
     src_psc = stage_dir / "Source" / "Scripts" / "SPF_Bridge.psc"
     if src_psc.is_file():
@@ -209,13 +214,17 @@ def build_release_package(
     for name in LICENSE_FILES:
         if (root / name).is_file():
             shutil.copy2(root / name, spf_dir / name)
+    (spf_dir / "docs").mkdir(exist_ok=True)
+    for name in DOCS:
+        if (root / "docs" / name).is_file():
+            shutil.copy2(root / "docs" / name, spf_dir / "docs" / name)
     if (root / "lang").is_dir():
         shutil.copytree(root / "lang", spf_dir / "lang", dirs_exist_ok=True)
-    # Examples ship disabled (except the harmless greeting): installing SPF as a dependency
+    # Examples ship disabled: installing SPF as a dependency
     # must not change gameplay. Users enable them in the Control Center or the manifest.
     for manifest_file in (stage_dir / "PythonScripts").glob("*/spf_module.json"):
         data = json.loads(manifest_file.read_text(encoding="utf-8"))
-        if data.get("id") != "hello_player" and data.get("enabled", True):
+        if data.get("enabled", True):
             data["enabled"] = False
             manifest_file.write_text(
                 json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
@@ -351,11 +360,6 @@ def main(argv: list[str] | None = None) -> int:
         help="Leave scripts_dir empty on deploy (use Data/ VFS path instead of MO2 real path)",
     )
     parser.add_argument(
-        "--enable-all-examples",
-        action="store_true",
-        help="Keep combat example mechanics enabled during MO2 deploy",
-    )
-    parser.add_argument(
         "--source",
         action="store_true",
         help="Also write the source archive (git archive of HEAD) next to the release zip",
@@ -381,7 +385,6 @@ def main(argv: list[str] | None = None) -> int:
             python_home=args.python_home,
             scripts_dir=args.scripts_dir,
             use_vfs_scripts_dir=args.use_vfs_scripts_dir,
-            disable_combat_examples=not args.enable_all_examples,
         )
         for k, v in deploy_info.items():
             print(f"{k}: {v}")

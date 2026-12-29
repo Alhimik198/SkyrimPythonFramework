@@ -97,6 +97,9 @@ class FakeKrypton:
         self.version = "1.16.3"
         self.details: dict[int, dict] = {}  # of the backend
         self.loaded = False  # the plugin of an exported mod
+        self.hidden: list[int] = []
+        self.players: set[int] = set()  # what the player has changed
+        self.edits_saved = False
 
     def __call__(self, plugin, command, args_json):
         args = json.loads(args_json)
@@ -142,8 +145,20 @@ class FakeKrypton:
         if do in ("new_set", "use_set"):
             self.target = args["name"]
         if do == "save":
+            self.edits_saved = bool(args.get("world_edits"))
             self.projects = list(dict.fromkeys([*self.projects, self.target]))
             return {"ok": True, "problem": None, "warnings": []}
+        return {}
+
+    def edit(self, args):
+        form = args["form_id"]
+        if form in self.players:
+            raise ValueError("players: the player has moved it")
+        if args["do"] == "delete":
+            assert self.panel
+            self.hidden.append(form)
+        else:
+            self.hidden.remove(form)
         return {}
 
     def project(self, args):
@@ -198,6 +213,7 @@ def game(isolated_spf_runtime, monkeypatch):
         return True
 
     monkeypatch.setattr(_agent_build, "sleep", nothing)
+    monkeypatch.setattr(_build_work, "sleep", nothing)
     monkeypatch.setattr(_agent_build, "_before", nothing)
     mock.room, mock.krypton = room, krypton
     yield mock
@@ -562,3 +578,127 @@ def test_dry_and_without_krypton(game) -> None:
         reply = ask(tool, **args)
         assert not reply.ok and "Krypton" in reply.text
     assert ask("find", what="barrel").ok
+
+
+def _on_table(game, form, base, at=(0.0, 100.0), z=50.0, **more) -> None:
+    pos = {"x": at[0], "y": at[1], "z": z}
+    zero = {"x": 0.0, "y": 0.0, "z": 0.0}
+    known = {"form_id": form, "base_form_id": base, "pos": pos, "is_3d_loaded": True}
+    game.ref_details[form] = {**known, "angle": zero, "scale": 1.0, **more}
+    kept = [ref for ref in _nearby(game) if ref["form_id"] != form]
+    game.near = [*kept, {**known, "is_actor": False}]
+
+
+def _nearby(game) -> list[dict]:
+    return getattr(game, "near", [])
+
+
+@pytest.fixture
+def laid(game, monkeypatch):
+    """A table with a mug, a bottle on a plate, a quest thing and something the player dropped."""
+    game.ref_details[TABLE_REF]["is_3d_loaded"] = True
+    _on_table(game, 0x910, MUG, (-30.0, 100.0))
+    _on_table(game, 0x911, CANDLE, (-30.0, 100.0), 60.0)  # stands on the mug
+    _on_table(game, 0x912, MUG, (0.0, 100.0), has_quest_object=True)
+    _on_table(game, 0xFF000912, MUG, (15.0, 100.0))
+    _on_table(game, 0x913, BARREL, (30.0, 100.0))
+    _on_table(game, 0x914, MUG, (0.0, 100.0), 0.0)  # under the table
+    _on_table(game, 0x915, MUG, (150.0, 100.0))
+    game.room.boxes.append((0x910, (-34, 96, 50), (-26, 104, 60)))
+    monkeypatch.setattr(game, "get_references_in_range", lambda *a, **k: _nearby(game))
+    game.get_inventory = lambda form, limit=256: [{"form_id": 1, "count": 1}]
+    return game
+
+
+def test_a_table_is_cleared_and_laid_again(laid) -> None:
+    dry = ask("change", do="clear", on=hex(TABLE_REF), dry=True)
+    assert dry.ok and "0x910" in dry.text and "0x911" in dry.text, dry.text
+    assert not laid.krypton.hidden and not _build_work.Work().project
+    reply = ask("change", do="clear", on=hex(TABLE_REF), project="Fresh")
+    assert reply.ok and set(laid.krypton.hidden) == {0x910, 0x911}, reply.text
+    for words in ("quest", "dropped", "contents"):
+        assert words in reply.text
+    assert "0x914" not in reply.text and "0x915" not in reply.text
+    assert laid.krypton.said[-1] == ("panel", {"open": False, "discard": True})
+    assert ask("done", what="keep").ok and laid.krypton.edits_saved
+    assert ask("change", do="undo").ok and not laid.krypton.hidden
+    laid.krypton.edits_saved = False
+    ask("place", items=[{"form_id": MUG, "at": "-150, 0, 0"}])
+    assert ask("done", what="keep").ok and laid.krypton.edits_saved  # the undo has to be written
+
+
+def test_named_things_are_cleared_and_come_back_with_drop(laid) -> None:
+    reply = ask("change", do="clear", on=hex(TABLE_REF), **{"except": ["0x911"]}, project="Some")
+    assert reply.ok and set(laid.krypton.hidden) == {0x910}
+    assert ask("change", do="clear", refs=["0x915"]).ok and len(laid.krypton.hidden) == 2
+    assert "2 things of the game" in ask("done", what="open").text
+    gone = laid.ref_details.pop(0x915)
+    assert "Go there first" in ask("done", what="drop").text and len(laid.krypton.hidden) == 2
+    laid.ref_details[0x915] = gone
+    assert "cleared is back (2)" in ask("done", what="drop").text
+    assert not laid.krypton.hidden
+    assert not ask("change", do="clear").ok
+
+
+def test_what_krypton_refuses_stays(laid) -> None:
+    laid.krypton.players = {0x910}
+    reply = ask("change", do="clear", on=hex(TABLE_REF))
+    assert reply.ok and "refused" in reply.text and set(laid.krypton.hidden) == {0x911}
+
+
+def test_a_wall_far_from_the_thing_is_not_its_wall(game, monkeypatch) -> None:
+    table = _build_spots.pose_of(TABLE_REF)
+    assert table is not None
+    monkeypatch.setattr(_build_spots, "FAR", 60.0)
+    reply = ask("place", items=[{"form_id": PICTURE, "wall": hex(TABLE_REF)}])
+    assert not reply.ok and "m away: give `wall`" in reply.text, reply.text
+    monkeypatch.setattr(_build_spots, "FAR", 300.0)
+    assert ask("place", items=[{"form_id": PICTURE, "wall": hex(TABLE_REF)}]).ok
+
+
+def test_what_hangs_on_a_wall_is_not_covered(laid) -> None:
+    items = [{"form_id": PICTURE, "wall": "-200, 0, 0", "height": 200}]
+    (plain,) = [placed() for _ in [ask("place", items=items)]][0]
+    ask("change", do="undo")
+    _on_table(laid, 0x920, MUG, (-296.0, plain.foot.y), 135.0)
+    assert "BUT" not in ask("place", items=items).text
+    assert abs(placed()[-1].foot.y - plain.foot.y) >= 32
+    ask("change", do="undo")
+    for n in range(41):  # everywhere, on all walls
+        _on_table(laid, 0xA00 + n, MUG, (-296.0, -400 + 20 * n), 135.0)
+        _on_table(laid, 0xA40 + n, MUG, (296.0, -400 + 20 * n), 135.0)
+        _on_table(laid, 0xA80 + n, MUG, (-400 + 20 * n, 296.0), 135.0)
+        _on_table(laid, 0xAC0 + n, MUG, (-400 + 20 * n, -296.0), 135.0)
+    reply = ask("place", items=items)
+    assert reply.ok and "covers what hangs there: MugStatic01 0x" in reply.text, reply.text
+
+
+def test_a_tight_place_is_taken_and_a_square_is_not_told_to_turn(game) -> None:
+    game.room.boxes += [
+        (0x902, (-60, 70, 50), (-6, 130, 60)),
+        (0x903, (6, 70, 50), (60, 130, 60)),
+    ]
+    reply = ask("place", items=[{"form_id": MUG, "count": 4, "on": hex(TABLE_REF)}])
+    assert reply.ok, reply.text  # 60 long: four of 8 with their usual gaps
+    mug = catalog.get_object(MUG)
+    assert mug is not None
+    level, _ = _build_spots.top_of(TABLE_REF)
+    words = _build_spots.room_words(level, _build_spots.Wish(mug, yaw=0.0))
+    assert "turned" not in words
+
+
+def test_huge_things_come_last(game) -> None:
+    hall = row(0xB0, 34, "", "SOVMeadHall02", (-5000, -2500, 0, 5000, 2500, 4000))
+    keg = row(0xB1, 34, "", "MeadBarrelLongName01", (-20, -20, 0, 20, 20, 40))
+    game.placeable = [*ROWS, hall, keg]
+    catalog._Index.objects, catalog._Index.measured = {}, set()
+    assert [one.form_id for one in catalog.find_objects("mead")] == [0xB1, 0xB0]
+    assert catalog.find_objects("mead hall")[0].form_id == 0xB0
+
+
+def test_things_far_apart_get_pictures_of_their_own() -> None:
+    near = [Vec3(0, 0, 0), Vec3(50, 0, 0), Vec3(100, 50, 0)]
+    groups = _agent_build._groups([*near, Vec3(700, 0, 0)])
+    assert sorted(map(len, groups)) == [1, 3]
+    many = [Vec3(1000.0 * n, 0, 0) for n in range(7)]
+    assert len(_agent_build._groups(many)) == _agent_build._PICTURES

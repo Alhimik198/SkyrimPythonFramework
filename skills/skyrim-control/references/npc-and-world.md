@@ -69,6 +69,8 @@ With the mod Krypton: find the thing (`spf_build_find`, English words too, bette
 - Outdoors things may sink a little into sloping ground, and rows follow it piece by piece. "Out of the row" and refusals name the reason: too steep, or what stands there. Several pieces of a fence `near` something make a row across the way to it; `row` turns it.
 - Big furniture goes `against` a wall; do not fall back to `at` in the middle of a room when a wall is full, say so instead.
 - After `keep` or `mod` another `project` name begins new work; `open` goes back to an old one.
+- To lay a table anew, first `spf_build_change` `do: "clear"`, `on:` the table (`dry: true` lists what would go, `except` leaves some, `refs` names single things, also on a wall). Then place the new things. Undo brings the old ones back.
+- `wall` takes the nearest wall with free room, up to about 4 m away. Read the distance in the answer: for another wall give a point before it.
 - Look at `spf_build_done show` (before and after) and judge by eye: right numbers can still look silly.
 - A refusal says what is wrong ("only 2 of 3 have room: the top is 171x86 cm, largest free place 81x56 cm, asked 57x57 cm"): look for a thing of that `size`, or change the number, the thing or the place, do not repeat.
 - A circle: `around` a thing, a point or `#1`, with `count` and maybe `radius` (units, from the middle). Fronts look to the middle, logs lie with the long side to it.

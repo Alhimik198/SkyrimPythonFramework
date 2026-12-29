@@ -13,7 +13,7 @@ def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> Non
     (fake_repo / "data" / "Source" / "Scripts").mkdir(parents=True)
     (fake_repo / "python" / "spf").mkdir(parents=True)
     (fake_repo / "python" / "examples" / "demo").mkdir(parents=True)
-    (fake_repo / "python" / "examples" / "last_stand_mechanic").mkdir(parents=True)
+    (fake_repo / "python" / "examples" / "auto_heal").mkdir(parents=True)
 
     (fake_repo / "build" / "Release" / "SkyrimPythonFramework.dll").write_bytes(b"PROXY_DLL")
     (
@@ -29,10 +29,13 @@ def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> Non
         '__version__ = "0.1.3"\n', encoding="utf-8"
     )
     (fake_repo / "python" / "examples" / "demo" / "main.py").write_text("x = 1\n", encoding="utf-8")
-    (fake_repo / "python" / "examples" / "last_stand_mechanic" / "spf_module.json").write_text(
-        json.dumps({"id": "last_stand_mechanic", "enabled": True}), encoding="utf-8"
+    (fake_repo / "python" / "examples" / "auto_heal" / "spf_module.json").write_text(
+        json.dumps({"id": "auto_heal", "enabled": True}), encoding="utf-8"
     )
 
+    (fake_repo / "docs").mkdir()
+    (fake_repo / "docs" / "CONNECT_AI_EN.md").write_text("connect", encoding="utf-8")
+    (fake_repo / "docs" / "JOURNEY.md").write_text("a diary", encoding="utf-8")
     (fake_repo / "LICENSE").write_text("GPL", encoding="utf-8")
     (fake_repo / "THIRD_PARTY_NOTICES.md").write_text("notices", encoding="utf-8")
 
@@ -64,6 +67,9 @@ def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> Non
         shipped = set(zf.namelist())
         assert "SKSE/Plugins/SkyrimPythonFramework/LICENSE" in shipped
         assert "SKSE/Plugins/SkyrimPythonFramework/THIRD_PARTY_NOTICES.md" in shipped
+        docs = "SKSE/Plugins/SkyrimPythonFramework/docs/"
+        assert {n for n in shipped if n.startswith(docs)} == {docs + "CONNECT_AI_EN.md"}
+        assert not any("PythonScripts/demo" in n for n in shipped)
         names = set(zf.namelist())
         assert "SKSE/Plugins/SkyrimPythonFramework.dll" in names
         assert "SKSE/Plugins/SkyrimPythonFramework/SkyrimPythonFrameworkCore.dll" in names
@@ -81,7 +87,6 @@ def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> Non
         tmp_path / "dist" / "TheElderPythonScrolls-0.1.3",
         mo2_mod,
         python_home=r"C:\Users\Test\Python313",
-        disable_combat_examples=True,
     )
     assert deploy_res["meta_ini_created"] is True
     assert (custom_dir / "main.py").is_file()
@@ -89,8 +94,6 @@ def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> Non
         mo2_mod / "SKSE" / "Plugins" / "SkyrimPythonFramework.ini"
     ).read_text(encoding="utf-8")
     ls_manifest = json.loads(
-        (mo2_mod / "PythonScripts" / "last_stand_mechanic" / "spf_module.json").read_text(
-            encoding="utf-8"
-        )
+        (mo2_mod / "PythonScripts" / "auto_heal" / "spf_module.json").read_text(encoding="utf-8")
     )
     assert ls_manifest["enabled"] is False
