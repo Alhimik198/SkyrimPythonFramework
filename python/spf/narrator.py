@@ -1,4 +1,4 @@
-"""A voice that belongs to nobody in the world: a line on the screen, said aloud by Windows."""
+"""A voice that belongs to nobody in the world: a line on the screen, said aloud."""
 
 from __future__ import annotations
 
@@ -10,9 +10,10 @@ import time
 import wave
 from dataclasses import dataclass
 from os import PathLike
+from pathlib import Path
 from typing import Any
 
-from spf import _undo
+from spf import _undo, _voice_programs
 from spf._backend import get_backend
 from spf.subtitles import time_to_read
 from spf.tasks import sleep, spawn_task
@@ -39,7 +40,10 @@ _line_quiet = False  # silence that belongs to the line being said
 
 @dataclass(frozen=True, slots=True)
 class Voice:
-    """A voice of Windows. `language` is like "en-US"; `usual`: the one chosen in Windows."""
+    """A voice of Windows, or of a program that the player has added (its id begins "program:").
+
+    `language` is like "en-US", empty when it reads any; `usual`: the one chosen in Windows.
+    """
 
     id: str
     name: str
@@ -49,8 +53,26 @@ class Voice:
 
 def voices() -> list[Voice]:
     """The voices of this computer. More of them: Windows settings, Time and language, Speech."""
+    added = [Voice(v.id, v.name, v.language) for v in _voice_programs.found()]
+    return _windows_voices() + added
+
+
+def _windows_voices() -> list[Voice]:
     look = getattr(get_backend(), "speech_voices", None)
     return [Voice(*row) for row in look()] if look is not None else []
+
+
+async def _by_program(text: str, wanted: str, volume: float) -> Path | None:
+    """The line in the voice of a program; None when a voice of Windows has to say it."""
+    if any(wanted.casefold() in voice.name.casefold() for voice in _windows_voices()):
+        return None
+    voice = _voice_programs.pick(wanted)
+    if voice is None:
+        return None
+    path = await _voice_programs.program.say(voice, text)
+    if path is not None:
+        _voice_programs.set_volume(path, volume)
+    return path
 
 
 def _pick(text: str, wanted: str) -> Voice | None:
@@ -63,7 +85,7 @@ def _pick(text: str, wanted: str) -> Voice | None:
             return 9 if code in _OTHER_LETTERS else (0 if voice.usual else 1 + (code != "en"))
         return able.index(code) if code in able else 9
 
-    fit = [voice for voice in voices() if rank(voice) < 9]
+    fit = [voice for voice in _windows_voices() if rank(voice) < 9]
     key = wanted.casefold()
     for voice in fit:
         if key and (voice.id == wanted or key in voice.name.casefold()):
@@ -186,7 +208,8 @@ async def narrate(
     """Say a line in the name of `who`, who need not be in the world: aloud and as a subtitle.
 
     `voice`: True takes a voice of Windows that reads the language of the text, a name ("Mark")
-    prefers that one, False shows the text alone. `volume` 0 to 1, `rate` -10 to 10. `sound` plays
+    prefers that one, False shows the text alone. A voice of an added program that is not ready
+    or fails gives way to one of Windows. `volume` 0 to 1, `rate` -10 to 10. `sound` plays
     a wav file of yours instead (at its own volume). The line stays while it is said, at least
     `seconds`. Under a menu it becomes a plate. A new line ends the one before.
     `quiet`: NPCs are silent meanwhile. With `wait` it returns when the line is over.
@@ -201,6 +224,14 @@ async def narrate(
     mine = _line
     _hush()
     length, spoken = 0.0, 0
+    made: Path | None = None
+    if sound is None and isinstance(voice, str) and voice and volume > 0:
+        made = await _by_program(text, voice, volume)
+        if mine != _line:  # another line, or stop_narration, came meanwhile
+            if made is not None:
+                made.unlink(missing_ok=True)
+            return False
+        sound = made
     if sound is not None:
         length = _play(str(sound))
     elif voice is not False and volume > 0:
@@ -238,6 +269,9 @@ async def narrate(
             if newest:
                 _hush()
                 _end_line_quiet()
+            if made is not None:
+                with contextlib.suppress(OSError):
+                    made.unlink(missing_ok=True)
         return aloud
 
     if wait:

@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from spf import _voice_programs
 from spf._agent_access import Access
 from spf._agent_chat import Chat
 from spf._backend import get_backend
@@ -415,6 +416,8 @@ class Link:
             **self.access.options,
             "voice_name": self.access.voice_name,
             "voice_volume": self.access.voice_volume,
+            "voices": [{"id": v.id, "name": v.name} for v in _voice_programs.found()],
+            "voice_state": _voice_programs.program.state(),
             "now": now,
             "last_client": self._last_client,
             "last_ago": min(round(time.monotonic() - self._last_call), 9999)
@@ -476,6 +479,8 @@ class Link:
         elif action == "option":
             name, value = str(at.get("name", "")), bool(at.get("value"))
             self.access.set_option(name, value)
+            if name in ("enabled", "voice") and not value:
+                _voice_programs.program.stop()
             if name == "enabled" and not value:
                 self.end_all("the player turned the assistant off")
         elif action == "voice":
@@ -493,6 +498,11 @@ class Link:
             task_runner.spawn(self.speak(text, "AI"), owner=OWNER, name="ai.voice")
         elif name == "voice_name":
             self.access.voice_name = str(value)
+            chosen = _voice_programs.pick(self.access.voice_name)
+            if chosen is None:
+                _voice_programs.program.stop()
+            else:  # a large model: let it load before the first line
+                _voice_programs.program.warm(chosen)
         elif name == "voice_volume":
             self.access.voice_volume = min(max(int(value), 0), 100)
         self.access.save()

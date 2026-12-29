@@ -11,6 +11,7 @@
 - **Talk to your AI.** Hold `]`, speak, let go: the words become text and go to the AI, in any language, and it is told to answer in the same one, aloud. Recognition runs on this computer with Whisper, which one button of the AI Assistant tab downloads: a quick one for any computer (68 MB) or an accurate one for NVIDIA cards (1.2 GB). The key is changed on the Settings tab; `]`, `[`, `;` and other such keys can now be chosen for every hotkey.
 - A script written by the AI (`spf_script`) starts once. Before, it was started again three seconds later, in the middle of what it was doing.
 - `player.go` with a small `reach` counts as arrived when nobody could stand nearer, up to 50 units, instead of "no way".
+- **Voices of your own program.** A generator of speech in `%LOCALAPPDATA%\TheElderPythonScrolls\voices\<name>` with a `voices.json` puts its voices into the list of the AI Assistant tab and `spf.voices()`. While it is not ready, or fails, a voice of Windows speaks. SPF brings no such program.
 
 ## [0.2.0] - 2026-12-29 — The Elder Python Scrolls
 - **Skills with one button.** "Install the skills" on the AI Assistant tab puts them where Claude Code, Codex and Cursor look for them, and updates them later; a zip for Claude Desktop is beside it.

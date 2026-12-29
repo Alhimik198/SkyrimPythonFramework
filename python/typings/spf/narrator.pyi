@@ -9,8 +9,9 @@ import time
 import wave
 from dataclasses import dataclass
 from os import PathLike
+from pathlib import Path
 from typing import Any
-from spf import _undo
+from spf import _undo, _voice_programs
 from spf.subtitles import time_to_read
 from spf.tasks import sleep, spawn_task
 
@@ -29,6 +30,8 @@ class Voice:
     usual: bool = ...
 
 def voices() -> list[Voice]: ...
+def _windows_voices() -> list[Voice]: ...
+async def _by_program(text: str, wanted: str, volume: float) -> Path | None: ...
 def _pick(text: str, wanted: str) -> Voice | None: ...
 def _covered() -> str: ...
 

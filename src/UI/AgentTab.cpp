@@ -78,10 +78,23 @@ namespace SPF::UI::AgentTab
 			const auto voices = Engine::Speech::Voices(false);
 			const auto chosen = std::ranges::find(voices, name, &Engine::Speech::Voice::id);
 			G::SetNextItemWidth(Style::Em(22.0f));
-			if (G::BeginCombo(T("Voice"), chosen != voices.end() ? chosen->name.c_str() : T("By the language of the text"))) {
-				if (G::Selectable(T("By the language of the text"), chosen == voices.end())) send("voice_name", "");
+			const auto added = a_state.value("voices", json::array());  // of programs that the player has put into the folder
+			std::string title = chosen != voices.end() ? chosen->name : T("By the language of the text");
+			bool        program = false;
+			for (const auto& v : added) {
+				if (Str(v, "id") == name) {
+					title = Str(v, "name");
+					program = true;
+				}
+			}
+			if (G::BeginCombo(T("Voice"), title.c_str())) {
+				if (G::Selectable(T("By the language of the text"), chosen == voices.end() && !program)) send("voice_name", "");
 				for (const auto& v : voices) {
 					if (G::Selectable(std::format("{}##{}", v.name, v.id).c_str(), v.id == name)) send("voice_name", v.id);
+				}
+				for (const auto& v : added) {
+					const auto id = Str(v, "id");
+					if (G::Selectable(std::format("{}##{}", Str(v, "name"), id).c_str(), id == name)) send("voice_name", id);
 				}
 				G::EndCombo();
 			}
@@ -92,6 +105,8 @@ namespace SPF::UI::AgentTab
 			if (G::SliderInt(T("Volume"), &volume, 0, 100, "%d%%")) send("voice_volume", volume);
 			G::SameLine();
 			if (G::Button(T("Listen"))) send("try", true);
+			if (const auto said = Str(a_state, "voice_state"); program && said == "...") G::TextColored(kWait, "%s", T("The voice is getting ready; until then a voice of Windows speaks"));
+			else if (program && !said.empty()) G::TextColored(kBad, "%s: %s", T("The voice program does not work; a voice of Windows speaks"), said.c_str());
 			G::EndDisabled();
 		}
 

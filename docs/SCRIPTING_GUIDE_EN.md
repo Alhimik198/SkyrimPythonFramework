@@ -1489,6 +1489,18 @@ A subtitle under any name and a voice of Windows: no network, nothing to install
 - The volume of the game does not change the voice: it goes past the sound of the game.
 - `quiet_npcs` lasts ten minutes at most. The settings of the player come back by themselves: with time, with your module, with another save, and while the journal with the settings is open.
 
+**Voices of your own program.** Any generator of speech can be added: a folder `%LOCALAPPDATA%\TheElderPythonScrolls\voices\<name>` with a `voices.json`. Its voices appear in `spf.voices()` and in the list of the AI Assistant tab.
+
+```json
+{"name": "My voices", "command": ["python", "speak.py"],
+ "voices": [{"id": "anna", "name": "Anna", "language": "en"}]}
+```
+
+The program reads one JSON line per thing to say from its standard input, `{"text", "voice", "file"}`, and writes a 16-bit wav to `file` (if it cannot: the reason to `file` + `.txt`). An empty `text` means "get ready with this voice", answered by an empty `.txt`. It must end when its input is closed.
+- SPF runs `command` with the rights of the game: add only what you trust. SPF brings no programs and no voices; a copy of somebody's voice needs their consent.
+- While the program gets ready, is busy, takes over 8 s or fails, a voice of Windows says the line. So the first line in a new voice usually comes from Windows.
+- One program runs at a time; another voice chosen on the tab ends it.
+
 ### A question to the player
 
 `spf.ask` shows the game's own message box with buttons and waits for the answer:

@@ -408,7 +408,7 @@
 
 ## `spf.narrator`
 
-- **class `Voice`** — A voice of Windows. `language` is like "en-US"; `usual`: the one chosen in Windows.
+- **class `Voice`** — A voice of Windows, or of a program that the player has added (its id begins "program:").
 - `narrate(text: 'str', who: 'str' = '', *, voice: 'str | bool' = True, volume: 'float' = 1.0, rate: 'int' = 0, sound: 'str | PathLike[str] | None' = None, seconds: 'float' = 0.0, quiet: 'bool' = False, color: 'str' = '#D9A441', wait: 'bool' = True) -> 'bool'` — Say a line in the name of `who`, who need not be in the world: aloud and as a subtitle.
 - `quiet_npcs(seconds: 'float' = 60.0) -> 'bool'` — Take the voices and the subtitles of all NPCs away for a while; 0 gives them back.
 - `stop_narration() -> 'None'` — End the line that is being said.
