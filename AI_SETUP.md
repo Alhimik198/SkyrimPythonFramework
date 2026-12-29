@@ -31,7 +31,7 @@ Ask the player these things in one message, and look up yourself whatever you ca
 - **Which folder is the game in?** You need the folder with `SkyrimSE.exe`. The registry and Steam can point to another copy, so show the path you found and let the player confirm it.
 - **How do they install mods:** Mod Organizer 2, Vortex or by hand? For Mod Organizer you need its folder `mods`. For a portable copy it is beside `ModOrganizer.exe`; otherwise look at `base_directory` in `%LOCALAPPDATA%\ModOrganizer\<name>\ModOrganizer.ini`.
 - **Which AI programs** should be connected: you alone, or others too?
-- **Do they want extras:** a voice for the AI, building by words? See step 8.
+- **Do they want extras:** talking to the AI by voice, a voice for the AI, building by words? See step 8.
 
 ```powershell
 $game = "C:\path\to\Skyrim Special Edition"        # confirmed by the player
@@ -158,6 +158,7 @@ It works for Claude Code, Codex and Cursor, and keeps a copy of skills the playe
 |---|---|
 | `Shift+F5` | the menu of SPF: scripts, AI Assistant, settings |
 | `Shift+F6` | a small window to write to you without leaving the game |
+| hold `]` | speaks to you, when Whisper is installed (step 8) |
 | any movement key | stops you and gives control back |
 
 Offer to set `bAlwaysActive=1` in the section `[General]` of `Skyrim.ini` (in `Documents\My Games\Skyrim Special Edition`; Mod Organizer keeps its own copy in the profile). Without it the game stands still while the player is in your window.
@@ -169,6 +170,41 @@ Offer them, do not push them.
 - **A voice for you.** Newer versions than 0.2.0 can say lines aloud with the voices of Windows: `Shift+F5`, tab **AI Assistant**. More voices: Windows settings, *Time & language*, *Speech*. If the tab has no such setting, the player's version is older.
 - **Building by words** ("put a candle on the counter") needs the separate mod Krypton. If it is not there, `spf_build_find` says so. Everything else works without it.
 - **Example scripts** Auto Heal and Starter Spells are in the archive, switched off. The player turns them on in the menu, on the tab **Scripts**.
+
+### Talking to you by voice
+
+The player holds `]`, speaks and lets go: the words become text and come to you. It needs a version of SPF newer than 0.2.0 and Whisper, which is downloaded separately. First see whether this version has it:
+
+```powershell
+Test-Path "$ai\voice_setup.py"     # False: this version cannot do it yet, say so and go on
+```
+
+1. **Tell the player before you ask for their yes:** the sound is recognised on their own computer and the recording is deleted at once. The microphone is open only while the key is held. The **text** goes to the connected AI, so usually to the cloud of its maker, like everything they write to it.
+2. **Let them choose.** Look at the graphics card with `(Get-CimInstance Win32_VideoController).Name`.
+
+   | Kind | For | Download | A phrase takes |
+   |---|---|---|---|
+   | `quick` | any computer | 68 MB | about 2 s, but it mishears words quite often |
+   | `best` | NVIDIA cards only | 1.24 GB; 1.6 GB on the disk, about 3.1 GB free while it installs | about 1 s |
+
+3. **Install.** Always name the kind: without a word the command takes `best` by itself when there is an NVIDIA card. It shows no progress and `best` can take many minutes, so run it in the background or with a long time limit.
+
+   ```powershell
+   & "$ai\python\python.exe" "$ai\server.py" --voice-setup quick     # or: best
+   ```
+4. **Check.**
+
+   ```powershell
+   & "$ai\python\python.exe" "$ai\server.py" --voice-check
+   ```
+
+   The answer looks like `Whisper (quick) works, 2.0 s. A microphone is connected and allowed.` This records nothing: it only shows that the program runs and that Windows sees and allows a microphone. A wav file after the command is recognised too.
+5. **What only the player can do:** allow the microphone in the Windows settings (*Privacy*, *Microphone*, also for desktop apps) and choose the right one as the default input in the sound settings.
+6. **Try it.** The game notices Whisper by itself. A save is loaded and you are allowed in the game: the player holds `]`, says a sentence (up to 29 s), lets go. You wait with `spf_wait`: it ends as soon as the words arrive. Answer with `spf_say`, `way` `voice`, in their language. Tell the player: an AI that has finished its turn does not hear them, the words wait for its next action in the game. For a long talk they write once: *"Stay in the game and wait for what I say."*
+
+The key is changed on the tab **Settings** (*Talk to the AI (hold)*), the switch is on the tab **AI Assistant**. `--voice-remove` takes Whisper off the disk again.
+
+**Done when** `--voice-check` says that Whisper works and that a microphone is allowed, and a sentence of the player has reached you.
 
 ## Step 9. Tell the player what you did
 
@@ -199,13 +235,18 @@ Get-Content "$logs\skse64.log" -Encoding UTF8 | Select-String "Python"
 | `Waiting for the player's permission` | a save must be loaded; or `Shift+F5`, tab **AI Assistant**, button **Allow** |
 | You have no `spf_*` tools | the AI program was not restarted, or it reads another file of settings: `--apps` |
 | `Busy` | another AI is playing. The player presses **Stop** on the tab **AI Assistant** |
+| `No microphone is connected or enabled in Windows.` or `Windows does not let programs use the microphone...` | step 8, *What only the player can do* |
+| `Whisper was not installed: ...` | no network, too little space or a damaged file. What was half loaded is removed: just run it again |
+| `The best kind needs an NVIDIA card: take quick.` | run `--voice-setup quick` |
+| In the game: `Nothing was heard. Is this the right microphone?` | another microphone is the default one in Windows, or it is muted |
+| In the game: `No words were understood.` | speak a little longer and closer; with an NVIDIA card offer `best` |
 | The game crashed | the newest `crash-*.log` in the same folder names the plugin. Do not blame SPF, or clear it, without reading it |
 
 Still stuck: tell the player plainly what works, what does not and what you tried, and offer https://github.com/Alhimik198/SkyrimPythonFramework/issues . Show them the text before anything is sent: logs contain the name of their Windows user.
 
 ## Take it out again
 
-`--disconnect claude-code` (or `codex`, `cursor`) removes the server from a program; Claude Desktop removes it in its list of extensions. The skills are the folders `skyrim-control` and `skyrim-mod-testing` in the program's folder of skills. Then the player switches the mod off, and the folder `%LOCALAPPDATA%\TheElderPythonScrolls` can go. Scripts may have stored data in saves: SPF does not need them, and without SPF they do nothing.
+`--disconnect claude-code` (or `codex`, `cursor`) removes the server from a program; Claude Desktop removes it in its list of extensions. The skills are the folders `skyrim-control` and `skyrim-mod-testing` in the program's folder of skills. `--voice-remove` deletes Whisper. Then the player switches the mod off, and the folder `%LOCALAPPDATA%\TheElderPythonScrolls` can go. Scripts may have stored data in saves: SPF does not need them, and without SPF they do nothing.
 
 ## Read more
 
