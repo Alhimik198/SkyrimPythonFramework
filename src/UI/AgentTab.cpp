@@ -2,6 +2,7 @@
 
 #include "Engine/EventBridge.h"
 #include "Runtime/AgentSetup.h"
+#include "UI/AgentChat.h"
 #include "UI/Localization.h"
 #include "UI/SmfGui.h"
 #include "UI/Style.h"
@@ -59,6 +60,10 @@ namespace SPF::UI::AgentTab
 			Option(a_state, "hud", T("Sign on the screen"), T("Shows what the AI does while it plays."));
 			G::SameLine();
 			Option(a_state, "interrupt", T("My movement keys stop it"), T("Press a movement key and control is yours again."));
+			G::SameLine();
+			const auto key = AgentChat::Key();
+			Option(a_state, "chat", std::format("{} ({})###chat", T("Window for writing to the AI"), ControlCenter::FormatHotkeyCombo(key.vk, key.shift, key.ctrl, key.alt)).c_str(),
+				T("A small window over the game. Change its key on the Settings tab."));
 		}
 
 		void DrawPrograms(const json& a_state)
@@ -186,6 +191,7 @@ namespace SPF::UI::AgentTab
 	{
 		auto state = json::parse(a_json, nullptr, false);
 		if (!state.is_object()) return;
+		AgentChat::SetState(state);
 		std::scoped_lock lk(g_lock);
 		g_state = std::move(state);
 	}

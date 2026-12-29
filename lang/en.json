@@ -10,6 +10,7 @@
     "0x%08X | %-24s | %.0fu | %s": "0x%08X | %-24s | %.0fu | %s",
     "[%s, gen %llu]": "[%s, gen %llu]",
     "A mod cannot have this name. Do without the signs < > : \" / \\ | ? * and a dot at the end.": "A mod cannot have this name. Do without the signs < > : \" / \\ | ? * and a dot at the end.",
+    "A small window over the game. Change its key on the Settings tab.": "A small window over the game. Change its key on the Settings tab.",
     "Access": "Access",
     "Action": "Action",
     "Actions: %d, failed: %d": "Actions: %d, failed: %d",
@@ -212,8 +213,10 @@
     "warn": "warn",
     "Warnings": "Warnings",
     "What this module logged, the events it received and its errors": "What this module logged, the events it received and its errors",
+    "Window for writing to the AI": "Window for writing to the AI",
     "Without a group": "Without a group",
     "Working...": "Working...",
+    "Write to the AI": "Write to the AI",
     "Yes": "Yes"
   }
 }

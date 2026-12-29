@@ -17,7 +17,7 @@ from typing import Any
 
 from spf._backend import get_backend
 
-OPTIONS = ("enabled", "hud", "interrupt")
+OPTIONS = ("enabled", "hud", "interrupt", "chat")
 _TITLES = {
     "claude-code": "Claude Code",
     "claude-ai": "Claude Desktop",

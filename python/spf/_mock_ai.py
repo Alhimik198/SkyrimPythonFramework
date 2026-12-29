@@ -30,6 +30,7 @@ class InMemoryAiMixin:
         self.held_look = 0
         self.own_move_ago = -1.0
         self.agent_state = "{}"
+        self.player_lines: list[str] = []
         self.module_texts = "{}"
         self.control_center = (False, "")
         self.menu_language = "en"
@@ -139,6 +140,10 @@ class InMemoryAiMixin:
 
     def player_own_move_ago(self) -> float:
         return self.own_move_ago
+
+    def take_player_lines(self) -> list[str]:
+        lines, self.player_lines = self.player_lines, []
+        return lines
 
     def publish_module_texts(self, texts_json: str) -> None:
         self.module_texts = texts_json

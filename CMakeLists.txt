@@ -115,6 +115,7 @@ set(CORE_SOURCES
     src/Runtime/PythonLoader.cpp
     src/Runtime/PythonRuntime.cpp
     src/Runtime/RuntimeTelemetry.cpp
+    src/UI/AgentChat.cpp
     src/UI/AgentTab.cpp
     src/UI/ControlCenter.cpp
     src/UI/Localization.cpp

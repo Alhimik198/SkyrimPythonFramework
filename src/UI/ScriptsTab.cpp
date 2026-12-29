@@ -5,6 +5,7 @@
 #include "Runtime/AgentSetup.h"
 #include "Runtime/PythonRuntime.h"
 #include "Runtime/RuntimeTelemetry.h"
+#include "UI/AgentChat.h"
 #include "UI/ControlCenter.h"
 #include "UI/Localization.h"
 #include "UI/ScriptEditor.h"
@@ -82,6 +83,7 @@ namespace SPF::UI
 	{
 		const auto cfg = Core::ConfigManager::GetSingleton()->Get();
 		int        count = cfg.uiEnabled && cfg.uiToggleVk == a_vk && cfg.uiToggleShift == a_shift && cfg.uiToggleCtrl == a_ctrl && cfg.uiToggleAlt == a_alt;
+		count += AgentChat::Available() && AgentChat::Key() == HotkeyChoice{ a_vk, a_shift, a_ctrl, a_alt };
 		for (const auto& hk : ListRegisteredHotkeys()) count += hk.MatchesKey(a_vk, a_shift, a_ctrl, a_alt);
 		return count;
 	}
@@ -594,6 +596,16 @@ namespace SPF::UI
 				const auto ini = config->ReadIniOnly();
 				config->SetUiToggle(ini.uiToggleVk, ini.uiToggleShift, ini.uiToggleCtrl, ini.uiToggleAlt, false);
 			}
+			G::EndPopup();
+		}
+		const auto chat = AgentChat::Key();
+		FormLabel(T("Write to the AI"), right);
+		if (G::Button((FormatHotkeyCombo(chat.vk, chat.shift, chat.ctrl, chat.alt) + "###chat").c_str())) {
+			choice = chat;
+			G::OpenPopup("spf_chat");
+		}
+		if (G::BeginPopup("spf_chat")) {
+			if (const int done = DrawHotkeyPicker(choice, chat)) AgentChat::SetKey(done == 1 ? choice : AgentChat::DefaultKey());
 			G::EndPopup();
 		}
 		for (const auto& mod : Runtime::RuntimeTelemetry::GetSingleton()->GetModules()) {

@@ -463,6 +463,9 @@ async def wait(link: Link, args: Args) -> Reply:
 
 async def say(link: Link, args: Args) -> Reply:
     text = str(args["text"])[:400]
+    me = next((j for j in link.jobs.values() if j.args is args), None)
+    if me is not None:
+        link.chat.say(me.client, text)
     try:
         seconds = min(max(float(args.get("seconds", 8)), 2.0), 30.0)
         note = {"text": text, "seconds": seconds, "color": "#FFD27A"}

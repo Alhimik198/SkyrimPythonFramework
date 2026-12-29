@@ -8,6 +8,7 @@
 #include "Engine/ProjectileWatcher.h"
 #include "Engine/Question.h"
 #include "Engine/Subtitles.h"
+#include "UI/AgentChat.h"
 #include "UI/AgentTab.h"
 #include "UI/ControlCenter.h"
 #include "UI/Localization.h"
@@ -467,6 +468,7 @@ namespace SPF::UI
 
 	void ControlCenter::SetOpen(bool a_open)
 	{
+		if (a_open) AgentChat::SetOpen(false);
 		panelOpen_.store(a_open, std::memory_order_release);
 		pendingWheel_.store(0.0f, std::memory_order_release);
 	}
@@ -478,11 +480,17 @@ namespace SPF::UI
 
 	bool ControlCenter::HasInteractiveUiOpen() const noexcept
 	{
-		return draw_.load(std::memory_order_acquire) && (IsOpen() || CustomUiManager::GetSingleton()->HasAnyVisibleInteractiveWindow());
+		return draw_.load(std::memory_order_acquire) && (IsOpen() || AgentChat::IsOpen() || CustomUiManager::GetSingleton()->HasAnyVisibleInteractiveWindow());
+	}
+
+	bool ControlCenter::OnlyChatOpen() const noexcept
+	{
+		return draw_.load(std::memory_order_acquire) && AgentChat::IsOpen() && !IsOpen() && !CustomUiManager::GetSingleton()->HasAnyVisibleInteractiveWindow();
 	}
 
 	void ControlCenter::ResetControlsOnLoad()
 	{
+		AgentChat::SetOpen(false);
 		panelOpen_.store(false, std::memory_order_release);
 		pendingWheel_.store(0.0f, std::memory_order_release);
 		wasInteractiveOnFrame_ = false;
@@ -716,6 +724,15 @@ namespace SPF::UI
 			return true;
 		}
 
+		const auto chatKey = AgentChat::Key();
+		const bool isChatKey = a_vk == chatKey.vk && a_effective.shift == chatKey.shift && a_effective.ctrl == chatKey.ctrl && a_effective.alt == chatKey.alt;
+		if (AgentChat::IsOpen()) {
+			// A key that writes something cannot close the window: it is needed in the text.
+			const bool writes = !chatKey.ctrl && !chatKey.alt && !(a_vk >= VK_F1 && a_vk <= VK_F12);
+			if (a_vk == VK_ESCAPE || (isChatKey && !writes)) AgentChat::SetOpen(false);
+			return true;
+		}
+
 		if (IsOpen()) {
 			// Esc while typing (script editor, filters) belongs to the text field, not the panel.
 			if (a_vk == VK_ESCAPE && !textInputActive_.load(std::memory_order_relaxed) && !ScriptEditor::Get().IsDirty()) {
@@ -759,6 +776,11 @@ namespace SPF::UI
 				}
 				return false;
 			}
+		}
+
+		if (isChatKey && draw_.load(std::memory_order_acquire) && AgentChat::Available()) {
+			AgentChat::SetOpen(true);
+			return true;
 		}
 
 		const bool isRegistered = IsRegisteredHotkey(a_vk, a_effective.shift, a_effective.ctrl, a_effective.alt);
@@ -856,6 +878,20 @@ namespace SPF::UI
 					reinterpret_cast<std::uintptr_t>(hwnd_),
 					reinterpret_cast<std::uintptr_t>(origWndProc_));
 			}
+		}
+	}
+
+	void ControlCenter::RaiseWindowHook(bool a_up)
+	{
+		if (!hwnd_ || !origWndProc_) return;
+		const auto top = reinterpret_cast<WNDPROC>(::GetWindowLongPtrW(hwnd_, GWLP_WNDPROC));
+		if (a_up) {
+			if (top == WndProcHook) return;
+			aboveWndProc_.store(top, std::memory_order_release);
+			::SetWindowLongPtrW(hwnd_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(WndProcHook));
+		} else if (const auto above = aboveWndProc_.load(std::memory_order_acquire); above && top == WndProcHook) {
+			::SetWindowLongPtrW(hwnd_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(above));
+			aboveWndProc_.store(nullptr, std::memory_order_release);
 		}
 	}
 
@@ -1034,6 +1070,7 @@ namespace SPF::UI
 
 			DrawHudSurfaces(static_cast<float>(width), static_cast<float>(height), a_inMainMenu || a_inMenu, a_gamePaused);
 			DrawStandaloneWindows();
+			if (AgentChat::IsOpen()) AgentChat::Draw();
 
 			if (a_controlOpen) {
 				ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.45f), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
@@ -1967,6 +2004,7 @@ namespace SPF::UI
 			ScopedContext ctx(self->imguiContext_);
 			ImGui::GetIO().ClearInputKeys();
 		}
+		self->RaiseWindowHook(interactive && AgentChat::IsOpen());
 
 		if (!interactive && !hasHud) {
 			if (draw) self->AttachWindowHook();
@@ -1990,7 +2028,7 @@ namespace SPF::UI
 				origWndProc_ != nullptr);
 		}
 
-		self->LockGameControls(interactive);
+		self->LockGameControls(interactive && !self->OnlyChatOpen());  // the AI walks on while the player writes
 		try {
 			if (!self->imguiInitialized_.load(std::memory_order_acquire)) {
 				self->InitImGui();
@@ -2023,7 +2061,10 @@ namespace SPF::UI
 		auto*      ui = RE::UI::GetSingleton();
 		const bool loading = ui && ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME);
 		if (loading) Engine::PlayerControl::ForgetKeys();
-		RE::InputEvent* const events = Engine::PlayerControl::AddKeys(Engine::PlayerControl::NoteOwnKeys(a_events ? *a_events : nullptr));
+		// While the player writes to the AI, only its keys reach the game. Letters are no steps of the player.
+		const bool            chatting = !loading && self->OnlyChatOpen();
+		RE::InputEvent* const own = a_events ? *a_events : nullptr;
+		RE::InputEvent* const events = chatting ? own : Engine::PlayerControl::AddKeys(self->HasInteractiveUiOpen() ? own : Engine::PlayerControl::NoteOwnKeys(own));
 
 		const auto send = [a_dispatcher](RE::InputEvent* a_first) {
 			RE::InputEvent* const out[] = { a_first };
@@ -2031,7 +2072,7 @@ namespace SPF::UI
 		};
 
 		if (!events || loading) {
-			send(events);
+			send(chatting ? Engine::PlayerControl::AddKeys(events) : events);
 			return;
 		}
 
@@ -2062,7 +2103,9 @@ namespace SPF::UI
 			}
 
 			if (interactive) {
-				suppress = true;
+				// What was held when the window opened must be let go in the game too.
+				const auto* btn = chatting ? cur->AsButtonEvent() : nullptr;
+				suppress = !(btn && btn->IsUp() && btn->HeldDuration() > AgentChat::OpenFor());
 			}
 
 			if (suppress) {
@@ -2078,12 +2121,28 @@ namespace SPF::UI
 			}
 		}
 
-		send(keptCount == 0 ? nullptr : first);
+		RE::InputEvent* const kept = keptCount == 0 ? nullptr : first;
+		send(chatting ? Engine::PlayerControl::AddKeys(kept) : kept);
 	}
 
 	LRESULT CALLBACK ControlCenter::WndProcHook(HWND a_hwnd, UINT a_msg, WPARAM a_wParam, LPARAM a_lParam)
 	{
 		auto* self = GetSingleton();
+
+		// Raised above a hook that calls this one again (see RaiseWindowHook): then only pass it on.
+		static thread_local int depth = 0;
+		struct Deeper
+		{
+			Deeper() { ++depth; }
+			~Deeper() { --depth; }
+		};
+		const auto above = aboveWndProc_.load(std::memory_order_acquire);
+		if (depth > 0) return ::CallWindowProcW(origWndProc_, a_hwnd, a_msg, a_wParam, a_lParam);
+		const auto pass = [&] {
+			if (!above) return ::CallWindowProcW(origWndProc_, a_hwnd, a_msg, a_wParam, a_lParam);
+			const Deeper deeper;
+			return ::CallWindowProcW(above, a_hwnd, a_msg, a_wParam, a_lParam);
+		};
 
 		// Layer 3 emergency hotkey fallback only when DirectInput pipeline hasn't ticked for >1.5s.
 		if ((a_msg == WM_KEYDOWN || a_msg == WM_SYSKEYDOWN) &&
@@ -2142,6 +2201,6 @@ namespace SPF::UI
 			ImGui::GetIO().ClearInputKeys();
 		}
 
-		return ::CallWindowProcW(origWndProc_, a_hwnd, a_msg, a_wParam, a_lParam);
+		return pass();
 	}
 }

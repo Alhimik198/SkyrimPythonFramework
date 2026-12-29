@@ -1861,6 +1861,7 @@ Fields common to many events: `*_id` — FormID (0 if none); `*_is_player` — b
 | `open_close` | a door or a chest: `ref_id`, `actor_id`, `opened`, `actor_is_player` |
 | `object_grabbed` | the player grabbed a thing or let go: `ref_id`, `grabbed`. A thing stuck inside the character gives "grabbed, let go" many times a second |
 | `npc_line` | an NPC near by began or ended a line of the game: `actor_id`, `info_id`, `started` |
+| `player_wrote` | the player wrote a line to the AI assistant in its window in the game: `number`, `text`, `time`. For reading only: a script that sends this event writes nothing to the AI. It comes when the line is sent, not when the AI has read it |
 | `sleep_end`, `wait_end` | `interrupted` |
 | `bleedout` | fell on a knee: `actor_id`, `actor_is_player` |
 | `tracked_stat` | a statistic of the game changed, like "Items Stolen", "Locks Picked": `stat`, `value` |

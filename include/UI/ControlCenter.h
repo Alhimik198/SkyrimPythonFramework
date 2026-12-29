@@ -66,6 +66,7 @@ namespace SPF::UI
 		std::string CurrentTab() const;
 		bool IsOpen() const noexcept;
 		bool HasInteractiveUiOpen() const noexcept;
+		bool OnlyChatOpen() const noexcept;  // the window for writing to the AI, and nothing else
 		void ResetControlsOnLoad();
 		void AddMouseWheel(float a_delta);
 
@@ -117,6 +118,7 @@ namespace SPF::UI
 		static LRESULT CALLBACK WndProcHook(HWND a_hwnd, UINT a_msg, WPARAM a_wParam, LPARAM a_lParam);
 
 		void AttachWindowHook();
+		void RaiseWindowHook(bool a_up);  // above the panels of other mods, so that letters come here first
 		bool InitImGui();
 		void RenderOverlay(
 			bool a_controlOpen,
@@ -163,6 +165,7 @@ namespace SPF::UI
 			InputSource   a_source);
 
 		static inline WNDPROC origWndProc_{ nullptr };
+		static inline std::atomic<WNDPROC> aboveWndProc_{ nullptr };
 
 		ID3D11Device*           device_{ nullptr };
 		ID3D11DeviceContext*    context_{ nullptr };

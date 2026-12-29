@@ -10,6 +10,7 @@
         "0x%08X | %-24s | %.0fu | %s": "",
         "[%s, gen %llu]": "",
         "A mod cannot have this name. Do without the signs < > : \" / \\ | ? * and a dot at the end.": "Такое название не подойдёт. Уберите знаки < > : \" / \\ | ? * и точку в конце.",
+        "A small window over the game. Change its key on the Settings tab.": "Маленькое окно поверх игры. Клавиша меняется на вкладке «Настройки».",
         "Access": "Доступ",
         "Action": "Действие",
         "Actions: %d, failed: %d": "Действий: %d, неудачных: %d",
@@ -212,8 +213,10 @@
         "warn": "предупр.",
         "Warnings": "Предупреждения",
         "What this module logged, the events it received and its errors": "Что скрипт сообщал, какие события получил и какие были ошибки",
+        "Window for writing to the AI": "Окно для письма ИИ",
         "Without a group": "Без группы",
         "Working...": "Выполняю...",
+        "Write to the AI": "Написать ИИ",
         "Yes": "Да"
     }
 }

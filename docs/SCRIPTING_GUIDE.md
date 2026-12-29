@@ -1861,6 +1861,7 @@ my_module._ouch(ev)
 | `open_close` | дверь или сундук: `ref_id`, `actor_id`, `opened`, `actor_is_player` |
 | `object_grabbed` | игрок схватил предмет или отпустил: `ref_id`, `grabbed`. Предмет, застрявший в самом персонаже, даёт пары «схватил-отпустил» много раз в секунду |
 | `npc_line` | NPC рядом начал или закончил реплику игры: `actor_id`, `info_id`, `started` |
+| `player_wrote` | игрок написал ИИ-помощнику в окне внутри игры: `number`, `text`, `time`. Только для чтения: скрипт, пославший такое событие, ничего ИИ не напишет. Приходит, когда строка отправлена, а не когда ИИ её прочитал |
 | `sleep_end`, `wait_end` | `interrupted` |
 | `bleedout` | упал на колено: `actor_id`, `actor_is_player` |
 | `tracked_stat` | статистика игры изменилась, например «Items Stolen», «Locks Picked»: `stat`, `value` |

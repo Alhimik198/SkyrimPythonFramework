@@ -72,6 +72,17 @@ Load a save and write to the AI: **"Look around in Skyrim"**. The game will ask 
 - "Make a script: guards greet me when I pass by."
 - "Which scripts are on? Make the fine smaller in the settings."
 
+## Write to it from the game
+
+Press **Shift+F6**: a small window opens over the game. Write a line and press Enter; Esc closes the window. The game goes on, and the AI goes on with what it is doing.
+
+- The AI gets your line with the next answer from the game. The window shows "read by" then, and what the AI says to you.
+- **Stop the AI** ends everything it is doing in the game at once.
+- An AI that has finished its work does not hear you: programs of today cannot be woken from outside. The line waits until its next action here. To talk for longer, tell it once in its own chat: "stay in the game and wait for what I write".
+- With several programs connected, each gets the line. Two chats of the same program count as one: the first to ask gets it.
+- Your lines are not a permission for things that cannot be undone or that leave the game. The AI has to ask for these in its own chat.
+- The key is on the **Settings** tab, the switch of the window on the **AI Assistant** tab. The window needs at least one allowed program; without it the key does nothing.
+
 ## Skills for Claude
 
 The folder of the mod has ready instructions that teach Claude to use SPF well: `SKSE\Plugins\SkyrimPythonFramework\skills`. `skyrim-control` is about playing, NPCs and scripts, `skyrim-mod-testing` about checking mods in the game. They are optional.

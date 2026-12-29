@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from spf._agent_access import Access
+from spf._agent_chat import Chat
 from spf._backend import get_backend
 from spf._owner import release_all
 from spf.tasks import AsyncTask, task_runner
@@ -38,6 +39,7 @@ _IDLE, _BUSY = 0.25, 0.05  # seconds between two looks into the folder
 _ANSWER_BY = 45.0  # Codex gives a tool 60 s: what lasts longer answers "still running"
 _ASK_FOR = 40.0  # how long a call waits for the player to allow its program
 _KEEP = 300.0  # seconds an answer waits for its program
+_PATIENCE = 3.0  # the player has written: a longer action goes on alone, the AI reads first
 _ASLEEP = 180.0  # after so long without a call the assistant only looks for the next one
 
 
@@ -68,6 +70,7 @@ class Job:
     reply: Reply | None = None
     answered: bool = False
     stopped: str = ""  # why it was cut short
+    woken: bool = False  # a wait that ended because the player wrote
 
     @property
     def seconds(self) -> float:
@@ -84,6 +87,7 @@ class Link:
                 with contextlib.suppress(OSError):
                     old.unlink()
         self.access = Access(folder)
+        self.chat = Chat()
         self.jobs: dict[str, Job] = {}
         self.finished: deque[Job] = deque(maxlen=8)
         self._waiting: list[tuple[dict[str, Any], dict[str, Any], float]] = []
@@ -112,6 +116,12 @@ class Link:
     def answer(self, call_id: str, reply: Reply) -> None:
         data = {"id": call_id, "ok": reply.ok, "text": reply.text, "image": reply.image}
         self._write(self._out / f"{call_id}.json", data)
+
+    def _reply(self, job: Job, reply: Reply) -> None:
+        """The answer to a call, once, with what the player has written meanwhile."""
+        job.answered = True
+        text = self.chat.take(job.client) + reply.text
+        self.answer(job.id, Reply(text, reply.ok, reply.image))
 
     def _sweep(self) -> None:
         """Answers that nobody has come for: their program is gone."""
@@ -155,6 +165,7 @@ class Link:
         for path in sorted(self._in.glob("*.json"))[:16]:
             self._take(path)
         self._let_in()
+        self.chat.collect(self.access.options["enabled"])
         self._look_after()
         self._publish()
         quiet = time.monotonic() - self._last_call
@@ -317,6 +328,8 @@ class Link:
         self.jobs.pop(job.id, None)
         if isinstance(task.result, Reply):
             job.reply = task.result
+        elif job.woken:
+            job.reply = Reply("The wait ended early: the player has written.")
         else:
             job.reply = Reply(f"Stopped: {job.stopped or task.error}.", False)
         self.done += 1
@@ -335,8 +348,7 @@ class Link:
             }
         )
         if not job.answered:
-            job.answered = True
-            self.answer(job.id, job.reply)
+            self._reply(job, job.reply)
 
     def stop(self, job: Job, why: str) -> None:
         job.stopped = why
@@ -377,13 +389,18 @@ class Link:
                 and (why := News.alarm(job.start))
             ):
                 self.stop(job, why)
-            elif not job.answered and now >= job.answer_by:
-                job.answered = True
+            elif not job.answered and job.tool == "spf_wait" and self.chat.waits_for(job.client):
+                job.woken = True
+                self.stop(job, "the player has written")
+            elif not job.answered and (
+                now >= job.answer_by
+                or (job.seconds > _PATIENCE and self.chat.waits_for(job.client) > 1.0)
+            ):
                 text = (
                     f"Still running after {job.seconds:.0f} s: {job.tool} {_brief(job.args)}. "
                     f'spf_wait with job "{job.id}" waits for its end, spf_stop stops it.'
                 )
-                self.answer(job.id, Reply(text))
+                self._reply(job, Reply(text))
 
     # -- What the player sees ------------------------------------------------------------------
 
@@ -403,6 +420,7 @@ class Link:
             else 9999,
             "clients": list(self.access.clients.values()),
             "journal": list(self.journal),
+            "chat_lines": self.chat.state(),
             "done": self.done,
             "failed": self.failed,
         }
@@ -447,6 +465,7 @@ class Link:
         at = event.payload
         action, client = str(at.get("action", "")), str(at.get("id", ""))
         if action == "stop":
+            self.chat.stopped()
             self.end_all("the player pressed Stop")
         elif action in ("allow", "deny"):
             self.access.decide(client, action == "allow")
