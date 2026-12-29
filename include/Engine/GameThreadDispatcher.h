@@ -28,8 +28,8 @@ namespace SPF::Engine
 
 		/// Where the movies of menus (GFx) may be touched. The game advances the HUD on a worker thread while
 		/// the game thread goes on, so an ordinary task may write into a movie that is being read: its lists
-		/// break, and the game crashes or hangs later, in anybody's code. SKSE runs these tasks at the moment
-		/// when the game itself handles the messages of menus.
+		/// break, and the game crashes or hangs later, in anybody's code. SKSE runs these tasks on that
+		/// same worker, before it advances the movies: so no question to the game thread from inside of one.
 		bool PostUi(std::string a_tag, std::function<void()> a_fn, bool a_sessionBound = true);
 
 		template <typename T>
