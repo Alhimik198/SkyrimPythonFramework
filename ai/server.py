@@ -13,6 +13,9 @@ or in the older ones with a handshake. Each call goes on to the game as a file; 
     server.py --make-extension     write skyrim-spf.mcpb for Claude Desktop
     server.py --install-skills     for every program here that reads skills from a folder
     server.py --zip-skill          skyrim-control as a zip for Claude Desktop; prints its path
+    server.py --voice-setup [quick|best]   download Whisper for talking to the AI
+    server.py --voice-check [FILE.wav]     does it work, is there a microphone
+    server.py --voice-remove
 """
 
 from __future__ import annotations
@@ -688,6 +691,11 @@ def main(args: list[str]) -> int:
         print(zip_skill())
     elif args[0] == "--check":
         print(check())
+    elif args[0] in ("--voice-setup", "--voice-check", "--voice-remove"):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))  # the small Python leaves it out
+        import voice_setup
+
+        return voice_setup.main(args[0], args[1:])
     else:
         print(__doc__)
         return 2

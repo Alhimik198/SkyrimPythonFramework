@@ -33,8 +33,9 @@ namespace SPF::Runtime
 
 		State GetState();
 		Kind  Chosen();
+		std::optional<Kind> Usable();  // the chosen one, or the other when only that is there
 		void  Choose(Kind a_kind);
-		bool  Ready();  // the chosen one is installed
+		bool  Ready() { return Usable().has_value(); }
 
 		void Install(Kind a_kind);  // on its own thread
 		void Cancel() { cancel_ = true; }
@@ -50,7 +51,7 @@ namespace SPF::Runtime
 		std::mutex          mutex_;
 		std::mutex          run_;
 		State               state_;
-		bool                looked_{ false };
+		std::uint64_t       looked_{ 0 };
 		std::optional<Kind> chosen_;
 		std::atomic<bool>   cancel_{ false };
 	};

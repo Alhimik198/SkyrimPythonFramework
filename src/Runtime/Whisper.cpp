@@ -199,13 +199,13 @@ namespace SPF::Runtime
 			std::error_code ec;
 			state_.installed[i] = fs::is_regular_file(Folder(static_cast<Kind>(i)) / L"ready", ec);
 		}
-		looked_ = true;
+		looked_ = ::GetTickCount64();
 	}
 
 	Whisper::State Whisper::GetState()
 	{
 		std::scoped_lock lk(mutex_);
-		if (!looked_) Look();
+		if (!looked_ || (!state_.busy && ::GetTickCount64() - looked_ > 3000)) Look();  // it is also installed from outside
 		return state_;
 	}
 
@@ -215,7 +215,11 @@ namespace SPF::Runtime
 		if (!chosen_) {
 			const auto kept = Core::ConfigManager::GetSingleton()->GetUiSetting("whisper");
 			if (kept.is_string()) chosen_ = kept.get<std::string>() == "best" ? Kind::kBest : Kind::kQuick;
-			else chosen_ = HasNvidia() ? Kind::kBest : Kind::kQuick;
+			else {
+				if (!looked_) Look();
+				const bool quick = state_.installed[static_cast<int>(Kind::kQuick)], best = state_.installed[static_cast<int>(Kind::kBest)];
+				return best || (HasNvidia() && !quick) ? Kind::kBest : Kind::kQuick;
+			}
 		}
 		return *chosen_;
 	}
@@ -230,7 +234,15 @@ namespace SPF::Runtime
 		Core::ConfigManager::GetSingleton()->SetUiSetting("whisper", a_kind == Kind::kBest ? "best" : "quick");
 	}
 
-	bool Whisper::Ready() { return GetState().installed[static_cast<int>(Chosen())]; }
+	std::optional<Whisper::Kind> Whisper::Usable()
+	{
+		const auto state = GetState();
+		const auto chosen = Chosen();
+		const auto other = chosen == Kind::kBest ? Kind::kQuick : Kind::kBest;
+		if (state.installed[static_cast<int>(chosen)]) return chosen;
+		if (state.installed[static_cast<int>(other)]) return other;
+		return std::nullopt;
+	}
 
 	void Whisper::Install(Kind a_kind)
 	{
@@ -307,7 +319,7 @@ namespace SPF::Runtime
 
 	std::string Whisper::Transcribe(const std::vector<std::int16_t>& a_sound, std::string& a_error)
 	{
-		const auto       kind = Chosen();
+		const auto       kind = Usable().value_or(Kind::kQuick);
 		const auto       folder = Folder(kind);
 		std::scoped_lock running(run_);
 		std::error_code  ec;

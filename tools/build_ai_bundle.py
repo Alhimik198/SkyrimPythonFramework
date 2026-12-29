@@ -20,7 +20,7 @@ def stage_ai(target: Path, embed_source: Path | None) -> bool:
     if target.exists():
         shutil.rmtree(target)
     (target / "docs").mkdir(parents=True)
-    for name in ("server.py", "tools.json"):
+    for name in ("server.py", "voice_setup.py", "tools.json"):
         shutil.copy2(ROOT / "ai" / name, target / name)
     for name in MANUAL:
         shutil.copy2(ROOT / "docs" / name, target / "docs" / name)

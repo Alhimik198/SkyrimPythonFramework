@@ -106,6 +106,8 @@ codex mcp add skyrim -- "$env:LOCALAPPDATA\TheElderPythonScrolls\ai\python\pytho
 | Быстрый | 68 МБ | любой компьютер; фраза за 2–3 с, редкие слова иногда путает |
 | Точный | 1,2 ГБ (во время установки нужно около 3 ГБ) | видеокарты NVIDIA; фраза примерно за секунду |
 
+Без игры: `python.exe server.py --voice-setup` (или `quick`, `best` в конце), `--voice-check`, `--voice-remove` в `%LOCALAPPDATA%\TheElderPythonScrolls\ai` (python лежит там же, в папке `python`).
+
 Речь распознаётся на вашем компьютере, запись сразу удаляется. Текст получает только ваш ИИ. За раз можно говорить до 29 секунд. Микрофон берётся тот, что выбран в Windows. Клавиша меняется на вкладке «Настройки».
 
 ## Скиллы для Claude

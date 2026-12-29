@@ -106,6 +106,8 @@ This needs Whisper, which is not part of the mod. AI Assistant tab, **Download a
 | Quick | 68 MB | any computer; a phrase takes 2 to 3 s, rare words are sometimes misheard |
 | Accurate | 1.2 GB (about 3 GB free while it installs) | NVIDIA cards; a phrase takes about a second |
 
+Without the game: `python.exe server.py --voice-setup` (`quick` or `best` may follow), `--voice-check`, `--voice-remove` in `%LOCALAPPDATA%\TheElderPythonScrolls\ai` (its python is there too, in `python`).
+
 Speech is recognised on your computer and the recording is deleted at once. Only your AI gets the text. You can speak for up to 29 seconds at a time. The microphone is the one chosen in Windows. The key is changed on the Settings tab.
 
 ## Skills for Claude
