@@ -1,7 +1,7 @@
 # Отчёт аудита `GameApi` / `GameApiAi` / `FormJournal` / `GameThreadDispatcher`
 
 Аудит проведён для проекта **The Elder Python Scrolls** (`SkyrimPythonFramework`) на базе бинарного разбора `SkyrimSE.exe` (1.5.97) и исходников `CommonLibSSE-NG` (SE 1.5.97 + AE 1.6.x) / `po3_PapyrusExtenderSSE`.  
-Дата: 2026-12-09. Все исправления зафиксированы в ветке `master` (`a5f2732`..`68db72d`), без `git push` и без деплоя в `X:\LastriumApp`.
+Дата: 2026-12-09. Все исправления зафиксированы в ветке `master` (`a5f2732`..`68db72d`), без `git push` и без деплоя в `MO2`.
 
 ---
 
