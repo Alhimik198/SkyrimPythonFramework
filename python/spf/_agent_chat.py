@@ -84,7 +84,11 @@ class Chat:
                 out.append(f"[{line.time}] (pressed Stop: all your actions in the game were ended)")
             else:
                 line.name = line.name or client["title"]
-                said = " (spoken: a word may be misheard)" if line.aloud else ""
+                said = (
+                    " (spoken, may be misheard: ask if it is odd or would do harm)"
+                    if line.aloud
+                    else ""
+                )
                 out.append(f"[{line.time}]{said} {line.text}")
         aloud = any(line.aloud for line in new)
         how = 'spf_say, way "voice"' if aloud else "spf_say"

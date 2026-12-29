@@ -13,5 +13,6 @@ namespace SPF::Engine::Microphone
 	/// False: the last recording is still going on.
 	bool  Start(float a_longest, std::function<void(std::vector<std::int16_t>)> a_done);
 	void  Stop();
+	bool  Hears() noexcept;  // the sound comes in: opening the microphone takes a moment
 	float Level() noexcept;  // of now, 0..1
 }

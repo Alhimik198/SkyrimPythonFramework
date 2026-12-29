@@ -97,7 +97,7 @@ Press **Shift+F6**: a small window opens over the game. Write a line and press E
 
 ### Talk instead of writing
 
-Hold **]**, speak, let go. The words become text and go to the AI like written ones. Any language: it is recognised by itself, and the AI is asked to answer in it, aloud.
+Hold **]**, wait for "Listening", speak, let go. The words become text and go to the AI like written ones. Any language: it is recognised by itself, and the AI is asked to answer in it, aloud.
 
 This needs Whisper, which is not part of the mod. AI Assistant tab, **Download and install Whisper**:
 

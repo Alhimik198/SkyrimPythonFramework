@@ -8,6 +8,7 @@ namespace SPF::Engine::Microphone
 	{
 		std::atomic<bool>  g_on{ false };
 		std::atomic<bool>  g_stop{ false };
+		std::atomic<bool>  g_hears{ false };
 		std::atomic<float> g_level{ 0.0f };
 
 		constexpr std::size_t kPart = kRate / 20;  // 50 ms
@@ -40,6 +41,7 @@ namespace SPF::Engine::Microphone
 				while (parts[next].dwFlags & WHDR_DONE) {
 					const auto* from = sound[next].data();
 					const auto  count = parts[next].dwBytesRecorded / 2;
+					g_hears = true;
 					int         peak = 0;
 					for (DWORD i = 0; i < count; ++i) peak = std::max(peak, std::abs(static_cast<int>(from[i])));
 					g_level = static_cast<float>(peak) / 32768.0f;
@@ -65,6 +67,7 @@ namespace SPF::Engine::Microphone
 		g_stop = false;
 		std::thread([a_longest, done = std::move(a_done)] {
 			auto sound = Record(a_longest);
+			g_hears = false;
 			g_level = 0.0f;
 			g_on = false;
 			done(std::move(sound));
@@ -73,5 +76,6 @@ namespace SPF::Engine::Microphone
 	}
 
 	void  Stop() { g_stop = true; }
+	bool  Hears() noexcept { return g_hears; }
 	float Level() noexcept { return g_level; }
 }

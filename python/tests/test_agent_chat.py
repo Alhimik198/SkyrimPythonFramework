@@ -126,4 +126,4 @@ def test_spoken_words_are_marked(link, caller):  # noqa: F811
     write("поставь бочку", aloud=True)
     run(0.4)
     text = caller("spf_run_python", code="1")["text"]
-    assert "misheard) поставь бочку" in text and 'way "voice", in the language' in text
+    assert "would do harm) поставь бочку" in text and 'way "voice", in the language' in text

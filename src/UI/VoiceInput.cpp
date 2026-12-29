@@ -147,7 +147,9 @@ namespace SPF::UI::VoiceInput
 		constexpr auto flags = ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
 		                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_AlwaysAutoResize;
 		if (ImGui::Begin("##SPFVoice", nullptr, flags)) {
-			if (stage == Stage::kListening) {
+			if (stage == Stage::kListening && !Engine::Microphone::Hears()) {
+				ImGui::TextColored(Style::kWarn, "%s", "Wait...");  // what is said now would be lost
+			} else if (stage == Stage::kListening) {
 				ImGui::TextColored(Style::kBad, "%s", "Listening");
 				ImGui::SameLine();
 				ImGui::PushStyleColor(ImGuiCol_PlotHistogram, Style::kGood);
