@@ -18,6 +18,7 @@ namespace SPF::Runtime
 			std::string title;
 			bool        found{ false };
 			bool        connected{ false };
+			std::string skills;  // none, old, current; empty: not from a folder
 		};
 		struct State
 		{
@@ -36,6 +37,8 @@ namespace SPF::Runtime
 		void Connect(std::string a_app, bool a_connect);  // adds the server to a program's settings
 		void Refresh();                                   // which programs are connected; now and then
 		void Check();                                     // the way an AI program goes: out and back
+		void InstallSkills();                             // for all programs that read them from a folder
+		void ShowSkillZip();                              // the same for Claude Desktop, by hand
 		void ShowExtension();                             // the .mcpb file in the file manager
 		static void ShowFile(const std::filesystem::path& a_file);  // selected in the Explorer
 

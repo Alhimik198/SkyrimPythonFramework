@@ -2,6 +2,7 @@
 
 
 ## Unreleased — The Elder Python Scrolls
+- **Skills with one button.** "Install the skills" on the AI Assistant tab puts them where Claude Code, Codex and Cursor look for them, and updates them later; a zip for Claude Desktop is beside it.
 - **Documents in the archive** (`SKSE\Plugins\SkyrimPythonFramework\docs`), a new README in English and Russian, and a short page about Papyrus with an example to compile: `PAPYRUS_EN.md`.
 - The archive has two examples, both off and without hotkeys: Auto Heal and Starter Spells. The others stay in the repository.
 - **Write to the AI without leaving the game.** Shift+F6 opens a small window: write, press Enter, and the AI gets the line with its next answer. The window shows what was read and what the AI says, and its red button ends everything the AI is doing at once. The AI walks on while you write. The key is changed on the Settings tab, the window is turned off on the AI Assistant tab. `spf_wait` ends when the player writes; scripts get the event `player_wrote`.

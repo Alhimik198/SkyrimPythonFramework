@@ -10,6 +10,7 @@ import subprocess
 import sys
 import threading
 import time
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -508,3 +509,41 @@ def test_a_loading_screen_is_not_a_closed_game(tmp_path, monkeypatch):
     monkeypatch.setattr(server, "_program", lambda pid: "skyrimse.exe")
     assert server.Game("a").call("spf_status", {}, patience=0.5)["text"] == server.BUSY
     assert not list((tmp_path / "in").glob("*.json"))  # it does not run later by surprise
+
+
+def test_skills_are_installed_updated_and_kept(tmp_path, monkeypatch) -> None:
+    server = server_module()
+    home, mod = tmp_path / "home", tmp_path / "spf" / "skills"
+    (home / ".claude").mkdir(parents=True)
+    (home / ".cursor").mkdir()
+    (home / ".codex").mkdir()
+    for name in server.SKILL_NAMES:
+        (mod / name).mkdir(parents=True)
+        (mod / name / "SKILL.md").write_text("one", encoding="utf-8")
+    monkeypatch.setattr(server.Path, "home", lambda: home)
+    monkeypatch.setattr(server, "_find_program", lambda name: None)
+    monkeypatch.setattr(server, "SKILLS", mod)
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    claude = home / ".claude" / "skills"
+    assert set(server.skill_folders()) == {"claude-code", "codex"}  # Cursor reads those of Claude
+    assert server.skills_in(claude) == "none"
+    assert "Claude Code, Codex" in server.install_skills()
+    assert server.skills_in(claude) == server.skills_in(home / ".agents" / "skills") == "current"
+
+    mine = claude / "skyrim-mod-testing"
+    (mine / "local.json").write_text("mine", encoding="utf-8")
+    assert server.skills_in(claude) == "current"
+    (mine / "SKILL.md").write_text("changed by the player", encoding="utf-8")
+    other = claude / "another-skill"
+    other.mkdir()
+    assert server.skills_in(claude) == "old"
+    assert "earlier ones" in server.install_skills()
+    assert (mine / "SKILL.md").read_text(encoding="utf-8") == "one"
+    assert (mine / "local.json").read_text(encoding="utf-8") == "mine"
+    assert other.is_dir()
+    (kept,) = (mod.parent / "skills_backup").rglob("SKILL.md")
+    assert kept.read_text(encoding="utf-8") == "changed by the player"
+
+    with zipfile.ZipFile(server.zip_skill()) as bundle:
+        assert bundle.namelist() == ["skyrim-control/SKILL.md"]

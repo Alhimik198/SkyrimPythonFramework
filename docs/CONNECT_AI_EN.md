@@ -87,9 +87,11 @@ Press **Shift+F6**: a small window opens over the game. Write a line and press E
 
 ## Skills for Claude
 
-The folder of the mod has ready instructions that teach Claude to use SPF well: `SKSE\Plugins\SkyrimPythonFramework\skills`. `skyrim-control` is about playing, NPCs and scripts, `skyrim-mod-testing` about checking mods in the game. They are optional.
+The folder of the mod has ready instructions that teach Claude to use SPF well: `SKSE\Plugins\SkyrimPythonFramework\skills`. `skyrim-control` is about playing, NPCs and scripts, `skyrim-mod-testing` about checking mods in the game. They are optional, but with them the AI makes far fewer mistakes.
 
-**Claude Code:** copy both folders into `%USERPROFILE%\.claude\skills` and start a new session. **Claude Desktop:** pack `skyrim-control` into a zip and add it in the settings, on the page of skills. Details are in `README.md` there.
+On the **AI Assistant** tab press **Install the skills**, then start a new session of the program. It works for Claude Code, Codex and Cursor. After an update of the mod the button says **Update the skills**; skills you have changed yourself are kept in a backup.
+
+**Claude Desktop** takes them by hand: press **Skill for Claude Desktop** and add the zip file it shows in the settings of the program, on the page of skills.
 
 ## Who is in control
 

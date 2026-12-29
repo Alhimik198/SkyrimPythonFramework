@@ -215,6 +215,13 @@
     "What this module logged, the events it received and its errors": "What this module logged, the events it received and its errors",
     "Window for writing to the AI": "Window for writing to the AI",
     "Without a group": "Without a group",
+    "Install the skills": "Install the skills",
+    "Skill for Claude Desktop": "Skill for Claude Desktop",
+    "Skills: instructions that teach the AI to play and to write scripts well.": "Skills: instructions that teach the AI to play and to write scripts well.",
+    "The skills are installed": "The skills are installed",
+    "Update the skills": "Update the skills",
+    "For Claude Code, Codex and Cursor. Skills you have changed are kept in a backup.": "For Claude Code, Codex and Cursor. Skills you have changed are kept in a backup.",
+    "Shows a zip file. Add it in the settings of Claude Desktop, on the page of skills.": "Shows a zip file. Add it in the settings of Claude Desktop, on the page of skills.",
     "Working...": "Working...",
     "Write to the AI": "Write to the AI",
     "Yes": "Yes"

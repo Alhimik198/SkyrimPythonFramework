@@ -11,6 +11,8 @@ or in the older ones with a handshake. Each call goes on to the game as a file; 
     server.py --connect APP        add the server to a program: claude-code, codex, cursor
     server.py --disconnect APP
     server.py --make-extension     write skyrim-spf.mcpb for Claude Desktop
+    server.py --install-skills     for every program here that reads skills from a folder
+    server.py --zip-skill          skyrim-control as a zip for Claude Desktop; prints its path
 """
 
 from __future__ import annotations
@@ -394,6 +396,9 @@ APPS = {
     "codex": "Codex",
     "cursor": "Cursor",
 }
+SKILLS = HERE.parent / "skills"  # the game puts them there, from the folder of the mod
+SKILL_NAMES = ("skyrim-control", "skyrim-mod-testing")
+OWN_FILES = ("local.json", "local.md")  # of the player: an update keeps them
 COMMAND = [str(HERE / "python" / "python.exe"), str(HERE / "server.py")]
 
 
@@ -450,10 +455,99 @@ def apps() -> list[dict[str, Any]]:
         "codex": (_find_program("codex"), f"[mcp_servers.{NAME}]" in codex),
         "cursor": (_cursor_settings().parent.is_dir(), NAME in _servers_in(_cursor_settings())),
     }
+    places = skill_folders()
     return [
-        {"id": i, "title": APPS[i], "found": bool(found), "connected": bool(there)}
+        {
+            "id": i,
+            "title": APPS[i],
+            "found": bool(found),
+            "connected": bool(there),
+            "skills": skills_in(places[i]) if i in places else "",
+        }
         for i, (found, there) in known.items()
     ]
+
+
+def skill_folders() -> dict[str, Path]:
+    """Where the programs of this computer look for skills. Claude Code is also a part of Claude
+    Desktop, then without a program of its own."""
+    home = Path.home()
+    claude = Path(os.environ.get("CLAUDE_CONFIG_DIR") or home / ".claude")
+    out = {}
+    if claude.is_dir() or _find_program("claude"):
+        out["claude-code"] = claude / "skills"
+    if _codex_settings().parent.is_dir() or _find_program("codex"):
+        out["codex"] = home / ".agents" / "skills"
+    if (home / ".cursor").is_dir():
+        out["cursor"] = home / ".cursor" / "skills"
+        # Cursor reads those of Claude too: two copies would only be in each other's way.
+        if "claude-code" in out and not (out["cursor"] / SKILL_NAMES[0]).is_dir():
+            del out["cursor"]
+    return out
+
+
+def _skill_files(folder: Path) -> dict[str, bytes]:
+    return {
+        p.relative_to(folder).as_posix(): p.read_bytes()
+        for p in folder.rglob("*")
+        if p.is_file() and "__pycache__" not in p.parts and p.name not in OWN_FILES
+    }
+
+
+def skills_in(folder: Path) -> str:
+    """none, old (or changed by the player) or current."""
+    if not any((folder / name).is_dir() for name in SKILL_NAMES):
+        return "none"
+    try:
+        same = all(_skill_files(folder / n) == _skill_files(SKILLS / n) for n in SKILL_NAMES)
+    except OSError:
+        same = False
+    return "current" if same else "old"
+
+
+def install_skills() -> str:
+    if not all((SKILLS / name / "SKILL.md").is_file() for name in SKILL_NAMES):
+        return "The skills are not there: start the game with SPF once more."
+    done, kept = [], False
+    backup = SKILLS.parent / "skills_backup" / time.strftime("%Y%m%d_%H%M%S")
+    for app, folder in skill_folders().items():
+        try:
+            for name in SKILL_NAMES:
+                there, part = folder / name, SKILLS.parent / f"{name}.part"
+                shutil.rmtree(part, ignore_errors=True)
+                shutil.copytree(
+                    SKILLS / name, part, ignore=shutil.ignore_patterns("__pycache__", *OWN_FILES)
+                )
+                if there.exists():
+                    for file in OWN_FILES:
+                        if (there / file).is_file():
+                            shutil.copy2(there / file, part / file)
+                    if _skill_files(there) == _skill_files(part):
+                        shutil.rmtree(part)
+                        continue
+                    (backup / app).mkdir(parents=True, exist_ok=True)
+                    shutil.move(there, backup / app / name)
+                    kept = True
+                folder.mkdir(parents=True, exist_ok=True)
+                shutil.move(part, there)
+        except OSError as exc:
+            return f"{APPS[app]}: the skills could not be installed ({exc})."
+        done.append(APPS[app])
+    if not done:
+        return "No program that reads skills from a folder was found."
+    text = f"The skills are installed for {', '.join(done)}. Start a new session there."
+    return text + (f" The earlier ones are in {backup}." if kept else "")
+
+
+def zip_skill() -> str:
+    """Claude Desktop takes a skill as a zip, by hand. The other skill needs a terminal."""
+    target = SKILLS.parent / f"{SKILL_NAMES[0]}.zip"
+    part = target.with_suffix(".part")
+    with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED) as bundle:
+        for name, data in _skill_files(SKILLS / SKILL_NAMES[0]).items():
+            bundle.writestr(f"{SKILL_NAMES[0]}/{name}", data)
+    os.replace(part, target)
+    return str(target)
 
 
 def connect(app: str, on: bool = True) -> str:
@@ -588,6 +682,10 @@ def main(args: list[str]) -> int:
         print(json.dumps(apps()))
     elif args[0] == "--make-extension":
         print(make_extension())
+    elif args[0] == "--install-skills":
+        print(install_skills())
+    elif args[0] == "--zip-skill":
+        print(zip_skill())
     elif args[0] == "--check":
         print(check())
     else:

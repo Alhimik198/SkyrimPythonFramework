@@ -87,9 +87,11 @@ codex mcp add skyrim -- "$env:LOCALAPPDATA\TheElderPythonScrolls\ai\python\pytho
 
 ## Скиллы для Claude
 
-В папке мода лежат готовые инструкции, которые учат Claude хорошо пользоваться SPF: `SKSE\Plugins\SkyrimPythonFramework\skills`. `skyrim-control` — про игру, NPC и скрипты, `skyrim-mod-testing` — про проверку модов в игре. Ставить их необязательно.
+В папке мода лежат готовые инструкции, которые учат Claude хорошо пользоваться SPF: `SKSE\Plugins\SkyrimPythonFramework\skills`. `skyrim-control` — про игру, NPC и скрипты, `skyrim-mod-testing` — про проверку модов в игре. Ставить их необязательно, но с ними ИИ ошибается гораздо реже.
 
-**Claude Code:** скопируйте обе папки в `%USERPROFILE%\.claude\skills` и начните новую сессию. **Claude Desktop:** упакуйте `skyrim-control` в zip и добавьте в настройках, на странице скиллов. Подробности там же, в `README.md`.
+На вкладке **ИИ-помощник** нажмите **Установить скиллы** и начните в программе новую сессию. Это работает для Claude Code, Codex и Cursor. После обновления мода кнопка превратится в **Обновить скиллы**; изменённые вами скиллы сохранятся в резервной копии.
+
+В **Claude Desktop** скилл добавляют вручную: нажмите **Скилл для Claude Desktop** и добавьте показанный zip-файл в настройках программы, на странице скиллов.
 
 ## Кто управляет
 

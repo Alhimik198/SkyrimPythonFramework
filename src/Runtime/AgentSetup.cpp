@@ -155,6 +155,12 @@ namespace SPF::Runtime
 					}
 				}
 				CopyTree(python / L"Lib", to / L"python" / L"Lib", error);
+				if (const auto skills = Paths::GetDataRootDir() / L"skills"; fs::is_directory(skills, ec)) {
+					// Anew each time: a file that the mod no longer has must not be installed.
+					const auto there = to.parent_path() / L"skills";
+					fs::remove_all(there, ec);
+					CopyTree(skills, there, error);
+				}
 				if (const auto made = RunServer(L"--make-extension"); !made.starts_with("ok")) error = made.empty() ? "the server does not start" : made;
 			}
 			if (error.empty()) logger::info("[Agent] Files for AI programs are ready: {}", Paths::PathToUtf8(to));
@@ -174,7 +180,7 @@ namespace SPF::Runtime
 		const auto       list = nlohmann::json::parse(RunServer(L"--apps"), nullptr, false);
 		if (list.is_array()) {
 			for (const auto& a : list) {
-				apps.push_back({ a.value("id", ""), a.value("title", ""), a.value("found", false), a.value("connected", false) });
+				apps.push_back({ a.value("id", ""), a.value("title", ""), a.value("found", false), a.value("connected", false), a.value("skills", "") });
 			}
 		}
 		std::scoped_lock lk(mutex_);
@@ -216,6 +222,27 @@ namespace SPF::Runtime
 			auto             answer = RunServer(L"--check");
 			std::scoped_lock lk(mutex_);
 			state_.answer = answer.empty() ? "The server does not start." : std::move(answer);
+		});
+	}
+
+	void AgentSetup::InstallSkills()
+	{
+		Work([this] {
+			auto answer = RunServer(L"--install-skills");
+			logger::info("[Agent] skills: {}", answer);
+			{
+				std::scoped_lock lk(mutex_);
+				state_.answer = std::move(answer);
+			}
+			RefreshApps();
+		});
+	}
+
+	void AgentSetup::ShowSkillZip()
+	{
+		Work([] {
+			RunServer(L"--zip-skill");
+			ShowFile(Folder().parent_path() / L"skyrim-control.zip");
 		});
 	}
 

@@ -106,6 +106,35 @@ namespace SPF::UI::AgentTab
 			G::EndTable();
 		}
 
+		void DrawSkills(const Runtime::AgentSetup::State& a_state)
+		{
+			auto* setup = Runtime::AgentSetup::GetSingleton();
+			bool  any = false, none = false, old = false, desktop = false;
+			for (const auto& app : a_state.apps) {
+				any |= !app.skills.empty();
+				none |= app.skills == "none";
+				old |= app.skills == "old";
+				desktop |= app.found && app.id == "claude-desktop";
+			}
+			if (!any && !desktop) return;
+			G::AlignTextToFramePadding();
+			G::TextUnformatted(T("Skills: instructions that teach the AI to play and to write scripts well."));
+			if (any) {
+				if (none || old) {
+					if (G::Button(none ? T("Install the skills") : T("Update the skills"))) setup->InstallSkills();
+					if (G::IsItemHovered()) G::SetTooltip("%s", T("For Claude Code, Codex and Cursor. Skills you have changed are kept in a backup."));
+				} else {
+					G::AlignTextToFramePadding();
+					G::TextColored(kGood, "%s", T("The skills are installed"));
+				}
+			}
+			if (desktop) {
+				if (any) G::SameLine();
+				if (G::Button(T("Skill for Claude Desktop"))) setup->ShowSkillZip();
+				if (G::IsItemHovered()) G::SetTooltip("%s", T("Shows a zip file. Add it in the settings of Claude Desktop, on the page of skills."));
+			}
+		}
+
 		void DrawConnect()
 		{
 			auto*      setup = Runtime::AgentSetup::GetSingleton();
@@ -144,6 +173,7 @@ namespace SPF::UI::AgentTab
 			if (G::Button(T("Copy the settings for other programs"))) G::SetClipboardText(setup->Settings().c_str());
 			G::SameLine();
 			if (G::Button(T("Test the connection"))) setup->Check();
+			DrawSkills(state);
 			G::EndDisabled();
 			if (state.busy) G::TextColored(kWait, "%s", T("Working..."));
 			else if (!state.answer.empty()) G::TextWrapped("%s", state.answer.c_str());

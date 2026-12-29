@@ -11,7 +11,9 @@ The connection itself is a separate step: Shift+F5 in the game, tab **AI Assista
 
 ## Install
 
-**Claude Code:** copy both folders into `%USERPROFILE%\.claude\skills` and start a new session.
+**The easy way:** Shift+F5 in the game, tab **AI Assistant**, button **Install the skills**. Then start a new session.
+
+**By hand:** copy both folders into `%USERPROFILE%\.claude\skills` (Claude Code), `%USERPROFILE%\.agents\skills` (Codex) or `%USERPROFILE%\.cursor\skills` (Cursor) and start a new session.
 
 **Claude Desktop, claude.ai:** pack a folder into a zip and add it on the page of skills in the settings. Only `skyrim-control` is of use there: the other one needs a terminal.
 

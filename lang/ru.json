@@ -215,6 +215,13 @@
         "What this module logged, the events it received and its errors": "Что скрипт сообщал, какие события получил и какие были ошибки",
         "Window for writing to the AI": "Окно для письма ИИ",
         "Without a group": "Без группы",
+        "Install the skills": "Установить скиллы",
+        "Skill for Claude Desktop": "Скилл для Claude Desktop",
+        "Skills: instructions that teach the AI to play and to write scripts well.": "Скиллы — инструкции, которые учат ИИ хорошо играть и писать скрипты.",
+        "The skills are installed": "Скиллы установлены",
+        "Update the skills": "Обновить скиллы",
+        "For Claude Code, Codex and Cursor. Skills you have changed are kept in a backup.": "Для Claude Code, Codex и Cursor. Изменённые вами скиллы сохранятся в резервной копии.",
+        "Shows a zip file. Add it in the settings of Claude Desktop, on the page of skills.": "Покажет zip-файл. Добавьте его в настройках Claude Desktop, на странице скиллов.",
         "Working...": "Выполняю...",
         "Write to the AI": "Написать ИИ",
         "Yes": "Да"
