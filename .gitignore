@@ -7,3 +7,5 @@ __pycache__/
 papyrus_index.json
 ai/docs/
 ai/python/
+# Settings of this computer: only on its disk
+skills_local/
