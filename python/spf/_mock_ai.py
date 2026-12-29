@@ -659,6 +659,9 @@ class InMemoryAiMixin:
     def show_subtitle(self, speaker: int, text: str, seconds: float) -> bool:
         return self._record_ai("show_subtitle", speaker, text, seconds)
 
+    def show_subtitle_as(self, name: str, text: str, seconds: float) -> bool:
+        return self._record_ai("show_subtitle_as", name, text, seconds)
+
     def get_relations(self, actor: int) -> list[dict[str, Any]] | None:
         return [dict(item) for item in self.relations.get(actor, [])]
 

@@ -46,6 +46,7 @@ class UiSurface:
         width: float = 0.0,
         height: float = 0.0,
         bg_alpha: float | None = None,
+        font_size: float = 0.0,
         order: int = 0,
         owner: str | None = None,
     ) -> None:
@@ -73,6 +74,7 @@ class UiSurface:
         self.bg_alpha = (
             float(bg_alpha) if bg_alpha is not None else (0.55 if self.kind == "hud" else 0.92)
         )
+        self.font_size = float(font_size)
         self.order = int(order)
         self.owner = owner if owner is not None else (get_current_owner() or "")
         self._widgets: list[dict[str, Any]] = []
@@ -386,6 +388,7 @@ class UiSurface:
             "width": self.width,
             "height": self.height,
             "bg_alpha": self.bg_alpha,
+            "font_size": self.font_size,
             "order": self.order,
             "widgets": self._widgets,
         }
@@ -449,7 +452,10 @@ def _save_soon() -> None:
 
 
 class HudPanel(UiSurface):
-    """Click-through always-visible HUD widget overlay rendered independently of Shift+F5."""
+    """Click-through always-visible HUD widget overlay rendered independently of Shift+F5.
+
+    `font_size`: letters in pixels, before the size of the menu is applied; 0 is that of the menu.
+    """
 
     def __init__(
         self,
@@ -463,6 +469,7 @@ class HudPanel(UiSurface):
         width: float = 0.0,
         height: float = 0.0,
         bg_alpha: float = 0.50,
+        font_size: float = 0.0,
         visible: bool = True,
         show_in_menus: bool = False,
         hide_when_paused: bool = True,
@@ -484,6 +491,7 @@ class HudPanel(UiSurface):
             width=width,
             height=height,
             bg_alpha=bg_alpha,
+            font_size=font_size,
             order=order,
             owner=owner,
         )

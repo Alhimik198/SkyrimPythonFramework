@@ -1,6 +1,10 @@
 # Changelog
 
 
+## Unreleased
+- `spf.show_subtitle`: a line leaves the screen when its time is over, and a second line of the same speaker replaces the first. Before, the first one stayed.
+- `spf.show_subtitle("Voice", "...")`: any name instead of an NPC. `HudPanel(font_size=...)`: larger or smaller letters.
+
 ## [0.2.0] - 2026-12-29 — The Elder Python Scrolls
 - **Skills with one button.** "Install the skills" on the AI Assistant tab puts them where Claude Code, Codex and Cursor look for them, and updates them later; a zip for Claude Desktop is beside it.
 - **Documents in the archive** (`SKSE\Plugins\SkyrimPythonFramework\docs`), a new README in English and Russian, and a short page about Papyrus with an example to compile: `PAPYRUS_EN.md`.

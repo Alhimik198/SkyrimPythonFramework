@@ -1449,6 +1449,7 @@ def on_load() -> None:
 - `x`, `y` — screen fractions by default (`normalized_pos=True`);
 - `pivot_x`, `pivot_y` — anchor point;
 - `width`, `height`, `bg_alpha`;
+- `font_size`: letters in pixels before the scale of the menu, 8 to 200; 0 is that of the menu (18);
 - `show_in_menus` — whether to display in menus;
 - `hide_when_paused`.
 
@@ -1470,6 +1471,8 @@ spf.show_subtitle(npc_id, "Wait. That is mine!")      # stays as long as it take
 ```
 
 The line stands where the game shows speech, under the name of the speaker: do not add the name. It is shown even with subtitles off, for it has no voice. A new line of the same NPC replaces the old one. For events ("fine: 40") use `show_notification`.
+
+Instead of an NPC you may give any name: `spf.show_subtitle("Voice", "Who is there?")`, or `""` for a line without a name. Such a line lives only in the HUD of the game: the next words of an NPC replace it, and mods with subtitles of their own do not show it.
 
 ### A question to the player
 

@@ -746,6 +746,7 @@ namespace SPF::Runtime
 		a_m.def("move_item", &SPF::Engine::ItemMoves::Move, Released());
 		a_m.def("drop_item", &SPF::Engine::ItemMoves::Drop, Released());
 		a_m.def("show_subtitle", &SPF::Engine::Subtitles::Show, Released());
+		a_m.def("show_subtitle_as", &SPF::Engine::Subtitles::ShowAs, Released());
 		a_m.def("ask_question", &SPF::Engine::Question::Show, Released());
 		a_m.def("player_open_container", &Pc::OpenContainer, Released());
 		a_m.def("player_open_barter", &Pc::OpenBarter, Released());

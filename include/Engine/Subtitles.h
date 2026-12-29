@@ -8,6 +8,10 @@ namespace SPF::Engine::Subtitles
 	/// game's own list, so mods that draw subtitles their way show it too.
 	bool Show(RE::FormID a_speaker, std::string a_text, float a_seconds);
 
+	/// The same with any name before it, when nobody in the world says it. Only the HUD of the game
+	/// has it: what an NPC says takes its place.
+	bool ShowAs(std::string a_name, std::string a_text, float a_seconds);
+
 	/// Takes away lines whose time is over. Nobody else would: they have no voice that ends.
 	void OnFrame();
 	void Forget();

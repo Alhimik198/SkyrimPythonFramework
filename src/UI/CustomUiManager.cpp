@@ -185,6 +185,7 @@ namespace SPF::UI
 			FiniteOr(parsed, "bg_alpha", spec.kind == SurfaceKind::kHud ? 0.55f : 0.92f),
 			0.0f,
 			1.0f);
+		if (const float font = FiniteOr(parsed, "font_size", 0.0f); font > 0.0f) spec.fontSize = std::clamp(font, 8.0f, 200.0f);
 		if (parsed.contains("order") && parsed["order"].is_number_integer()) {
 			spec.order = parsed["order"].get<std::int32_t>();
 		}

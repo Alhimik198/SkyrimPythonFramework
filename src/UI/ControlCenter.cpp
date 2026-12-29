@@ -1947,11 +1947,13 @@ namespace SPF::UI
 				flags |= ImGuiWindowFlags_NoBackground;
 			}
 
+			if (h.fontSize > 0.0f) ImGui::PushFont(nullptr, h.fontSize);
 			const std::string winName = "##SPFHUD_" + h.id;
 			if (ImGui::Begin(winName.c_str(), nullptr, flags)) {
 				DrawCustomWidgets(h, false);
 			}
 			ImGui::End();
+			if (h.fontSize > 0.0f) ImGui::PopFont();
 		}
 	}
 

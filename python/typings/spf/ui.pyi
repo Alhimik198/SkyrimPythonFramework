@@ -32,6 +32,7 @@ class UiSurface:
         width: float = 0.0,
         height: float = 0.0,
         bg_alpha: float | None = None,
+        font_size: float = 0.0,
         order: int = 0,
         owner: str | None = None,
     ) -> None: ...
@@ -150,6 +151,7 @@ class HudPanel(UiSurface):
         width: float = 0.0,
         height: float = 0.0,
         bg_alpha: float = 0.5,
+        font_size: float = 0.0,
         visible: bool = True,
         show_in_menus: bool = False,
         hide_when_paused: bool = True,

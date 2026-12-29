@@ -57,6 +57,7 @@ namespace SPF::UI
 		float                   width{ 0.0f };
 		float                   height{ 0.0f };
 		float                   bgAlpha{ 0.55f };
+		float                   fontSize{ 0.0f };  // before the size of the menu is applied; 0: that of the menu
 		std::int32_t            order{ 0 };
 		std::vector<WidgetSpec> widgets;
 	};

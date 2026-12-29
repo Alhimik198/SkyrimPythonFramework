@@ -637,7 +637,7 @@
 
 ## `spf.subtitles`
 
-- `show_subtitle(speaker_id: 'int', text: 'str', seconds: 'float' = 0.0) -> 'bool'` — Show what an NPC says as a subtitle, under their name. Shown even with subtitles off.
+- `show_subtitle(speaker_id: 'int | str', text: 'str', seconds: 'float' = 0.0) -> 'bool'` — Show what an NPC says as a subtitle, under their name. Shown even with subtitles off.
 
 ## `spf.tasks`
 
