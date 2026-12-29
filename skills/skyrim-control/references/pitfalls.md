@@ -8,6 +8,7 @@ Observed mainly on AE 1.6.1170 with a large mod list. Mark: (mods) = depends on 
 - After a teleport into a crowd leave 5 s before acting: body and hair mods morph many people at once and have crashed there (mods).
 - The first walk after a load may see several "timed out (750 ms)" in a row; it recovers.
 - `ExecuteCommand("qqq")` and `run_console` do nothing in the main menu.
+- Teleport only with `spf.run_console("coc ...")`, never with `ConsoleUtil.ExecuteCommand("coc ...")`: the second crashes the game on returning to a cell (SkyrimSE+14DF6EB on 1.6.1170, a null in BSLightingShader; 0 of 3 against 1 of 1 in the same run). Such a crash log is not the fault of the mod under test.
 
 ## Player
 - Pressing keys "for the main menu" inside a loaded game opens windows of mods. Check `spf.get_session_info()["in_game"]` first.

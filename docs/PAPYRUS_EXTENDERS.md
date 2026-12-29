@@ -127,6 +127,8 @@ await actor.SetExpressionModifier(0, 1.0)
 | `GetSelectedReference` | кого игрок выбрал в консоли | `spf.papyrus.script("ConsoleUtil").GetSelectedReference()` | нет |
 | `PrintMessage` | строка в консоль | `spf.papyrus.script("ConsoleUtil").PrintMessage("готово")` | `print_console` |
 
+Для `coc` бери только `spf.run_console("coc ...")`: через `ExecuteCommand` игра вылетает при возвращении в ячейку (SkyrimSE+14DF6EB).
+
 `ReadMessage` полезен для проверок: `run_console` не знает, поняла ли игра команду, а здесь виден её ответ.
 
 ## UIExtensions
