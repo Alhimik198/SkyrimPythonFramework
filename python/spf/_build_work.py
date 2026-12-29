@@ -403,8 +403,8 @@ class Work:
         if in_use and loose:  # Krypton saves the project in use together with all that is not saved
             raise ValueError(
                 f"the work is kept, but the mod was not written: {self.project!r} is the project "
-                f"in use in Krypton, and {loose} unsaved things of the player would go into it. Ask "
-                "them to save those into a project of their own, or to use another project"
+                f"in use in Krypton, and {loose} unsaved things of the player would go into it. "
+                "Ask them to save those into a project of their own, or to use another project"
             )
         again = plan["target"] == "again"
         if plan["target"] == "taken" or (again and self.data["mod"] != mod):
