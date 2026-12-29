@@ -1,7 +1,7 @@
 # Changelog
 
 
-## Unreleased — The Elder Python Scrolls
+## [0.2.0] - 2026-12-29 — The Elder Python Scrolls
 - **Skills with one button.** "Install the skills" on the AI Assistant tab puts them where Claude Code, Codex and Cursor look for them, and updates them later; a zip for Claude Desktop is beside it.
 - **Documents in the archive** (`SKSE\Plugins\SkyrimPythonFramework\docs`), a new README in English and Russian, and a short page about Papyrus with an example to compile: `PAPYRUS_EN.md`.
 - The archive has two examples, both off and without hotkeys: Auto Heal and Starter Spells. The others stay in the repository.

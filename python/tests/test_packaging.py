@@ -26,7 +26,7 @@ def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> Non
         "Scriptname SPF_Bridge Hidden\n", encoding="utf-8"
     )
     (fake_repo / "python" / "spf" / "__init__.py").write_text(
-        '__version__ = "0.1.3"\n', encoding="utf-8"
+        '__version__ = "0.2.0"\n', encoding="utf-8"
     )
     (fake_repo / "python" / "examples" / "demo" / "main.py").write_text("x = 1\n", encoding="utf-8")
     (fake_repo / "python" / "examples" / "auto_heal" / "spf_module.json").write_text(
@@ -55,11 +55,11 @@ def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> Non
         embed_python=embed_src,
         with_examples=True,
     )
-    zip_path = tmp_path / "dist" / "TheElderPythonScrolls-0.1.3.zip"
+    zip_path = tmp_path / "dist" / "TheElderPythonScrolls-0.2.0.zip"
     assert zip_path.is_file()
     assert int(summary["file_count"]) >= 5
 
-    manifest_path = tmp_path / "dist" / "TheElderPythonScrolls-0.1.3" / "manifest.json"
+    manifest_path = tmp_path / "dist" / "TheElderPythonScrolls-0.2.0" / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert manifest["embedded_python_staged"] is True
 
@@ -84,7 +84,7 @@ def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> Non
     (custom_dir / "main.py").write_text("keep = True\n", encoding="utf-8")
 
     deploy_res = deploy_to_mo2_mod(
-        tmp_path / "dist" / "TheElderPythonScrolls-0.1.3",
+        tmp_path / "dist" / "TheElderPythonScrolls-0.2.0",
         mo2_mod,
         python_home=r"C:\Users\Test\Python313",
     )

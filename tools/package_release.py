@@ -17,7 +17,7 @@ from tools.build_ai_bundle import stage_ai
 from tools.install_skills import stage_skills
 from tools.prepare_embedded_python import download_embed, stage_spf_layout
 
-VERSION = "0.1.3"
+VERSION = "0.2.0"
 LICENSE_FILES = ("LICENSE", "THIRD_PARTY_NOTICES.md")
 # For people; the AI has its own copy of the manual in ai/docs.
 DOCS = (

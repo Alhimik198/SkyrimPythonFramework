@@ -10,7 +10,7 @@ Registered during `SPF_CoreInit` via `SKSE::GetPapyrusInterface()->Register(Papy
 
 | Papyrus Signature (`SPF_Bridge.psc`) | Behavior | Thread / Constraints |
 |---|---|---|
-| `string Function GetVersion() global native` | Returns the version of SPF, like `"0.1.3"` | Safe from Papyrus VM |
+| `string Function GetVersion() global native` | Returns the version of SPF, like `"0.2.0"` | Safe from Papyrus VM |
 | `bool Function IsRuntimeReady() global native` | Returns `true` when CPython worker runtime is initialized | Safe from Papyrus VM |
 | `bool Function EmitEvent(string a_name, string a_jsonPayload = "{}") global native` | Parses `a_jsonPayload` as JSON (or wraps raw string as `{"raw": ...}`) and pushes an event with `source="papyrus"` into `EventBridge` | Non-blocking O(1) push |
 | `string Function GetStorageString(string a_scope, string a_key, string a_default = "") global native` | Reads string/JSON representation from `StorageEngine` | Thread-safe `std::shared_mutex` |
