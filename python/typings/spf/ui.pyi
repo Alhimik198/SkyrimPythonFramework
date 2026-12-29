@@ -10,194 +10,148 @@ from spf.storage import ScopedStorage
 from spf.tasks import task_runner
 from spf.timers import scheduler
 from spf.types import EventContext
-
 UiActionCallback = Callable[[Any], Any]
 _VALUE_OF = ...
 
 class UiSurface:
-    def __init__(
-        self,
-        surface_id: str,
-        *,
-        kind: str = "hud",
-        title: str = "",
-        visible: bool = True,
-        show_in_menus: bool | None = None,
-        hide_when_paused: bool | None = None,
-        normalized_pos: bool | None = None,
-        x: float | None = None,
-        y: float | None = None,
-        pivot_x: float = 0.0,
-        pivot_y: float = 0.0,
-        width: float = 0.0,
-        height: float = 0.0,
-        bg_alpha: float | None = None,
-        font_size: float = 0.0,
-        order: int = 0,
-        owner: str | None = None,
-    ) -> None: ...
-    def _next_auto_id(self, prefix: str) -> str: ...
-    def _hydrate_widget_from_storage(self, widget: dict[str, Any]) -> None: ...
-    def bind_storage(self, storage: ScopedStorage, *, prefix: str = "") -> UiSurface: ...
-    def clear_widgets(self) -> UiSurface: ...
-    def _add_widget(
-        self, spec: dict[str, Any], callback: UiActionCallback | None = None
-    ) -> UiSurface: ...
-    def text(self, text: str, *, widget_id: str | None = None) -> UiSurface: ...
-    def colored_text(
-        self,
-        text: str,
-        color: Sequence[float] = (1.0, 1.0, 1.0, 1.0),
-        *,
-        widget_id: str | None = None,
-    ) -> UiSurface: ...
-    def progress_bar(
-        self,
-        fraction: float,
-        *,
-        overlay_text: str = "",
-        width: float = 0.0,
-        height: float = 0.0,
-        widget_id: str | None = None,
-    ) -> UiSurface: ...
-    def separator(self, *, widget_id: str | None = None) -> UiSurface: ...
-    def spacing(self, *, widget_id: str | None = None) -> UiSurface: ...
-    def same_line(self, *, widget_id: str | None = None) -> UiSurface: ...
-    def collapsing_header(
-        self, label: str, *, default_open: bool = True, widget_id: str | None = None
-    ) -> UiSurface: ...
-    def button(
-        self,
-        widget_id: str,
-        label: str,
-        *,
-        width: float = 0.0,
-        height: float = 0.0,
-        on_click: UiActionCallback | None = None,
-    ) -> UiSurface: ...
-    def checkbox(
-        self,
-        widget_id: str,
-        label: str,
-        value: bool = False,
-        *,
-        on_change: UiActionCallback | None = None,
-    ) -> UiSurface: ...
-    def slider_float(
-        self,
-        widget_id: str,
-        label: str,
-        value: float,
-        min_val: float,
-        max_val: float,
-        *,
-        fmt: str = "%.2f",
-        width: float = 0.0,
-        on_change: UiActionCallback | None = None,
-    ) -> UiSurface: ...
-    def slider_int(
-        self,
-        widget_id: str,
-        label: str,
-        value: int,
-        min_val: int,
-        max_val: int,
-        *,
-        width: float = 0.0,
-        on_change: UiActionCallback | None = None,
-    ) -> UiSurface: ...
-    def input_text(
-        self,
-        widget_id: str,
-        label: str,
-        value: str = "",
-        *,
-        width: float = 0.0,
-        on_change: UiActionCallback | None = None,
-    ) -> UiSurface: ...
-    def combo(
-        self,
-        widget_id: str,
-        label: str,
-        options: Sequence[str],
-        index: int = 0,
-        *,
-        width: float = 0.0,
-        on_change: UiActionCallback | None = None,
-    ) -> UiSurface: ...
-    def get_widget_value(self, widget_id: str, default: Any = None) -> Any: ...
-    def set_widget_value(self, widget_id: str, value: Any) -> bool: ...
-    def reset(self) -> UiSurface: ...
-    def to_dict(self) -> dict[str, Any]: ...
-    def update(self) -> bool: ...
-    def render(self) -> bool: ...
-    def show(self) -> bool: ...
-    def hide(self) -> bool: ...
-    def destroy(self) -> bool: ...
-    def _handle_action(self, widget_id: str, value: Any, kind: str) -> None: ...
 
-def _save_soon() -> None: ...
+    def __init__(self, surface_id: str, *, kind: str='hud', title: str='', visible: bool=True, show_in_menus: bool | None=None, hide_when_paused: bool | None=None, normalized_pos: bool | None=None, x: float | None=None, y: float | None=None, pivot_x: float=0.0, pivot_y: float=0.0, width: float=0.0, height: float=0.0, bg_alpha: float | None=None, font_size: float=0.0, order: int=0, owner: str | None=None) -> None:
+        ...
+
+    def _next_auto_id(self, prefix: str) -> str:
+        ...
+
+    def _hydrate_widget_from_storage(self, widget: dict[str, Any]) -> None:
+        ...
+
+    def bind_storage(self, storage: ScopedStorage, *, prefix: str='') -> UiSurface:
+        ...
+
+    def clear_widgets(self) -> UiSurface:
+        ...
+
+    def _add_widget(self, spec: dict[str, Any], callback: UiActionCallback | None=None) -> UiSurface:
+        ...
+
+    def text(self, text: str, *, widget_id: str | None=None) -> UiSurface:
+        ...
+
+    def colored_text(self, text: str, color: Sequence[float]=(1.0, 1.0, 1.0, 1.0), *, widget_id: str | None=None) -> UiSurface:
+        ...
+
+    def progress_bar(self, fraction: float, *, overlay_text: str='', width: float=0.0, height: float=0.0, widget_id: str | None=None) -> UiSurface:
+        ...
+
+    def separator(self, *, widget_id: str | None=None) -> UiSurface:
+        ...
+
+    def spacing(self, *, widget_id: str | None=None) -> UiSurface:
+        ...
+
+    def same_line(self, *, widget_id: str | None=None) -> UiSurface:
+        ...
+
+    def collapsing_header(self, label: str, *, default_open: bool=True, widget_id: str | None=None) -> UiSurface:
+        ...
+
+    def button(self, widget_id: str, label: str, *, width: float=0.0, height: float=0.0, on_click: UiActionCallback | None=None) -> UiSurface:
+        ...
+
+    def checkbox(self, widget_id: str, label: str, value: bool=False, *, on_change: UiActionCallback | None=None) -> UiSurface:
+        ...
+
+    def slider_float(self, widget_id: str, label: str, value: float, min_val: float, max_val: float, *, fmt: str='%.2f', width: float=0.0, on_change: UiActionCallback | None=None) -> UiSurface:
+        ...
+
+    def slider_int(self, widget_id: str, label: str, value: int, min_val: int, max_val: int, *, width: float=0.0, on_change: UiActionCallback | None=None) -> UiSurface:
+        ...
+
+    def input_text(self, widget_id: str, label: str, value: str='', *, width: float=0.0, on_change: UiActionCallback | None=None) -> UiSurface:
+        ...
+
+    def combo(self, widget_id: str, label: str, options: Sequence[str], index: int=0, *, width: float=0.0, on_change: UiActionCallback | None=None) -> UiSurface:
+        ...
+
+    def get_widget_value(self, widget_id: str, default: Any=None) -> Any:
+        ...
+
+    def set_widget_value(self, widget_id: str, value: Any) -> bool:
+        ...
+
+    def reset(self) -> UiSurface:
+        ...
+
+    def to_dict(self) -> dict[str, Any]:
+        ...
+
+    def update(self) -> bool:
+        ...
+
+    def render(self) -> bool:
+        ...
+
+    def show(self) -> bool:
+        ...
+
+    def hide(self) -> bool:
+        ...
+
+    def destroy(self) -> bool:
+        ...
+
+    def _handle_action(self, widget_id: str, value: Any, kind: str) -> None:
+        ...
+
+def _save_soon() -> None:
+    ...
 
 class HudPanel(UiSurface):
-    def __init__(
-        self,
-        surface_id: str,
-        *,
-        x: float = 0.02,
-        y: float = 0.05,
-        pivot_x: float = 0.0,
-        pivot_y: float = 0.0,
-        normalized_pos: bool = True,
-        width: float = 0.0,
-        height: float = 0.0,
-        bg_alpha: float = 0.5,
-        font_size: float = 0.0,
-        visible: bool = True,
-        show_in_menus: bool = False,
-        hide_when_paused: bool = True,
-        order: int = 0,
-        owner: str | None = None,
-    ) -> None: ...
+
+    def __init__(self, surface_id: str, *, x: float=0.02, y: float=0.05, pivot_x: float=0.0, pivot_y: float=0.0, normalized_pos: bool=True, width: float=0.0, height: float=0.0, bg_alpha: float=0.5, font_size: float=0.0, visible: bool=True, show_in_menus: bool=False, hide_when_paused: bool=True, order: int=0, owner: str | None=None) -> None:
+        ...
 
 class McmPage(UiSurface):
-    def __init__(
-        self, surface_id: str, *, title: str = "", order: int = 0, owner: str | None = None
-    ) -> None: ...
+
+    def __init__(self, surface_id: str, *, title: str='', order: int=0, owner: str | None=None) -> None:
+        ...
 
 class UiWindow(UiSurface):
-    def __init__(
-        self,
-        surface_id: str,
-        *,
-        title: str = "",
-        x: float = 80.0,
-        y: float = 80.0,
-        width: float = 420.0,
-        height: float = 300.0,
-        visible: bool = True,
-        bg_alpha: float = 0.92,
-        order: int = 0,
-        owner: str | None = None,
-    ) -> None: ...
+
+    def __init__(self, surface_id: str, *, title: str='', x: float=80.0, y: float=80.0, width: float=420.0, height: float=300.0, visible: bool=True, bg_alpha: float=0.92, order: int=0, owner: str | None=None) -> None:
+        ...
 
 class UiManager:
-    def __init__(self) -> None: ...
-    def _ensure_listening(self) -> None: ...
-    def _register_surface(self, surface: UiSurface) -> None: ...
-    def _unregister_surface(self, surface_id: str) -> None: ...
-    def _on_ui_action(self, ev: EventContext) -> None: ...
-    def _on_window_closed(self, ev: EventContext) -> None: ...
-    def reset_page(self, surface_id: str) -> None: ...
-    def clear_owner(self, owner: str) -> int: ...
-    def clear_all(self) -> None: ...
-    def list_surfaces(self) -> list[dict[str, Any]]: ...
 
+    def __init__(self) -> None:
+        ...
+
+    def _ensure_listening(self) -> None:
+        ...
+
+    def _register_surface(self, surface: UiSurface) -> None:
+        ...
+
+    def _unregister_surface(self, surface_id: str) -> None:
+        ...
+
+    def _on_ui_action(self, ev: EventContext) -> None:
+        ...
+
+    def _on_window_closed(self, ev: EventContext) -> None:
+        ...
+
+    def reset_page(self, surface_id: str) -> None:
+        ...
+
+    def clear_owner(self, owner: str) -> int:
+        ...
+
+    def clear_all(self) -> None:
+        ...
+
+    def list_surfaces(self) -> list[dict[str, Any]]:
+        ...
 ui_manager: UiManager
 
-def on_ui_action(
-    *,
-    surface_id: str | None = None,
-    widget_id: str | None = None,
-    priority: int = 0,
-    owner: str | None = None,
-) -> Callable[[EventHandler], EventHandler]: ...
+def on_ui_action(*, surface_id: str | None=None, widget_id: str | None=None, priority: int=0, owner: str | None=None) -> Callable[[EventHandler], EventHandler]:
+    ...

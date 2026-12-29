@@ -14,8 +14,9 @@ def show_subtitle(speaker_id: int | str, text: str, seconds: float = 0.0) -> boo
     Without `seconds` it stays as long as it takes to read. A new line of the same speaker replaces
     the old one. The name is added by the game: give the words alone.
 
-    `speaker_id` may be any name instead of an NPC ("Voice", "" for none). Such a line is written over
-    by the next words of an NPC, and mods that draw subtitles their own way do not show it.
+    `speaker_id` may be any name instead of an NPC ("Voice", "" for none). Such a line is
+    written over by the next words of an NPC, and mods that draw subtitles their own way do not
+    show it.
     """
     if not text:
         return False
