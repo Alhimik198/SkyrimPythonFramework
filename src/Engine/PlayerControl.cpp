@@ -23,6 +23,19 @@ namespace SPF::Engine::PlayerControl
 			return Ask<bool>(a_tag, std::forward<F>(a_fn)).value_or(false);
 		}
 
+		// For what touches the movie of a menu: see PostUi.
+		template <class T, class F>
+		std::optional<T> AskUi(const char* a_tag, F&& a_fn)
+		{
+			return GameThreadDispatcher::GetSingleton()->RunUiQuery<T>(a_tag, std::forward<F>(a_fn));
+		}
+
+		template <class F>
+		bool TryUi(const char* a_tag, F&& a_fn)
+		{
+			return AskUi<bool>(a_tag, std::forward<F>(a_fn)).value_or(false);
+		}
+
 		std::string Text(const char* a_text) { return a_text ? a_text : ""; }
 
 		RE::GPtr<RE::IMenu> OpenMenu(const std::string& a_name)
@@ -164,7 +177,7 @@ namespace SPF::Engine::PlayerControl
 
 	std::optional<std::vector<MenuItem>> GetMenuItems(std::string a_menu)
 	{
-		auto found = Ask<std::optional<std::vector<MenuItem>>>("PlayerMenuItems", [name = std::move(a_menu)]() -> std::optional<std::vector<MenuItem>> {
+		auto found = AskUi<std::optional<std::vector<MenuItem>>>("PlayerMenuItems", [name = std::move(a_menu)]() -> std::optional<std::vector<MenuItem>> {
 			auto* list = ListOf(name);
 			if (!list) return std::nullopt;
 			std::vector<MenuItem> out;
@@ -185,7 +198,7 @@ namespace SPF::Engine::PlayerControl
 
 	bool SelectMenuItem(std::string a_menu, std::int32_t a_index)
 	{
-		return Try("PlayerSelectItem", [name = std::move(a_menu), a_index]() {
+		return TryUi("PlayerSelectItem", [name = std::move(a_menu), a_index]() {
 			auto* list = ListOf(name);
 			if (!list || a_index < 0 || a_index >= static_cast<std::int32_t>(list->items.size())) return false;
 			list->root.SetMember("selectedIndex", RE::GFxValue(static_cast<double>(a_index)));
@@ -195,12 +208,12 @@ namespace SPF::Engine::PlayerControl
 
 	bool CallMenu(std::string a_menu, std::string a_method, std::vector<Arg> a_args)
 	{
-		return Try("PlayerCallMenu", [=]() { return Call(OpenMenu(a_menu).get(), a_method.c_str(), a_args); });
+		return TryUi("PlayerCallMenu", [=]() { return Call(OpenMenu(a_menu).get(), a_method.c_str(), a_args); });
 	}
 
 	Value InvokeMenu(std::string a_menu, std::string a_path, std::vector<Arg> a_args)
 	{
-		return Ask<Value>("PlayerInvokeMenu", [=]() -> Value {
+		return AskUi<Value>("PlayerInvokeMenu", [=]() -> Value {
 			const auto menu = OpenMenu(a_menu);
 			if (!menu || !menu->uiMovie) return std::monostate{};
 			const auto   args = ToGfx(a_args);
@@ -212,7 +225,7 @@ namespace SPF::Engine::PlayerControl
 
 	Value GetMenuValue(std::string a_menu, std::string a_path)
 	{
-		return Ask<Value>("PlayerMenuValue", [=]() -> Value {
+		return AskUi<Value>("PlayerMenuValue", [=]() -> Value {
 			const auto   menu = OpenMenu(a_menu);
 			RE::GFxValue result;
 			if (!menu || !menu->uiMovie || !menu->uiMovie->GetVariable(&result, a_path.c_str())) return std::monostate{};
@@ -222,7 +235,7 @@ namespace SPF::Engine::PlayerControl
 
 	bool SetMenuValue(std::string a_menu, std::string a_path, Arg a_value)
 	{
-		return Try("PlayerSetMenuValue", [=]() {
+		return TryUi("PlayerSetMenuValue", [=]() {
 			const auto menu = OpenMenu(a_menu);
 			if (!menu || !menu->uiMovie) return false;
 			return menu->uiMovie->SetVariable(a_path.c_str(), ToGfx({ a_value }).front());

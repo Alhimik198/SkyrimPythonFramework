@@ -26,11 +26,24 @@ namespace SPF::Engine
 
 		bool PostMutation(std::string a_tag, std::function<void()> a_fn, bool a_sessionBound = true);
 
+		/// Where the movies of menus (GFx) may be touched. The game advances the HUD on a worker thread while
+		/// the game thread goes on, so an ordinary task may write into a movie that is being read: its lists
+		/// break, and the game crashes or hangs later, in anybody's code. SKSE runs these tasks at the moment
+		/// when the game itself handles the messages of menus.
+		bool PostUi(std::string a_tag, std::function<void()> a_fn, bool a_sessionBound = true);
+
+		template <typename T>
+		std::optional<T> RunUiQuery(std::string a_tag, std::function<T()> a_fn)
+		{
+			return RunSyncQuery<T>(std::move(a_tag), std::move(a_fn), std::chrono::milliseconds{ 0 }, true);
+		}
+
 		template <typename T>
 		std::optional<T> RunSyncQuery(
 			std::string               a_tag,
 			std::function<T()>        a_fn,
-			std::chrono::milliseconds a_timeout = std::chrono::milliseconds{ 0 })
+			std::chrono::milliseconds a_timeout = std::chrono::milliseconds{ 0 },
+			bool                      a_ui = false)
 		{
 			if (IsOnGameThread()) {
 				return a_fn();
@@ -59,23 +72,20 @@ namespace SPF::Engine
 			} abandon;
 
 			const std::string tagCopy = a_tag;
-			const bool        queued = EnqueueTask(
-				Core::SessionManager::GetSingleton()->Generation(),
-				true,
-				std::move(a_tag),
-				// The task alone holds the promise: when it is thrown away, the wait ends at once.
-				[promise = std::move(promise), gone = abandon.flag, fn = std::move(a_fn)]() mutable {
-					if (*gone) return;
+			// The task alone holds the promise: when it is thrown away, the wait ends at once.
+			std::function<void()> task = [promise = std::move(promise), gone = abandon.flag, fn = std::move(a_fn)]() mutable {
+				if (*gone) return;
+				try {
+					promise->set_value(fn());
+				} catch (...) {
 					try {
-						promise->set_value(fn());
+						promise->set_value(std::nullopt);
 					} catch (...) {
-						try {
-							promise->set_value(std::nullopt);
-						} catch (...) {
-						}
 					}
-				},
-				true);
+				}
+			};
+			const bool queued = a_ui ? PostUi(std::move(a_tag), std::move(task)) :
+			                           EnqueueTask(Core::SessionManager::GetSingleton()->Generation(), true, std::move(a_tag), std::move(task), true);
 
 			if (!queued) {
 				return std::nullopt;

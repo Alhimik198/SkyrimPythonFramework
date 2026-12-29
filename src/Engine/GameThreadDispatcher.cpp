@@ -102,6 +102,21 @@ namespace SPF::Engine
 		return true;
 	}
 
+	bool GameThreadDispatcher::PostUi(std::string a_tag, std::function<void()> a_fn, bool a_sessionBound)
+	{
+		const auto* session = Core::SessionManager::GetSingleton();
+		const auto* tasks = SKSE::GetTaskInterface();
+		if (!tasks || (a_sessionBound && !session->IsInGame())) return false;
+		Core::Diagnostics::GetSingleton()->AddTaskQueued();
+		tasks->AddUITask([task = QueuedTask{ session->Generation(), a_sessionBound, std::move(a_tag), std::move(a_fn), false }]() mutable {
+			auto* self = GetSingleton();
+			++self->draining_;
+			RunTask(task);
+			--self->draining_;
+		});
+		return true;
+	}
+
 	void GameThreadDispatcher::ScheduleDrainIfNeeded()
 	{
 		if (drainScheduled_.exchange(true, std::memory_order_acq_rel)) {

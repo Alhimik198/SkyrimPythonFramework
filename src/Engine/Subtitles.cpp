@@ -27,7 +27,9 @@ namespace SPF::Engine::Subtitles
 		} g_named;
 
 		std::atomic<bool> g_any{ false };
+		std::atomic<bool> g_ending{ false };  // Expire() is on its way
 
+		// Only from PostUi or RunUiQuery: at other times a worker thread may be inside this movie.
 		bool Hud(const char* a_method, const char* a_text = nullptr)
 		{
 			auto*      ui = RE::UI::GetSingleton();
@@ -70,13 +72,29 @@ namespace SPF::Engine::Subtitles
 			}
 			if (ours) Hud("HideSubtitle");
 		}
+
+		void Expire()
+		{
+			g_ending.store(false, std::memory_order_release);
+			auto* shown = RE::SubtitleManager::GetSingleton();
+			if (!shown) return;
+			std::scoped_lock own(g_lock);
+			const auto       now = ::GetTickCount64();
+			std::erase_if(g_lines, [&](const Line& a_line) {
+				if (now < a_line.until) return false;
+				Remove(shown, a_line);
+				return true;
+			});
+			if (g_named.until && now >= g_named.until) EndNamed(shown);
+			g_any.store(!g_lines.empty() || g_named.until, std::memory_order_release);
+		}
 	}
 
 	bool Show(RE::FormID a_speaker, std::string a_text, float a_seconds)
 	{
 		if (a_text.empty() || !std::isfinite(a_seconds) || a_seconds <= 0.0f) return false;
 		return GameThreadDispatcher::GetSingleton()
-			->RunSyncQuery<bool>("ShowSubtitle", [id = a_speaker, text = std::move(a_text), seconds = std::min(a_seconds, 60.0f)]() {
+			->RunUiQuery<bool>("ShowSubtitle", [id = a_speaker, text = std::move(a_text), seconds = std::min(a_seconds, 60.0f)]() {
 				auto*       speaker = ObjectHandle::ResolveRefrByIdOnGameThread(id);
 				auto*       shown = RE::SubtitleManager::GetSingleton();
 				const auto* player = RE::PlayerCharacter::GetSingleton();
@@ -111,7 +129,7 @@ namespace SPF::Engine::Subtitles
 		if (a_text.empty() || !std::isfinite(a_seconds) || a_seconds <= 0.0f) return false;
 		auto line = a_name.empty() ? std::move(a_text) : a_name + ": " + a_text;
 		return GameThreadDispatcher::GetSingleton()
-			->RunSyncQuery<bool>("ShowSubtitleAs", [line = std::move(line), seconds = std::min(a_seconds, 300.0f)]() {
+			->RunUiQuery<bool>("ShowSubtitleAs", [line = std::move(line), seconds = std::min(a_seconds, 300.0f)]() {
 				auto* shown = RE::SubtitleManager::GetSingleton();
 				if (!shown || !Hud("ShowSubtitle", line.c_str())) return false;
 				std::scoped_lock own(g_lock);
@@ -129,7 +147,7 @@ namespace SPF::Engine::Subtitles
 	bool HideNamed()
 	{
 		return GameThreadDispatcher::GetSingleton()
-			->RunSyncQuery<bool>("HideSubtitleAs", []() {
+			->RunUiQuery<bool>("HideSubtitleAs", []() {
 				auto* shown = RE::SubtitleManager::GetSingleton();
 				if (!shown) return false;
 				std::scoped_lock own(g_lock);
@@ -142,7 +160,10 @@ namespace SPF::Engine::Subtitles
 	void Forget()
 	{
 		std::scoped_lock own(g_lock);
-		if (g_any.load(std::memory_order_acquire)) Hud("HideSubtitle");
+		if (g_any.load(std::memory_order_acquire)) {
+			GameThreadDispatcher::GetSingleton()->PostUi("HideSubtitle", [] { Hud("HideSubtitle"); }, false);
+		}
+		g_ending.store(false, std::memory_order_release);  // a task of the old session never runs
 		g_named.until = 0;
 		g_lines.clear();
 		g_any.store(false, std::memory_order_release);
@@ -151,16 +172,12 @@ namespace SPF::Engine::Subtitles
 	void OnFrame()
 	{
 		if (!g_any.load(std::memory_order_acquire)) return;
-		auto* shown = RE::SubtitleManager::GetSingleton();
-		if (!shown) return;
-		std::scoped_lock own(g_lock);
-		const auto       now = ::GetTickCount64();
-		std::erase_if(g_lines, [&](const Line& a_line) {
-			if (now < a_line.until) return false;
-			Remove(shown, a_line);
-			return true;
-		});
-		if (g_named.until && now >= g_named.until) EndNamed(shown);
-		g_any.store(!g_lines.empty() || g_named.until, std::memory_order_release);
+		{
+			std::scoped_lock own(g_lock);
+			const auto       now = ::GetTickCount64();
+			if (!(g_named.until && now >= g_named.until) && std::ranges::none_of(g_lines, [&](const Line& a_line) { return now >= a_line.until; })) return;
+		}
+		if (g_ending.exchange(true, std::memory_order_acq_rel)) return;
+		if (!GameThreadDispatcher::GetSingleton()->PostUi("EndSubtitles", Expire)) g_ending.store(false, std::memory_order_release);
 	}
 }
