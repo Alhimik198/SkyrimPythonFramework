@@ -24,7 +24,20 @@ KINDS = {
 _FALLING = {"scroll", "armor", "book", "ingredient", "item", "movable", "weapon", "food"}
 _FALLING |= {"soul gem"}
 _NOT_FOR_BUILDING = re.compile(r"marker|collision|trap|trigger|^fx|^qa|test|dummy|dontuse|delete")
-_ODD = {"low", "upper", "broken", "ruined", "destroyed", "burnt", "half", "piece", "hanging"}
+_ODD = {
+    "low",
+    "upper",
+    "broken",
+    "ruined",
+    "destroyed",
+    "burnt",
+    "half",
+    "piece",
+    "hanging",
+    "off",
+    "unlit",
+    "inv",
+}
 _OF_QUEST = re.compile(r"(MQ|TG|DB|MG|CW|MS|DA|C)\d{2}")
 _WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[^\W\d_]+")
 
@@ -246,6 +259,7 @@ def find_objects(
         score += 0.6 if one.kind in asked else 0.0  # books for "book", not what looks like one
         score -= 0.6 if one.kind == "activator" else 0.0
         score -= 0.4 if _Index.words[form][1] & (_ODD - asked) else 0.0
+        score += 0.6 if "burning" in _Index.words[form][1] else 0.0
         score -= 0.3 if one.scripted else 0.0
         score -= 1.5 if _OF_QUEST.match(one.editor_id) else 0.0
         score -= 0.01 * len(one.editor_id or one.name)

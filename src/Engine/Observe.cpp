@@ -151,6 +151,14 @@ namespace SPF::Engine::Observe
 			return it != index.end() ? it->second : nullptr;
 		}
 
+		// Game thread.
+		bool Loops(const RE::BGSSoundDescriptorForm* a_form)
+		{
+			using Looping = RE::BGSStandardSoundDef::LengthCharacteristics::Looping;
+			const auto* sound = a_form && a_form->soundDescriptor ? skyrim_cast<RE::BGSStandardSoundDef*>(a_form->soundDescriptor) : nullptr;
+			return sound && sound->lengthCharacteristics.looping.any(Looping::kLoop, Looping::kEnvelopeFast, Looping::kEnvelopeSlow);
+		}
+
 		// ------------------------------------------------------------------
 		// Navmesh (game thread)
 		// ------------------------------------------------------------------
@@ -297,14 +305,15 @@ namespace SPF::Engine::Observe
 				sound.age = static_cast<float>(now - item.started) / 1000.0f;
 				sound.duration = static_cast<float>(item.data.durationMs) / 1000.0f;
 				// A sound that ends by itself is not always stopped through the hooked function.
-				sound.playing = !item.stopped && (item.data.durationMs == 0 || sound.age < sound.duration);
+				const auto* form = FindDescriptor(item.data.file);
+				sound.playing = !item.stopped && (item.data.durationMs == 0 || sound.age < sound.duration || Loops(form));
 				sound.pos = item.pos;
 				sound.distance = item.pos.GetDistance(player->GetPosition());
 				if ((!sound.playing && sound.age > a_seconds) || (a_radius > 0.0f && sound.distance > a_radius)) continue;
 				sound.volume = item.data.volume;
 				sound.file = item.data.file.file;
 				sound.dir = item.data.file.dir;
-				if (const auto* form = FindDescriptor(item.data.file); form) {
+				if (form) {
 					sound.descriptorId = form->GetFormID();
 					sound.name = FormName(form);
 				}

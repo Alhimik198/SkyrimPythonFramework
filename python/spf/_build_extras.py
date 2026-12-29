@@ -13,21 +13,22 @@ _SOUND_FORM = 128
 _SOUNDS = {
     "campfire": 0x3F204, "fire": 0xDDE3B, "big fire": 0x100FA4, "embers": 0x3F3E2,
     "steam": 0x104F00, "drips": 0x3E490, "stream": 0xE9DE1, "waterfall": 0x3E489,
-    "bees": 0xF23A5, "birds": 0xBCD30,
+    "bees": 0xF23A5,
 }  # fmt: skip
 
-# Models of the game itself; True: at the top of the thing, not at its bottom
+# Models of the game itself that show by themselves; True: at the top of the thing, not at its
+# bottom. Seen in the game 2026-12-29. Spark fountains, mist, dust and drips of the game stay
+# invisible when attached: most wait for an animation. The fires throw sparks.
 _EFFECTS = {
     "fire": ("effects\\fxfirewithembers01.nif", False),
     "small fire": ("effects\\fxfirewithembers01_lite.nif", False),
-    "blue fire": ("effects\\c06fxfirebluewithembersheavy.nif", False),
-    "sparks": ("effects\\fxsparkfountain.nif", False),
+    "big fire": ("effects\\fxfirewithembersheavytoggle.nif", False),
+    "embers": ("effects\\fxfirewithembers03.nif", False),
+    "blue embers": ("effects\\c06fxfirebluewithembersheavy.nif", False),
+    "purple embers": ("effects\\tg09nocturnalfxfirepurple.nif", False),
     "smoke": ("effects\\ambient\\fxsmokewispslg1x1.nif", True),
-    "chimney smoke": ("effects\\ambient\\fxsmokechimney01.nif", True),
     "steam": ("effects\\fxsteambillow.nif", True),
-    "mist": ("effects\\ambient\\fxmistlow01.nif", False),
-    "dust": ("effects\\fxdustdrop01.nif", True),
-    "drips": ("effects\\fxslowdrip01.nif", False),
+    "steam jet": ("effects\\fxsteamjet.nif", True),
 }
 
 

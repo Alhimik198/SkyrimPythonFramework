@@ -451,13 +451,13 @@ def test_light_goes_with_its_thing(game) -> None:
 
 def test_sound_and_effects_go_with_their_thing(game) -> None:
     item = {"form_id": MUG, "on": hex(TABLE_REF), "light": {}, "sound": "campfire"}
-    item["vfx"] = ["sparks", {"vfx": "smoke", "scale": 2}]
+    item["vfx"] = ["fire", {"vfx": "smoke", "scale": 2}]
     game.krypton.rules["sound 0x5~Mine.esp"] = []  # of the player
     assert ask("place", items=[item]).ok
     rules = game.krypton.rules
     assert rules["sound placed:b1"] == [{"soundSpec": "0x3F204~Skyrim.esm", "volume": 1.0}]
-    sparks, smoke = rules["vfx placed:b1"]
-    assert sparks["offset"][2] == 0 and smoke["offset"][2] == 10 and smoke["scale"] == 2
+    fire, smoke = rules["vfx placed:b1"]
+    assert fire["offset"][2] == 0 and smoke["offset"][2] == 10 and smoke["scale"] == 2
     assert "placed:b1" in rules and not game.krypton.panel
     assert ask("change", do="turn", ids=[1], yaw=90).ok
     assert {"placed:b2", "sound placed:b2", "vfx placed:b2"} < set(rules) and len(rules) == 4
@@ -494,6 +494,15 @@ def test_a_circle(game) -> None:
         assert _build_spots.flat(ahead, center) < _build_spots.flat(chair.foot, center) - 15
     items = [{"form_id": LOG, "count": 12, "around": "-100, -100, 0", "radius": 50}]
     assert "at least" in ask("place", items=items).text
+
+
+def test_a_cold_fire_is_told(game) -> None:
+    old = catalog._Index.objects
+    game.placeable = [*ROWS, row(0xAE, 34, "", "Campfire01Off", (-20, -20, 0, 20, 20, 20))]
+    old.clear()
+    item = {"form_id": 0xAE, "at": "-100, -100, 0"}
+    assert "does not burn" in ask("place", items=[item], dry=True).text
+    assert "does not burn" not in ask("place", items=[{**item, "vfx": "fire"}], dry=True).text
 
 
 def test_refusals_tell_sizes(game) -> None:

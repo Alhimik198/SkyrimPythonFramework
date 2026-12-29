@@ -215,6 +215,9 @@ class _Plan:
             words = "which side is its front is not known: look at the picture, else turn it"
             for spot in found:
                 spot.notes.append(words)
+        names = {word.casefold() for word in catalog._WORD.findall(front.editor_id)}
+        if names & {"off", "unlit"} and not item.get("vfx"):
+            found[0].notes.append("it does not burn: give it `vfx` fire, or take a burning one")
         self.out += [(item, spot) for spot in found]
         self.taken += [spot.pose for spot in found]
 

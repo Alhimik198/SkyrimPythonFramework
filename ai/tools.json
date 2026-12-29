@@ -303,7 +303,7 @@
           "object",
           "array"
          ],
-         "description": "It sounds without end: campfire, fire, big fire, embers, steam, drips, stream, waterfall, bees, birds, or the FormID of a sound descriptor. With loudness: {sound, volume 0-2}. A list for several"
+         "description": "It sounds without end: campfire, fire, big fire, embers, steam, drips, stream, waterfall, bees, or the FormID of a sound descriptor. With loudness: {sound, volume 0-2}. A list for several"
         },
         "vfx": {
          "type": [
@@ -311,7 +311,7 @@
           "object",
           "array"
          ],
-         "description": "An effect on it: fire, small fire, blue fire, sparks, smoke, chimney smoke, steam, mist, dust, drips, or a model 'effects\\...nif'. {vfx, scale, up: height above its origin}. A list for several"
+         "description": "An effect on it: fire (with sparks), small fire, big fire, embers, blue embers, purple embers, smoke (a wide veil), steam, steam jet, or a model 'effects\\...nif'. {vfx, scale, up: height above its origin}. A list for several"
         }
        },
        "required": [

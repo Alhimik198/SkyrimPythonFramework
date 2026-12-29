@@ -72,7 +72,7 @@ With the mod Krypton: find the thing (`spf_build_find`, English words too, bette
 - Look at `spf_build_done show` (before and after) and judge by eye: right numbers can still look silly.
 - A refusal says what is wrong ("only 2 of 3 have room: the top is 171x86 cm, largest free place 81x56 cm, asked 57x57 cm"): look for a thing of that `size`, or change the number, the thing or the place, do not repeat.
 - A circle: `around` a thing, a point or `#1`, with `count` and maybe `radius` (units, from the middle). Fronts look to the middle, logs lie with the long side to it.
-- `sound: "campfire"` and `vfx: "sparks"` beside `light` belong to the thing: they move, vanish and come back with it. A whole fire in one call: `[{form_id: campfire, near: "player", light: {}, sound: "campfire", vfx: "sparks"}, {form_id: log, count: 4, around: "#1"}]`. Many campfires of the game burn and crackle already: look and listen first.
+- `sound: "campfire"` and `vfx: "fire"` beside `light` belong to the thing: they move, vanish and come back with it. A whole fire in one call: `[{form_id: campfire, near: "player", light: {}, sound: "campfire", vfx: "fire"}, {form_id: log, count: 4, around: "#1"}]`. Things named `...Off` are cold and need `vfx: "fire"`; others burn and crackle already. Whether an attached sound plays: `spf.get_recent_sounds`, not `get_sound_sources`.
 - Light on a thing appears some seconds after placing, up to 20 s after a load.
 - `keep`, `mod` and `drop` only with the player's word. While the plugin of the mod is loaded, `drop` empties the project; it is deleted after the mod is off.
 
