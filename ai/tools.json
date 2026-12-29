@@ -176,13 +176,13 @@
   {
    "name": "spf_build_place",
    "title": "Put things in the world",
-   "description": "Put things where they make sense: on a table, at a wall, near something, in a row. The place is found by itself: level, free, not in a way, a door or a seat. Big furniture belongs against a wall, small things on it: `on` '#1'. One call is one step that can be undone. Needs the mod Krypton. The answer has a number for each thing and says what is wrong with it. Then look with spf_build_done show.",
+   "description": "Put things where they make sense: on a table, at a wall, near something, in a row, in a circle. The place is found by itself: level, free, not in a way, a door or a seat. Big furniture belongs against a wall, small things on it: `on` '#1'. One call is one step that can be undone. Needs the mod Krypton. The answer has a number for each thing and says what is wrong with it. Then look with spf_build_done show.",
    "inputSchema": {
     "type": "object",
     "properties": {
      "items": {
       "type": "array",
-      "description": "Things, each with one place: on, against, near, at, look or wall",
+      "description": "Things, each with one place: on, against, near, at, look, wall or around",
       "items": {
        "type": "object",
        "properties": {
@@ -224,12 +224,26 @@
          "description": "true: where the player looks"
         },
         "wall": {
-         "type": ["integer", "string"],
+         "type": [
+          "integer",
+          "string"
+         ],
          "description": "Hang on the wall nearest to this thing or point, or 'nearest': pictures, shelves, torches"
         },
         "height": {
          "type": "number",
          "description": "With wall: how high its middle is above the floor, cm; at the height of the eyes by default"
+        },
+        "around": {
+         "type": [
+          "integer",
+          "string"
+         ],
+         "description": "`count` things in a circle around this thing, a point, 'player' or '#1', fronts or long sides to the middle: logs around a fire"
+        },
+        "radius": {
+         "type": "number",
+         "description": "With around: from the middle to each thing, units (70 = 1 m); fits the things by default"
         },
         "by": {
          "type": [
@@ -282,6 +296,22 @@
           }
          },
          "additionalProperties": false
+        },
+        "sound": {
+         "type": [
+          "string",
+          "object",
+          "array"
+         ],
+         "description": "It sounds without end: campfire, fire, big fire, embers, steam, drips, stream, waterfall, bees, birds, or the FormID of a sound descriptor. With loudness: {sound, volume 0-2}. A list for several"
+        },
+        "vfx": {
+         "type": [
+          "string",
+          "object",
+          "array"
+         ],
+         "description": "An effect on it: fire, small fire, blue fire, sparks, smoke, chimney smoke, steam, mist, dust, drips, or a model 'effects\\...nif'. {vfx, scale, up: height above its origin}. A list for several"
         }
        },
        "required": [
@@ -377,7 +407,10 @@
         "description": "true: where the player looks"
        },
        "wall": {
-        "type": ["integer", "string"],
+        "type": [
+         "integer",
+         "string"
+        ],
         "description": "Hang on the wall nearest to this thing or point, or 'nearest': pictures, shelves, torches"
        },
        "height": {

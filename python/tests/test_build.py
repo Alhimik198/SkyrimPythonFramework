@@ -17,7 +17,7 @@ from spf.types import Vec3
 
 _agent_build = _agent_tools._build
 MUG, BARREL, TABLE, STOOL, CANDLE = 0xA1, 0xA2, 0xA3, 0xA4, 0xA5
-TABLE_REF, CHAIR, PICTURE = 0x900, 0xA9, 0xAC
+TABLE_REF, CHAIR, PICTURE, LOG = 0x900, 0xA9, 0xAC, 0xAD
 
 
 def row(form, kind, name, editor_id, box, model="", **more) -> tuple:
@@ -35,6 +35,7 @@ ROWS = [
     row(0xA7, 34, "", "MugMarker", (-4, -4, 0, 4, 4, 10)),
     row(CHAIR, 40, "Chair", "CommonChair02F", (-15, -15, 0, 15, 15, 60)),
     row(PICTURE, 34, "", "Painting01", (-30, -2, -20, 30, 0, 20)),
+    row(LOG, 34, "", "LogPlain01", (-8, -35, 0, 8, 35, 14)),
     row(0xAA, 34, "", "RP_MugoPine01", (-15, -15, 0, 15, 15, 60)),
     row(0xAB, 34, "", "CandleStatic02", (-3, -3, 0, 3, 3, 12)),
     row(0xA8, 24, "Mug", "MugOfDoom", (-4, -4, 0, 4, 4, 10), scripted=True),
@@ -160,8 +161,12 @@ class FakeKrypton:
         key = args.get("key") or next(
             f"placed:{o['id']}" for o in self.objects.values() if o["form_id"] == args["form_id"]
         )
+        if args["kind"] != "light":
+            key = f"{args['kind']} {key}"
+        if args["do"] == "preview":
+            self.shown = args["params"]["items"]
         if args["do"] == "save":
-            self.rules[key] = {}
+            self.rules[key] = self.shown
         if args["do"] == "remove" and self.rules.pop(key, None) is None:
             raise ValueError("not_ours: none")
         return {}
@@ -442,6 +447,75 @@ def test_light_goes_with_its_thing(game) -> None:
     assert list(game.krypton.rules) == ["placed:b2"]
     assert ask("done", what="drop").ok
     assert not game.krypton.rules and list(game.krypton.objects) == ["p1"]
+
+
+def test_sound_and_effects_go_with_their_thing(game) -> None:
+    item = {"form_id": MUG, "on": hex(TABLE_REF), "light": {}, "sound": "campfire"}
+    item["vfx"] = ["sparks", {"vfx": "smoke", "scale": 2}]
+    game.krypton.rules["sound 0x5~Mine.esp"] = []  # of the player
+    assert ask("place", items=[item]).ok
+    rules = game.krypton.rules
+    assert rules["sound placed:b1"] == [{"soundSpec": "0x3F204~Skyrim.esm", "volume": 1.0}]
+    sparks, smoke = rules["vfx placed:b1"]
+    assert sparks["offset"][2] == 0 and smoke["offset"][2] == 10 and smoke["scale"] == 2
+    assert "placed:b1" in rules and not game.krypton.panel
+    assert ask("change", do="turn", ids=[1], yaw=90).ok
+    assert {"placed:b2", "sound placed:b2", "vfx placed:b2"} < set(rules) and len(rules) == 4
+    assert ask("change", do="remove", ids=[1]).ok and len(rules) == 1
+    assert ask("change", do="undo").ok and len(rules) == 4  # they come back with it
+    assert "effects added" in ask("done", what="mod").text
+    assert ask("done", what="drop").ok and list(rules) == ["sound 0x5~Mine.esp"]
+    for wrong in ({"sound": "nonsense"}, {"vfx": "nonsense"}, {"vfx": "..\\a.nif"}):
+        reply = ask("place", items=[{"form_id": MUG, "on": hex(TABLE_REF), **wrong}])
+        assert not reply.ok and "There are:" in reply.text and not placed()
+
+
+def test_a_circle(game) -> None:
+    items = [
+        {"form_id": BARREL, "at": "-100, -100, 0", "sound": "campfire", "vfx": "fire"},
+        {"form_id": LOG, "count": 4, "around": "#1", "radius": 100},
+    ]
+    reply = ask("place", items=items)
+    assert reply.ok and "Step 1" in reply.text and "BUT" not in reply.text, reply.text
+    fire, *logs = placed()
+    assert len(logs) == 4 and len(game.krypton.rules) == 2
+    for log in logs:
+        assert abs(_build_spots.flat(log.foot, fire.foot) - 100) < 20
+        long_way = log.yaw - _build_spots.heading(log.foot, fire.foot)
+        assert abs(math.cos(long_way)) < 0.2  # its long side to the fire
+    assert ask("change", do="undo").ok and not placed() and not game.krypton.rules
+    game.measured[CHAIR] = (-15.0, -15.0, 0.0, 15.0, 15.0, 60.0)
+    game.shapes[CHAIR] = ((0.0, -13.0), [[0.0, 0.0, 30.0, 0.0, 1.0]])
+    items = [{"form_id": CHAIR, "count": 5, "around": "-100, -100, 0"}]
+    assert ask("place", items=items).ok
+    center = Vec3(-100, -100, 0)
+    for chair in placed():
+        ahead = _build_spots._Frame(chair.foot, chair.yaw).at(20, 0, 0)
+        assert _build_spots.flat(ahead, center) < _build_spots.flat(chair.foot, center) - 15
+    items = [{"form_id": LOG, "count": 12, "around": "-100, -100, 0", "radius": 50}]
+    assert "at least" in ask("place", items=items).text
+
+
+def test_refusals_tell_sizes(game) -> None:
+    reply = ask("place", items=[{"form_id": BARREL, "count": 5, "on": hex(TABLE_REF)}])
+    assert not reply.ok
+    assert "only 1 of 5" in reply.text and "the top is 171x86 cm" in reply.text, reply.text
+    assert "asked 57x57 cm" in reply.text and "largest free place" in reply.text
+    reply = ask("place", items=[{"form_id": TABLE, "on": hex(TABLE_REF), "scale": 2}])
+    assert "asked 343x171 cm" in reply.text and "the top is 171x86 cm" in reply.text
+    reply = ask("place", items=[{"form_id": BARREL, "count": 20, "against": "-200, 0, 0"}])
+    assert "in a row (1229 cm)" in reply.text, reply.text
+    reply = ask("place", items=[{"form_id": TABLE, "scale": 5, "against": "-200, 0, 0"}])
+    assert "longest free stretch" in reply.text and "asked 861 cm" in reply.text, reply.text
+    reply = ask("place", items=[{"form_id": PICTURE, "scale": 5, "wall": "-200, 0, 0"}])
+    assert "the longest is" in reply.text and "asked 440 cm wide" in reply.text, reply.text
+
+
+def test_the_largest_free_place(game) -> None:
+    frame = _build_spots._Frame(Vec3(0, 0, 0), 0.0)
+    cells = {(i, k): 0.0 for i in range(6) for k in range(10) if not (i < 4 and k == 3)}
+    level = _build_spots.Level(frame, 5.0, 0.0, cells)
+    assert _build_spots.free_place(level) == (30, 30)  # 6 by 6 beside the bar, not 2 by 10
 
 
 def test_projects_of_the_player_are_left_alone(game) -> None:

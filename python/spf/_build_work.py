@@ -10,6 +10,7 @@ import math
 from collections.abc import Iterable
 from typing import Any
 
+from spf import _build_extras as extras
 from spf import _krypton as krypton
 from spf._player_view import until
 from spf.actor_ai import get_ref_details
@@ -17,8 +18,8 @@ from spf.api import get_player
 from spf.storage import get_global_storage
 from spf.types import Vec3
 
-Thing = dict[str, Any]  # form, name, pos, yaw (degrees), scale, light, id (of Krypton)
-_FIELDS = ("form", "pos", "yaw", "scale", "light")
+Thing = dict[str, Any]  # form, name, pos, yaw (degrees), scale, light, sound, vfx, id
+_FIELDS = ("form", "pos", "yaw", "scale", *extras.KINDS)
 
 
 class Work:
@@ -157,8 +158,9 @@ class Work:
         return {**thing, "id": row["id"]}
 
     def _take(self, thing: Thing) -> None:
-        if thing.get("light"):
-            self._dark(thing)
+        for kind in extras.KINDS:
+            if thing.get(kind):
+                self._strip(thing, kind)
         try:
             krypton.order("build", do="remove", id=thing["id"])
         except krypton.KryptonError as exc:
@@ -192,8 +194,8 @@ class Work:
                 self.things.pop(number, None)
                 continue
             self.things[number] = new
-            if new.get("light"):
-                await self.shine(number)
+            if any(new.get(kind) for kind in extras.KINDS):
+                await self.dress(number)
 
     def number(self) -> str:
         self.data["next"] += 1
@@ -284,30 +286,33 @@ class Work:
         self.save()
         return f"{done['plugin']}. {done['note'] or ''}".strip()
 
-    # -- Light ---------------------------------------------------------------------------------
+    # -- Light, sound, effects -----------------------------------------------------------------
 
-    def _dark(self, thing: Thing) -> None:
+    def _strip(self, thing: Thing, kind: str) -> None:
         try:
-            krypton.order(
-                "rule", kind="light", do="remove", scope="ref", key=f"placed:{thing['id']}"
-            )
+            krypton.order("rule", kind=kind, do="remove", scope="ref", key=f"placed:{thing['id']}")
         except krypton.KryptonError as exc:
             if exc.code != "not_ours":  # there is none
                 raise
 
-    async def shine(self, number: str) -> None:
-        """Give a thing its light. Krypton needs its panel for that; it is closed again."""
+    async def dress(self, number: str) -> None:
+        """Give a thing its light, sound and effects. Krypton needs its panel for that, and
+        it is closed again."""
         thing = self.things[number]
         ref = await until(lambda: self.ref_of(number), 5.0, every=0.2)
         if not ref:
-            raise ValueError(f"thing {number} is not in the world yet, so it got no light")
+            raise ValueError(
+                f"thing {number} is not in the world yet, so it got no light, sound or effect"
+            )
         was_open = bool(krypton.order("state")["panel"])
         if not was_open:
             krypton.order("panel", open=True)
         try:
-            rule = {"kind": "light", "form_id": ref, "scope": "ref"}
-            krypton.order("rule", do="preview", params={"items": [thing["light"]]}, **rule)
-            krypton.order("rule", do="save", **rule)
+            for kind in extras.KINDS:
+                if items := extras.items(thing, kind):
+                    rule = {"kind": kind, "form_id": ref, "scope": "ref"}
+                    krypton.order("rule", do="preview", params={"items": items}, **rule)
+                    krypton.order("rule", do="save", **rule)
         finally:
             if not was_open:
                 krypton.order("panel", open=False, discard=True)

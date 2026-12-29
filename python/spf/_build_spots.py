@@ -178,6 +178,50 @@ class Level:
         return max(known) if spread < 4.0 else sum(known) / len(known)
 
 
+def cm(*sides: float) -> str:
+    """Sides in units as centimetres, the longest first."""
+    return "x".join(f"{side / 0.7:.0f}" for side in sorted(sides, reverse=True)) + " cm"
+
+
+def free_place(level: Level, taken: Sequence[Pose] = ()) -> tuple[float, float]:
+    """The sides of the largest rectangle that is free on a level."""
+    free = set(level.cells)
+    for pose in taken:
+        if abs(pose.foot.z - level.level) < 60:
+            frame, (ahead, right) = _Frame(pose.foot, pose.yaw), pose.half
+            for i, k in list(free):
+                a, r, _ = frame.of(level.frame.at(i * level.step, k * level.step, 0))
+                if abs(a) < ahead and abs(r) < right:
+                    free.discard((i, k))
+    if not free:
+        return 0.0, 0.0
+    columns = sorted({k for _, k in free})
+    best = (0, 0)
+    tall = dict.fromkeys(columns, 0)
+    for i in range(min(i for i, _ in free), max(i for i, _ in free) + 1):
+        for k in columns:
+            tall[k] = tall[k] + 1 if (i, k) in free else 0
+        for n, k in enumerate(columns):
+            low = tall[k]
+            for far, other in enumerate(columns[n:]):
+                if other != k + far or not tall[other]:
+                    break
+                low = min(low, tall[other])
+                if low * (far + 1) > best[0] * best[1]:
+                    best = low, far + 1
+    return best[0] * level.step, best[1] * level.step
+
+
+def room_words(level: Level, wish: Wish, taken: Sequence[Pose] = ()) -> str:
+    """How much room there is and how much was asked, for the next try."""
+    size, room = wish.thing.size, sorted(free_place(level, taken))
+    asked = sorted((size.x * wish.scale, size.y * wish.scale))
+    words = f"largest free place {cm(*room)}, asked {cm(*asked)}"
+    if room[0] >= asked[0] and room[1] >= asked[1]:
+        words += ", so it may fit when turned (`yaw`)"
+    return words
+
+
 def _feel(
     frame: _Frame,
     ahead: float,
@@ -259,7 +303,8 @@ def top_of(ref_id: int) -> tuple[Level, Pose]:
     frame = _Frame(foot, target.yaw)
     found = _feel(frame, ahead + 45, right + 45, step, top + 35, foot.z + 4, good)
     if found is None:
-        raise NoRoom(f"{target.thing.title} has no level top with a free place on it")
+        size = cm(2 * ahead, 2 * right)
+        raise NoRoom(f"{target.thing.title} ({size}) has no level top with a free place on it")
     return found, target
 
 
@@ -639,9 +684,10 @@ def choose(
         )
     if not closer:
         reason = why_not(level, rated[0][1], taken, wish.gap) if rated else ""
+        why_words = "; ".join(filter(None, (reason, room_words(level, wish, taken))))
         raise NoRoom(
-            f"no free level place of that size there{f' ({reason})' if reason else ''}; try "
-            "another point, a smaller or fewer things"
+            f"no free level place of that size there ({why_words}); try another point, a smaller "
+            "or fewer things"
         )
     best, spot = min(closer, key=lambda pair: pair[0])
     if best >= 180 and spot.notes:
@@ -696,19 +742,44 @@ def along_wall(
     if not walls:
         raise NoRoom("no wall within reach of that place; go nearer or give another point")
     walls.sort(key=lambda wall: flat(wall.foot, center))
+    runs: list[float] = []
     until = time.monotonic() + 2.0
+    sides = [_sides(w) for w in wishes]
+    asked = sum(width + w.gap for (width, _, _), w in zip(sides, wishes, strict=True))
     for number in range(len(wishes) - 1, 0, -1):
         for wall in walls[:16]:
             if spots := _row_at(wishes[:number], wall, taken, around):
                 at = spots[0].pose.foot
                 raise NoRoom(
-                    f"no wall of this room has place for {len(wishes)} in a row; {number} would "
-                    f"fit at {at.x:.0f}, {at.y:.0f}, {at.z:.0f}. Give fewer, smaller ones, or put "
-                    "them at two walls"
+                    f"no wall of this room has place for {len(wishes)} in a row ({cm(asked)}); "
+                    f"{number} would fit at {at.x:.0f}, {at.y:.0f}, {at.z:.0f}. Give fewer, "
+                    "smaller ones, or put them at two walls"
                 )
             if time.monotonic() > until:
                 break
-    raise NoRoom("no wall near has a free place; try a smaller thing or a point elsewhere")
+    for wall in walls[:6]:
+        runs.append(_longest(_wall_profile(wall, 340, max(d for _, d, _ in sides), 60)))
+    raise NoRoom(
+        f"no wall near has a free place ({_stretch(max(runs), asked)}); try a smaller thing or a "
+        "point elsewhere"
+    )
+
+
+def _longest(profile: Sequence[float | None]) -> float:
+    """The longest stretch along a wall without a doorway or a thing standing there."""
+    best = first = 0
+    for n, out in enumerate(profile):
+        if out is None or abs(out) > 32:
+            first = n + 1
+        best = max(best, n - first + 1)
+    return max(best - 1, 0) * _SIDE
+
+
+def _stretch(free: float, asked: float) -> str:
+    words = f"the longest free stretch is {cm(free)}, asked {cm(asked)}"
+    if free >= asked:
+        words += ", but the floor before it, a door or a passage is in the way"
+    return words
 
 
 def _back_of(thing: PlaceableObject) -> tuple[float, bool]:
@@ -733,27 +804,34 @@ def on_wall(
 ) -> list[Spot]:
     """Side by side on a wall, their middle `up` above the floor, where the wall is plain."""
     until = time.monotonic() + 6.0
+    runs = [0.0]
     for start in [center, *_other_places(center, reach)]:
         for wall in walls_near(start, reach)[:16]:
-            if found := _hung_at(wishes, wall, taken, up):
+            if found := _hung_at(wishes, wall, taken, up, runs):
                 return found
             if time.monotonic() > until:
                 break
+    asked = sum(_hung_size(w)[0] + w.gap for w in wishes)
+    tall = max(w.thing.size.z * w.scale for w in wishes)
     raise NoRoom(
-        "no plain piece of wall near is free at that height; give another `height` (cm above the "
-        "floor), a smaller thing or a point at another wall"
+        "no plain piece of wall near is free at that height (the longest is "
+        f"{cm(max(runs))}, asked {asked / 0.7:.0f} cm wide, {tall / 0.7:.0f} cm high); "
+        "give another `height` (cm above the floor), a smaller thing or a point at another wall"
     )
 
 
+def _hung_size(wish: Wish) -> tuple[float, float, float]:
+    """Width along the wall, how far it stands out, and height."""
+    size, s = wish.thing.size, wish.scale
+    side = abs(math.sin(_back_of(wish.thing)[0])) > 0.7
+    return (size.y * s, size.x * s, size.z * s) if side else (size.x * s, size.y * s, size.z * s)
+
+
 def _hung_at(
-    wishes: Sequence[Wish], wall: Wall, taken: Sequence[Pose], up: float | None
+    wishes: Sequence[Wish], wall: Wall, taken: Sequence[Pose], up: float | None, runs: list[float]
 ) -> list[Spot]:
     fronts = [_back_of(w.thing) for w in wishes]
-    sizes = []
-    for wish, (front, _) in zip(wishes, fronts, strict=True):
-        size = wish.thing.size
-        width, deep = (size.y, size.x) if abs(math.sin(front)) > 0.7 else (size.x, size.y)
-        sizes.append((width * wish.scale, deep * wish.scale, size.z * wish.scale))
+    sizes = [_hung_size(wish) for wish in wishes]
     frame = _Frame(wall.foot, wall.yaw)
     tall, deep = max(s[2] for s in sizes), max(s[1] for s in sizes)
     middle = up if up is not None else max(115.0, tall / 2 + 25)
@@ -773,6 +851,8 @@ def _hung_at(
         if len(part) == rows and all(h and not (h.ref_id and _is_loose(h.ref_id)) for h in part):
             outs = [-(start + h.distance) for h in part]
             plain[k] = min(outs), max(outs)
+    even = {k for k, (low, high) in plain.items() if high - low <= 7}
+    runs.append(_longest([0.0 if k in even else None for k in keys]))
     for shift in sorted(range(-28, 29), key=abs):
         along, out = shift * _SIDE - length / 2, []
         for wish, (width, thick, _), (front, known) in zip(wishes, sizes, fronts, strict=True):

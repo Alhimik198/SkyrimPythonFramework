@@ -12,6 +12,8 @@ from typing import TYPE_CHECKING, Any
 
 import spf
 from spf import _agent_tools as tools
+from spf import _build_extras as extras
+from spf import _build_ring as rings
 from spf import _build_spots as spots
 from spf import _krypton as krypton
 from spf import _player_body, catalog, player
@@ -28,7 +30,7 @@ if TYPE_CHECKING:
 
 Args = dict[str, Any]
 Action = Callable[["Link", Args], Awaitable[Reply]]
-_PLACES = ("on", "against", "near", "at", "look", "wall")
+_PLACES = ("on", "against", "near", "at", "look", "wall", "around")
 _SLOPE = spots.SLOPE
 _SIDES = ((30, 0), (-30, 0), (0, 30), (0, -30))
 _MORE = "Another `project` in spf_build_place now begins new work; this name opens this one again."
@@ -142,7 +144,7 @@ def _mine(raw: Any, work: Work) -> Any:
 
 
 def _with_mine(item: Args, work: Work) -> Args:
-    named = ("on", "against", "near", "by", "face", "wall")
+    named = ("on", "against", "near", "by", "face", "wall", "around")
     return {
         key: _mine(value, work) if key in named and isinstance(value, (str, int)) else value
         for key, value in item.items()
@@ -249,6 +251,8 @@ class _Plan:
             self._near(item)
         elif where == "wall":
             self._hang(item)
+        elif where == "around":
+            self._ring(item)
         elif where == "at":
             point = item["at"]
             words = ",".join(map(str, point)) if isinstance(point, list) else point
@@ -309,11 +313,13 @@ class _Plan:
             try:
                 spot = spots.choose(wish, level, usual, rate, taken, None, [ref] if ref else [])
             except NoRoom as exc:
+                top = f"the top is {spots.cm(*(2 * side for side in target.half))}"
                 if not number:
-                    raise
+                    raise NoRoom(f"{exc}; {top}") from exc
                 raise NoRoom(
-                    f"only {number} of {len(wishes)} have room on it beside what is there; give "
-                    "fewer or smaller ones, or a larger table"
+                    f"only {number} of {len(wishes)} have room on it beside what is there: {top}, "
+                    f"{spots.room_words(level, wish, taken)}; give fewer or smaller ones, or a "
+                    "larger table"
                 ) from exc
             taken.append(spot.pose)
             self._add(item, [spot])
@@ -327,6 +333,19 @@ class _Plan:
     def _wall(self, item: Args, center: Vec3, reach: float) -> None:
         wishes = _wishes(item, center, 3.0)
         self._add(item, spots.along_wall(wishes, center, self.taken, self.around, reach))
+
+    def _ring(self, item: Args) -> None:
+        center, target = self._place_of(item["around"])
+        here = _here()
+        if abs(center.z - here.z) < 60:
+            center = Vec3(center.x, center.y, here.z)
+        radius = float(item["radius"]) if item.get("radius") is not None else None
+        way = spots.heading(center, here) if spots.flat(here, center) > 40 else 0.0
+        found = rings.ring(
+            _wishes(item, center, 10.0), center, target, radius, self.taken, self.around, way,
+            outdoors=_outdoors(),
+        )  # fmt: skip
+        self._add(item, found)
 
     def _hang(self, item: Args) -> None:
         center, target = self._place_of(True if item["wall"] is True else item["wall"])
@@ -424,14 +443,10 @@ class _Plan:
             spot = spots.choose(wish, level, row_yaw, rate, self.taken, around)
             aside = spots.flat(spot.pose.foot, goal)
             if aside > 20 and (turn is not None or len(wishes) > 1):
-                there = spots.stand(wish.thing, goal, spots._turn(wish, goal, row_yaw), wish.scale)
-                z = level.under(there)
-                if z is not None:
-                    there = spots.stand(wish.thing, replace(goal, z=z), there.yaw, wish.scale)
-                bad = spots.troubles(there, around) if around is not None else []
-                reason = spots.why_not(level, there, self.taken, 0.0)
-                reason = reason or (bad[0][1] if bad and bad[0][1] else "something was in its way")
-                spot.notes.append(f"{aside / 0.7:.0f} cm out of the row: {reason}")
+                words = rings.out_of_place(
+                    spot, wish, goal, level, self.taken, around, "out of the row"
+                )
+                spot.notes.append(words)
             self._add(item, [spot])
 
 
@@ -450,7 +465,7 @@ def line_yaw(turn: float) -> float:
 
 
 def _light(raw: Any, pose: Pose) -> Args | None:
-    if not raw:
+    if raw is None or raw is False:  # {} is a light as usual
         return None
     raw = raw if isinstance(raw, dict) else {}
     color = [min(max(float(c), 0.0), 1.0) for c in raw.get("color") or (1.0, 0.72, 0.42)]
@@ -465,7 +480,17 @@ def _light(raw: Any, pose: Pose) -> Args | None:
     }
 
 
-def _record(pose: Pose, light: Args | None = None, hung: bool = False) -> Thing:
+def _extras(item: Args, pose: Pose) -> Args:
+    """What a thing gets besides itself."""
+    low, high = pose.thing.low.z, pose.thing.high.z
+    return {
+        "light": _light(item.get("light"), pose),
+        "sound": extras.sounds(item.get("sound")),
+        "vfx": extras.effects(item.get("vfx"), low, high),
+    }
+
+
+def _record(pose: Pose, more: Args, hung: bool = False) -> Thing:
     at = pose.pos
     return {
         "hung": hung,
@@ -474,7 +499,7 @@ def _record(pose: Pose, light: Args | None = None, hung: bool = False) -> Thing:
         "pos": [round(v, 3) for v in (at.x, at.y, at.z)],
         "yaw": round(math.degrees(pose.yaw), 3),
         "scale": round(pose.scale, 3),
-        "light": light,
+        **{kind: more.get(kind) for kind in extras.KINDS},
     }
 
 
@@ -539,6 +564,11 @@ async def place(link: Link, args: Args) -> Reply:
     work = Work()
     plan = _Plan(work)
     failed = []
+    for item in items:  # wrong words are told before anything is looked for
+        if not isinstance(item, dict):
+            raise ValueError("every item is an object with a `form_id` and a place")
+        extras.sounds(item.get("sound"))
+        extras.effects(item.get("vfx"), 0, 0)
     if any(isinstance(item, dict) and item.get("look") for item in items):
         await _settle()
     for line, item in enumerate(items, 1):
@@ -561,9 +591,7 @@ async def place(link: Link, args: Args) -> Reply:
     middle = min(feet, key=lambda at: max(spots.flat(at, other) for other in feet))
     await _before(work, middle, max(spots.flat(middle, other) for other in feet))
     wanted: dict[str, Thing | None] = {
-        work.number(): _record(
-            spot.pose, _light(item.get("light"), spot.pose), bool(item.get("wall"))
-        )
+        work.number(): _record(spot.pose, _extras(item, spot.pose), bool(item.get("wall")))
         for item, spot in plan.out
     }
     step = await work.change(wanted, f"placed {len(wanted)}")
@@ -663,7 +691,7 @@ async def change(link: Link, args: Args) -> Reply:
     for number, pose in zip(ids, new, strict=True):
         old_one = work.things[number]
         hung = bool(where.get("wall") if isinstance(where, dict) else old_one.get("hung"))
-        wanted[number] = _record(pose, old_one.get("light"), hung)
+        wanted[number] = _record(pose, old_one, hung)
     step = await work.change(wanted, do)
     notes = await _look_after(work, ids)
     lines = [_line(n, pose, notes.get(n, ())) for n, pose in zip(ids, new, strict=True)]
@@ -803,7 +831,9 @@ async def done(link: Link, args: Args) -> Reply:
                 " The game has its plugin loaded: the empty project stays in Krypton until the "
                 "player switches the mod off and restarts."
             )
-        return tools._done(f"All {count} things and their lights are gone.{work.note}{note}")
+        return tools._done(
+            f"All {count} things are gone, with their lights, sounds and effects.{work.note}{note}"
+        )
     if what not in ("keep", "mod"):
         raise ValueError("`what` is one of: show, keep, mod, drop, open")
     if not work.things:
@@ -813,9 +843,11 @@ async def done(link: Link, args: Args) -> Reply:
         text = f"Saved as the Krypton project {work.project!r}."
         return tools._done(" ".join([text, *warnings, _MORE]))
     note = work.export(str(args.get("mod") or ""))
-    lit = any(thing.get("light") for thing in work.things.values())
+    more = any(thing.get(kind) for thing in work.things.values() for kind in extras.KINDS)
     text = f"The mod {work.data['mod']!r} is written: {note}"
-    if lit:
-        text += "\nThe lights added to things work only where Krypton is installed too."
+    if more:
+        text += (
+            "\nLights, sounds and effects added to things work only where Krypton is installed too."
+        )
     text += f"\n{_MORE}"
     return tools._done(text)
