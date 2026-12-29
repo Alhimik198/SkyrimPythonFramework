@@ -23,6 +23,12 @@
 2. Start the game through SKSE.
 3. Press `Shift+F5`: the Control Center opens. Here are your scripts, the AI Assistant and the settings.
 
+**Or let your AI do it.** Give this line to Claude Code, Codex, Cursor or another AI that can work on your computer. It installs SPF, connects itself and explains what is left for you:
+
+```text
+Read https://raw.githubusercontent.com/Alhimik198/SkyrimPythonFramework/master/AI_SETUP.md and set everything up for me.
+```
+
 ## Where to go next
 
 | You want | Read |

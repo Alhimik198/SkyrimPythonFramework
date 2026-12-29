@@ -36,6 +36,7 @@ def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> Non
     (fake_repo / "docs").mkdir()
     (fake_repo / "docs" / "CONNECT_AI_EN.md").write_text("connect", encoding="utf-8")
     (fake_repo / "docs" / "JOURNEY.md").write_text("a diary", encoding="utf-8")
+    (fake_repo / "AI_SETUP.md").write_text("setup", encoding="utf-8")
     (fake_repo / "LICENSE").write_text("GPL", encoding="utf-8")
     (fake_repo / "THIRD_PARTY_NOTICES.md").write_text("notices", encoding="utf-8")
 
@@ -68,7 +69,10 @@ def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> Non
         assert "SKSE/Plugins/SkyrimPythonFramework/LICENSE" in shipped
         assert "SKSE/Plugins/SkyrimPythonFramework/THIRD_PARTY_NOTICES.md" in shipped
         docs = "SKSE/Plugins/SkyrimPythonFramework/docs/"
-        assert {n for n in shipped if n.startswith(docs)} == {docs + "CONNECT_AI_EN.md"}
+        assert {n for n in shipped if n.startswith(docs)} == {
+            docs + "CONNECT_AI_EN.md",
+            docs + "AI_SETUP.md",
+        }
         assert not any("PythonScripts/demo" in n for n in shipped)
         names = set(zf.namelist())
         assert "SKSE/Plugins/SkyrimPythonFramework.dll" in names

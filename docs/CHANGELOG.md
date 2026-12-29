@@ -2,6 +2,7 @@
 
 
 ## Unreleased
+- **Setup by your AI.** `AI_SETUP.md`: give it to Claude Code, Codex or Cursor, and it checks what is missing, installs SPF, connects itself, installs the skills and tests the connection.
 - `spf.show_subtitle`: a line leaves the screen when its time is over, and a second line of the same speaker replaces the first. Before, the first one stayed.
 - `spf.show_subtitle("Voice", "...")`: any name instead of an NPC. `HudPanel(font_size=...)`: larger or smaller letters.
 - **Lines said aloud.** `await spf.narrate("...", who="Claude")` shows a subtitle and says it with a voice of Windows that reads the language of the text: no network, nothing to install. Under a menu the line becomes a plate. `spf.voices()` lists the voices, `sound=` plays a wav file of yours, `spf.stop_narration()` ends the line.

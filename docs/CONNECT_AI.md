@@ -4,6 +4,16 @@
 
 **Понадобится:** Skyrim SE или AE с установленным SPF и программа ИИ, которая поддерживает MCP. Подойдут Claude Desktop, Claude Code, Codex, Cursor.
 
+## Проще всего: поручить это самому ИИ
+
+Дайте эту строку ИИ, который умеет работать на вашем компьютере (Claude Code, Codex, Cursor):
+
+```text
+Прочитай https://raw.githubusercontent.com/Alhimik198/SkyrimPythonFramework/master/AI_SETUP.md и настрой мне всё.
+```
+
+Тот же файл лежит в архиве: `SKSE\Plugins\SkyrimPythonFramework\docs\AI_SETUP.md`. Вручную тоже недолго:
+
 ## За 2 минуты
 
 ### Шаг 1. Один раз запустите игру с SPF

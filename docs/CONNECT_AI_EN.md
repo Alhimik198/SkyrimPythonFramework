@@ -4,6 +4,16 @@ Your Claude or another AI will be able to see the game, walk, talk, trade, fight
 
 **You need:** Skyrim SE or AE with SPF installed, and an AI program that supports MCP. Claude Desktop, Claude Code, Codex and Cursor all do.
 
+## The easiest way: let the AI do it
+
+Give this line to an AI that can work on your computer (Claude Code, Codex, Cursor):
+
+```text
+Read https://raw.githubusercontent.com/Alhimik198/SkyrimPythonFramework/master/AI_SETUP.md and set everything up for me.
+```
+
+The same file is in the archive: `SKSE\Plugins\SkyrimPythonFramework\docs\AI_SETUP.md`. By hand it is quick too:
+
 ## In 2 minutes
 
 ### Step 1. Start the game with SPF once

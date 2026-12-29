@@ -218,6 +218,8 @@ def build_release_package(
     for name in DOCS:
         if (root / "docs" / name).is_file():
             shutil.copy2(root / "docs" / name, spf_dir / "docs" / name)
+    if (root / "AI_SETUP.md").is_file():
+        shutil.copy2(root / "AI_SETUP.md", spf_dir / "docs" / "AI_SETUP.md")
     if (root / "lang").is_dir():
         shutil.copytree(root / "lang", spf_dir / "lang", dirs_exist_ok=True)
     # Examples ship disabled: installing SPF as a dependency
