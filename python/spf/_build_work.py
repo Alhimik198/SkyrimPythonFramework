@@ -327,6 +327,14 @@ class Work:
         for number in list(self.things):
             self._take(self.things.pop(number))
         self.save()
+        if theirs := self._theirs(self.project):
+            self.keep()  # without what was ours
+            self._store.set("projects", [p for p in self.ours() if p != self.project])
+            self.note += (
+                f" The project {self.project!r} stays: it holds {theirs} things of the player."
+            )
+            self.clear()
+            return count, True
         gone = self.project not in self.ours() or self._delete(self.project)
         if not gone:
             krypton.order("build", do="use_set", name=self.project, format="json")
@@ -335,7 +343,15 @@ class Work:
         self.clear()
         return count, gone
 
+    def _theirs(self, project: str) -> int:
+        """How many things in a project are not from here: the player has added them."""
+        ours = {thing["id"] for thing in self.things.values()}
+        rows = self.rows().items()
+        return sum(row.get("set") == project and key not in ours for key, row in rows)
+
     def _delete(self, project: str) -> bool:
+        if self._theirs(project):
+            return False
         known = [p["name"] for p in krypton.order("project")["projects"]]
         if project in known:
             try:
@@ -378,6 +394,18 @@ class Work:
         plan = krypton.order("export", do="check", project=self.project, mod=mod)
         if plan["problem"]:
             raise ValueError(f"the mod cannot be written: {plan['problem']}")
+        in_use = any(
+            p["name"] == self.project and p.get("in_use")
+            for p in krypton.order("project")["projects"]
+        )
+        ours = {thing["id"] for thing in self.things.values()}
+        loose = sum(not row.get("set") and key not in ours for key, row in self.rows().items())
+        if in_use and loose:  # Krypton saves the project in use together with all that is not saved
+            raise ValueError(
+                f"the work is kept, but the mod was not written: {self.project!r} is the project "
+                f"in use in Krypton, and {loose} unsaved things of the player would go into it. Ask "
+                "them to save those into a project of their own, or to use another project"
+            )
         again = plan["target"] == "again"
         if plan["target"] == "taken" or (again and self.data["mod"] != mod):
             raise ValueError(f"there is a mod {mod!r} already: give another `mod` name")

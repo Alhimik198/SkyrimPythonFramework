@@ -100,6 +100,7 @@ class FakeKrypton:
         self.hidden: list[int] = []
         self.players: set[int] = set()  # what the player has changed
         self.edits_saved = False
+        self.in_use = "Mine"
 
     def __call__(self, plugin, command, args_json):
         args = json.loads(args_json)
@@ -166,7 +167,7 @@ class FakeKrypton:
             if self.loaded:
                 raise ValueError("not_saved: The game has the plugin of this set loaded.")
             self.projects.remove(args["name"])
-        return {"projects": [{"name": name} for name in self.projects]}
+        return {"projects": [{"name": n, "in_use": n == self.in_use} for n in self.projects]}
 
     def export(self, args):
         target = "taken" if args["mod"] == "Taken" else "new"
@@ -738,3 +739,20 @@ def test_an_empty_project_can_be_dropped(game) -> None:
     assert ask("done", what="open", project="Thin").ok
     assert ask("done", what="drop", project="Thin").ok
     assert game.krypton.projects == ["Mine"]
+
+
+def test_things_of_the_player_do_not_go_with_a_work(game) -> None:
+    krypton = game.krypton
+    assert ask("place", items=[{"form_id": MUG, "on": hex(TABLE_REF)}], project="Nook").ok
+    krypton.objects["p2"] = {"id": "p2", "form_id": 6, "set": None}  # not saved yet
+    krypton.in_use = "Nook"
+    reply = ask("done", what="mod")
+    assert not reply.ok and "1 unsaved things of the player" in reply.text, reply.text
+    assert not any(name == "export" and a["do"] == "write" for name, a in krypton.said)
+    krypton.in_use = "Mine"
+    assert ask("done", what="mod").ok
+    krypton.objects["p2"]["set"] = "Nook"  # the player put it there
+    reply = ask("done", what="drop", project="Nook")
+    assert reply.ok and "holds 1 things of the player" in reply.text, reply.text
+    assert "p2" in krypton.objects and "b1" not in krypton.objects
+    assert "Nook" in krypton.projects and "Nook" not in _build_work.Work().ours()
