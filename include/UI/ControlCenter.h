@@ -119,6 +119,7 @@ namespace SPF::UI
 
 		void AttachWindowHook();
 		void RaiseWindowHook(bool a_up);  // above the panels of other mods, so that letters come here first
+		void TellMouseOver();  // for other mods that listen to the mouse, such as Krypton
 		bool InitImGui();
 		void RenderOverlay(
 			bool a_controlOpen,
@@ -175,6 +176,8 @@ namespace SPF::UI
 		std::uint32_t           cachedRtvW_{ 0 };
 		std::uint32_t           cachedRtvH_{ 0 };
 		bool                    wasInteractiveOnFrame_{ false };
+		bool                    mouseOver_{ false };      // the mouse is over a window of ours in this frame
+		bool                    toldMouseOver_{ false };
 		::ImFont*               monoFont_{ nullptr };
 		std::atomic<bool>       textInputActive_{ false };
 		std::string             selectedScript_;

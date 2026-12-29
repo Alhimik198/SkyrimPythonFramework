@@ -895,6 +895,18 @@ namespace SPF::UI
 		}
 	}
 
+	void ControlCenter::TellMouseOver()
+	{
+		constexpr auto kProperty = L"SPF_MouseOverWindow";
+		if (!hwnd_ || mouseOver_ == toldMouseOver_) return;
+		if (mouseOver_) {
+			toldMouseOver_ = ::SetPropW(hwnd_, kProperty, reinterpret_cast<HANDLE>(1)) != FALSE;
+		} else {
+			::RemovePropW(hwnd_, kProperty);
+			toldMouseOver_ = false;
+		}
+	}
+
 	void ControlCenter::ApplyScale()
 	{
 		const float scale = std::clamp(Core::ConfigManager::GetSingleton()->Get().uiScale, 0.6f, 2.5f);
@@ -1066,6 +1078,7 @@ namespace SPF::UI
 			Localization::Get().BeginFrame();
 			ApplyScale();
 			ImGui::NewFrame();
+			mouseOver_ = a_interactive && io.WantCaptureMouse;
 			if (!a_inMainMenu && !a_inMenu) Engine::Highlight::DrawFrames();
 
 			DrawHudSurfaces(static_cast<float>(width), static_cast<float>(height), a_inMainMenu || a_inMenu, a_gamePaused);
@@ -2005,6 +2018,7 @@ namespace SPF::UI
 			ImGui::GetIO().ClearInputKeys();
 		}
 		self->RaiseWindowHook(interactive && AgentChat::IsOpen());
+		self->mouseOver_ = false;  // the drawing below says otherwise
 
 		if (!interactive && !hasHud) {
 			if (draw) self->AttachWindowHook();
@@ -2014,6 +2028,7 @@ namespace SPF::UI
 					reinterpret_cast<std::uintptr_t>(self->hwnd_),
 					origWndProc_ != nullptr);
 			}
+			self->TellMouseOver();
 			self->LockGameControls(false);
 			Engine::Observe::OnFrameReady();
 			orig(a_windowID);
@@ -2040,6 +2055,7 @@ namespace SPF::UI
 			logger::error("[UI::ControlCenter] Render exception: {}", e.what());
 		} catch (...) {
 		}
+		self->TellMouseOver();
 
 		Engine::Observe::OnFrameReady();
 		orig(a_windowID);
