@@ -309,3 +309,25 @@ print("fine")
         [sys.executable, "-c", code, str(lib), str(scripts)], capture_output=True, text=True
     )
     assert done.returncode == 0 and "fine" in done.stdout, done.stdout + done.stderr
+
+
+def test_script_written_here_starts_once(tmp_path, isolated_spf_runtime, monkeypatch) -> None:
+    """The file watcher tells of the same change some seconds after the reload."""
+    manager = ModuleManager(tmp_path)
+    folder = tmp_path / "demo"
+    folder.mkdir()
+    (folder / "spf_module.json").write_text('{"id": "demo", "entry": "main.py"}', "utf-8")
+    main = folder / "main.py"
+    main.write_text("X = 1\n", "utf-8")
+    assert manager.load_all() == 1
+    main.write_text("X = 2\n", "utf-8")
+    assert manager.reload_written("demo")
+    count = manager.modules["demo"].load_count
+    assert manager.handle_changed_files(["demo/main.py"]) == []
+    assert manager.modules["demo"].load_count == count
+    main.write_text("X = 3\n", "utf-8")  # somebody else, right after
+    assert manager.handle_changed_files(["demo/main.py"]) == ["demo"]
+    assert manager.modules["demo"].py_module.X == 3
+    assert manager.reload_written("demo")
+    monkeypatch.setattr(hot_reload, "_OWN_WRITING", -1.0)  # long ago: saved again on purpose
+    assert manager.handle_changed_files(["demo/main.py"]) == ["demo"]

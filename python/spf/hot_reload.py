@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import importlib
 import importlib.util
 import sys
+import time
 import traceback
 from dataclasses import dataclass
 from pathlib import Path
@@ -54,6 +56,9 @@ def _description(manifest: ModuleManifest) -> str:
     return "\n".join(lines)
 
 
+_OWN_WRITING = 10.0  # seconds in which the watchers may tell of it
+
+
 class ModuleManager:
     """Discovers, topologically orders, and hot-reloads SPF script modules."""
 
@@ -69,6 +74,7 @@ class ModuleManager:
         self._real_parents: dict[str, Path] = {}  # module id -> folder its real folder lies in
         self._outside: dict[Path, _Stamp] = {}  # module folders that scripts_dir does not list
         self._outside_changed: set[Path] = set()
+        self._written: dict[str, tuple[bytes, float]] = {}  # folder -> what was loaded here, when
         settings_root = Path(settings_dir) if settings_dir else self.scripts_dir.parent
         self.settings = ModuleSettings(settings_root / "module_settings.json")
         module_settings.active_settings = self.settings
@@ -386,6 +392,34 @@ class ModuleManager:
         targets = self._collect_dependents(mod_id) if cascade else [mod_id]
         return bool(self._reload(targets, rollback=rollback))
 
+    def reload_written(self, mod_id: str) -> bool:
+        """Reload a script whose file was just written here: the look at the folders, which sees
+        the same change a few seconds later, must not start it a second time."""
+        folder = self.modules[mod_id].module_dir
+        if folder in self._outside:
+            self._outside[folder] = self._stamp(folder)
+            self._outside_changed.discard(folder)
+        self._written[folder.name.lower()] = (self._contents(folder), time.monotonic())
+        return self.reload_module(mod_id, rollback=True)
+
+    def _is_own_writing(self, folder: Path) -> bool:
+        contents, when = self._written.get(folder.name.lower(), (b"", 0.0))
+        if not contents or time.monotonic() - when > _OWN_WRITING:
+            self._written.pop(folder.name.lower(), None)
+            return False
+        return contents == self._contents(folder)
+
+    @staticmethod
+    def _contents(folder: Path) -> bytes:
+        """Not times and sizes: under Mod Organizer 2 the virtual folder tells old ones."""
+        found = hashlib.sha256()
+        for file in sorted(folder.rglob("*")):
+            if file.suffix.lower() in (".py", ".json") and "__pycache__" not in file.parts:
+                with contextlib.suppress(OSError):
+                    found.update(file.relative_to(folder).as_posix().encode() + b"\0")
+                    found.update(file.read_bytes() + b"\0")
+        return found.digest()
+
     def _reload(self, targets: list[str], *, rollback: bool = False) -> set[str]:
         """Reload modules in this order. Returns those whose state has changed."""
         importlib.invalidate_caches()
@@ -521,7 +555,7 @@ class ModuleManager:
                     if mod_id is not None and now_id != mod_id:
                         self._forget_renamed(self.scripts_dir / folder, now_id)
                     mod_id = now_id
-            if folder.lower() in self.deleted:
+            if folder.lower() in self.deleted or self._is_own_writing(self.scripts_dir / folder):
                 continue
             if mod_id:
                 edited.append(mod_id)

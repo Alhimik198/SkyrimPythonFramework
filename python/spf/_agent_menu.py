@@ -261,7 +261,7 @@ async def script(link: Link, args: dict[str, Any]) -> Reply:
     _check(path, text)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
-    ok = manager.reload_module(script_id, rollback=True)
+    ok = manager.reload_written(script_id)
     return await _outcome(manager, script_id, ok, f"Wrote {path.name}")
 
 

@@ -27,6 +27,7 @@ _SPRINT_FROM = 700.0
 _LONG_WAY, _TRIES = 4000.0, 12
 _WIDE = 400.0  # a free way this long is worth a sprint
 _SHARP = 0.9  # radians
+_NEAREST = 50.0  # a body is this wide: a smaller `reach` may be out of it
 _FLOOR = 130.0  # more than this above or below is another floor
 
 
@@ -229,7 +230,8 @@ async def _walk(
         step, place, off = _on_way(me.pos, points, step)
         rest = _length(place, points, step)
         if rest < 45.0 and off < 90.0:
-            if left <= reach:  # it hangs or lies high above the end of the way
+            # It hangs or lies high above the end of the way; or no foot can stand any nearer.
+            if left <= max(reach, _NEAREST) and (left <= reach or abs(me.pos.z - goal.z) < _FLOOR):
                 return Walk("arrived", left)
             if left > began - 300.0:
                 return Walk("no way", left)

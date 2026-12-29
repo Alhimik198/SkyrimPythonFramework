@@ -112,7 +112,7 @@ class _Screen:
         self._plate = HudPanel(
             "spf_narration",
             x=0.32 if panel else 0.5,
-            y=0.95,
+            y=0.88 if panel else 0.95,  # its line of state is along the lower edge
             pivot_x=0.5,
             pivot_y=1.0,
             bg_alpha=0.8,
