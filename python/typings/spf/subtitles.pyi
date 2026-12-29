@@ -3,5 +3,4 @@
 from __future__ import annotations
 from spf.api import get_actor, show_notification
 
-def show_subtitle(speaker_id: int, text: str, seconds: float=0.0) -> bool:
-    ...
+def show_subtitle(speaker_id: int, text: str, seconds: float = 0.0) -> bool: ...
