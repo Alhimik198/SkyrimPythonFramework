@@ -95,6 +95,19 @@ Press **Shift+F6**: a small window opens over the game. Write a line and press E
 - Your lines are not a permission for things that cannot be undone or that leave the game. The AI has to ask for these in its own chat.
 - The key is on the **Settings** tab, the switch of the window on the **AI Assistant** tab. The window needs at least one allowed program; without it the key does nothing.
 
+### Talk instead of writing
+
+Hold **]**, speak, let go. The words become text and go to the AI like written ones. Any language: it is recognised by itself, and the AI is asked to answer in it, aloud.
+
+This needs Whisper, which is not part of the mod. AI Assistant tab, **Download and install Whisper**:
+
+| Choice | Size | For |
+|---|---|---|
+| Quick | 68 MB | any computer; a phrase takes 2 to 3 s, rare words are sometimes misheard |
+| Accurate | 1.2 GB (about 3 GB free while it installs) | NVIDIA cards; a phrase takes about a second |
+
+Speech is recognised on your computer and the recording is deleted at once. Only your AI gets the text. You can speak for up to 29 seconds at a time. The microphone is the one chosen in Windows. The key is changed on the Settings tab.
+
 ## Skills for Claude
 
 The folder of the mod has ready instructions that teach Claude to use SPF well: `SKSE\Plugins\SkyrimPythonFramework\skills`. `skyrim-control` is about playing, NPCs and scripts, `skyrim-mod-testing` about checking mods in the game. They are optional, but with them the AI makes far fewer mistakes.

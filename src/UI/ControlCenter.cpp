@@ -10,6 +10,7 @@
 #include "Engine/QuietNpcs.h"
 #include "Engine/Subtitles.h"
 #include "UI/AgentChat.h"
+#include "UI/VoiceInput.h"
 #include "UI/AgentTab.h"
 #include "UI/ControlCenter.h"
 #include "UI/Localization.h"
@@ -174,6 +175,17 @@ namespace SPF::UI
 			case VK_DELETE: return "DELETE";
 			case VK_HOME: return "HOME";
 			case VK_END: return "END";
+			case VK_OEM_1: return ";";  // by the places of a US keyboard
+			case VK_OEM_2: return "/";
+			case VK_OEM_3: return "`";
+			case VK_OEM_4: return "[";
+			case VK_OEM_5: return "\\";
+			case VK_OEM_6: return "]";
+			case VK_OEM_7: return "'";
+			case VK_OEM_COMMA: return ",";
+			case VK_OEM_PERIOD: return ".";
+			case VK_OEM_MINUS: return "-";
+			case VK_OEM_PLUS: return "=";
 			default: return std::format("0x{:X}", a_vk);
 			}
 		}
@@ -727,10 +739,13 @@ namespace SPF::UI
 
 		const auto chatKey = AgentChat::Key();
 		const bool isChatKey = a_vk == chatKey.vk && a_effective.shift == chatKey.shift && a_effective.ctrl == chatKey.ctrl && a_effective.alt == chatKey.alt;
+		const auto talkKey = VoiceInput::Key();
+		const bool isTalkKey = a_vk == talkKey.vk && a_effective.shift == talkKey.shift && a_effective.ctrl == talkKey.ctrl && a_effective.alt == talkKey.alt;
 		if (AgentChat::IsOpen()) {
 			// A key that writes something cannot close the window: it is needed in the text.
 			const bool writes = !chatKey.ctrl && !chatKey.alt && !(a_vk >= VK_F1 && a_vk <= VK_F12);
 			if (a_vk == VK_ESCAPE || (isChatKey && !writes)) AgentChat::SetOpen(false);
+			else if (isTalkKey && (talkKey.ctrl || talkKey.alt || (a_vk >= VK_F1 && a_vk <= VK_F12))) VoiceInput::Begin();
 			return true;
 		}
 
@@ -783,6 +798,7 @@ namespace SPF::UI
 			AgentChat::SetOpen(true);
 			return true;
 		}
+		if (isTalkKey && draw_.load(std::memory_order_acquire) && VoiceInput::Begin()) return true;
 
 		const bool isRegistered = IsRegisteredHotkey(a_vk, a_effective.shift, a_effective.ctrl, a_effective.alt);
 		const bool isModifiedFuncKey = (a_vk >= VK_F1 && a_vk <= VK_F12 &&
@@ -1085,6 +1101,7 @@ namespace SPF::UI
 			DrawHudSurfaces(static_cast<float>(width), static_cast<float>(height), a_inMainMenu || a_inMenu, a_gamePaused);
 			DrawStandaloneWindows();
 			if (AgentChat::IsOpen()) AgentChat::Draw();
+			if (VoiceInput::Visible()) VoiceInput::Draw();
 
 			if (a_controlOpen) {
 				ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.45f), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
@@ -1996,6 +2013,7 @@ namespace SPF::UI
 		Engine::ProjectileWatcher::GetSingleton()->OnFrame();
 		Engine::Subtitles::OnFrame();
 		Engine::QuietNpcs::OnFrame();
+		VoiceInput::OnFrame();
 		Engine::MoreEvents::OnFrame();
 		Engine::NpcControl::GetSingleton()->OnFrame();
 		Engine::GameApi::OnFrame();
@@ -2013,7 +2031,7 @@ namespace SPF::UI
 		const bool controlOpen = !inLoadingMenu && self->IsOpen();
 		const bool interactive = !inLoadingMenu && self->HasInteractiveUiOpen();
 		const bool draw = self->draw_.load(std::memory_order_acquire);
-		const bool hasHud = draw && !inLoadingMenu && (CustomUiManager::GetSingleton()->HasAnyVisibleHud() || Engine::Highlight::HasFrames());
+		const bool hasHud = draw && !inLoadingMenu && (CustomUiManager::GetSingleton()->HasAnyVisibleHud() || VoiceInput::Visible() || Engine::Highlight::HasFrames());
 
 		if (std::exchange(self->wasInteractiveOnFrame_, interactive) != interactive &&
 			self->imguiInitialized_.load(std::memory_order_acquire) &&

@@ -80,6 +80,7 @@ set(CORE_SOURCES
     src/Engine/GameThreadDispatcher.cpp
     src/Engine/AnimationEvents.cpp
     src/Engine/ArmReach.cpp
+    src/Engine/Microphone.cpp
     src/Engine/MoreEvents.cpp
     src/Engine/NpcControl.cpp
     src/Engine/PackageFactory.cpp
@@ -117,6 +118,7 @@ set(CORE_SOURCES
     src/Runtime/PythonLoader.cpp
     src/Runtime/PythonRuntime.cpp
     src/Runtime/RuntimeTelemetry.cpp
+    src/Runtime/Whisper.cpp
     src/UI/AgentChat.cpp
     src/UI/AgentTab.cpp
     src/UI/ControlCenter.cpp
@@ -126,6 +128,7 @@ set(CORE_SOURCES
     src/UI/ScriptEditor.cpp
     src/UI/ScriptsTab.cpp
     src/UI/Style.cpp
+    src/UI/VoiceInput.cpp
     src/UI/CustomUiManager.cpp
     src/main.cpp
 )
@@ -209,6 +212,9 @@ target_link_libraries(
         d3d11.lib
         dxgi.lib
         windowscodecs.lib
+        winhttp.lib
+        winmm.lib
+        bcrypt.lib
 )
 
 add_dependencies(${PROJECT_NAME} SkyrimPythonFrameworkCore)

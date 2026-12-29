@@ -559,7 +559,11 @@ namespace SPF::Runtime
 		a_m.def("player_own_move_ago", &SPF::Engine::PlayerControl::OwnMoveAgo);
 		a_m.def("publish_module_texts", [](const std::string& a_json) { SPF::Runtime::RuntimeTelemetry::GetSingleton()->SetModuleTexts(a_json); });
 		a_m.def("publish_agent_state", &SPF::UI::AgentTab::Publish);
-		a_m.def("take_player_lines", &SPF::UI::AgentChat::TakeLines);
+		a_m.def("take_player_lines", []() {
+			py::list out;
+			for (const auto& line : SPF::UI::AgentChat::TakeLines()) out.append(py::make_tuple(GameText(line.text), line.aloud));
+			return out;
+		});
 		a_m.def("control_center_show", [](bool a_open, std::string a_tab, std::string a_page) {
 			auto* center = SPF::UI::ControlCenter::GetSingleton();
 			center->ShowTab(std::move(a_tab), std::move(a_page));

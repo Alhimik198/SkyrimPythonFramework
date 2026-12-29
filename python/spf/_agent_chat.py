@@ -25,6 +25,7 @@ class Line:
     who: str  # "player", "ai", "stop"
     text: str
     name: str = ""  # the program: who said it, or who has read it
+    aloud: bool = False  # said into the microphone
     at: float = field(default_factory=time.monotonic)
     time: str = field(default_factory=lambda: time.strftime("%H:%M"))
 
@@ -44,11 +45,13 @@ class Chat:
     def collect(self, enabled: bool) -> None:
         """Take what was written in the window."""
         for raw in get_backend().take_player_lines():
-            text = " ".join(str(raw).split())[:_LONGEST]
+            words, aloud = raw
+            text = " ".join(str(words).split())[:_LONGEST]
             if not text or not enabled:
                 continue
             line = self._add("player", text)
-            what = {"number": line.number, "text": text, "time": line.time}
+            line.aloud = bool(aloud)
+            what = {"number": line.number, "text": text, "time": line.time, "aloud": line.aloud}
             get_backend().emit_synthetic_event(EVENT, "ui", json.dumps(what, ensure_ascii=False))
 
     def stopped(self) -> None:
@@ -81,11 +84,14 @@ class Chat:
                 out.append(f"[{line.time}] (pressed Stop: all your actions in the game were ended)")
             else:
                 line.name = line.name or client["title"]
-                out.append(f"[{line.time}] {line.text}")
+                said = " (spoken: a word may be misheard)" if line.aloud else ""
+                out.append(f"[{line.time}]{said} {line.text}")
+        aloud = any(line.aloud for line in new)
+        how = 'spf_say, way "voice"' if aloud else "spf_say"
         return (
             "=== THE PLAYER WRITES TO YOU ===\n"
             + "\n".join(out)
-            + "\n=== end; answer with spf_say ===\n"
+            + f"\n=== end; answer with {how}, in the language of these lines ===\n"
         )
 
     def state(self) -> list[dict[str, str]]:

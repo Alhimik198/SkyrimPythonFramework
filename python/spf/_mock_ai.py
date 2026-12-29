@@ -30,7 +30,7 @@ class InMemoryAiMixin:
         self.held_look = 0
         self.own_move_ago = -1.0
         self.agent_state = "{}"
-        self.player_lines: list[str] = []
+        self.player_lines: list[tuple[str, bool]] = []
         self.module_texts = "{}"
         self.control_center = (False, "")
         self.menu_language = "en"
@@ -147,7 +147,7 @@ class InMemoryAiMixin:
     def player_own_move_ago(self) -> float:
         return self.own_move_ago
 
-    def take_player_lines(self) -> list[str]:
+    def take_player_lines(self) -> list[tuple[str, bool]]:
         lines, self.player_lines = self.player_lines, []
         return lines
 

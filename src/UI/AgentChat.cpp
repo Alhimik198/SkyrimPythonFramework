@@ -3,6 +3,7 @@
 #include "Core/Config.h"
 #include "Engine/EventBridge.h"
 #include "UI/Style.h"
+#include "UI/VoiceInput.h"
 
 namespace SPF::UI::AgentChat
 {
@@ -15,9 +16,10 @@ namespace SPF::UI::AgentChat
 
 		std::mutex               g_lock;
 		json                     g_state = json::object();
-		std::vector<std::string> g_lines;
+		std::vector<Line>        g_lines;
 		std::optional<HotkeyChoice> g_key;
 
+		std::atomic<bool>          g_allowed{ false };
 		std::atomic<bool>          g_available{ false };
 		std::atomic<bool>          g_open{ false };
 		std::atomic<std::uint64_t> g_openedAt{ 0 };
@@ -90,16 +92,16 @@ namespace SPF::UI::AgentChat
 			saved = now;
 			Core::ConfigManager::GetSingleton()->SetUiSetting("chat_window", { now.x, now.y, now.z, now.w });
 		}
+	}
 
-		void Send(const char* a_text)
-		{
-			std::string text(a_text);
-			const auto  first = text.find_first_not_of(" \t\r\n");
-			if (first == std::string::npos) return;
-			text = text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
-			std::scoped_lock lk(g_lock);
-			if (g_lines.size() < kMostWaiting) g_lines.push_back(std::move(text));
-		}
+	bool Say(std::string_view a_text, bool a_aloud)
+	{
+		const auto first = a_text.find_first_not_of(" \t\r\n");
+		if (first == std::string_view::npos) return false;
+		std::scoped_lock lk(g_lock);
+		if (!Allowed() || g_lines.size() >= kMostWaiting) return false;
+		g_lines.push_back({ std::string(a_text.substr(first, a_text.find_last_not_of(" \t\r\n") - first + 1)), a_aloud });
+		return true;
 	}
 
 	void SetState(const json& a_state)
@@ -108,13 +110,18 @@ namespace SPF::UI::AgentChat
 		if (const auto clients = a_state.find("clients"); clients != a_state.end()) {
 			allowed = std::ranges::any_of(*clients, [](const json& c) { return Str(c, "access") == "allowed"; });
 		}
-		const bool on = allowed && a_state.value("enabled", false) && a_state.value("chat", false);
+		allowed = allowed && a_state.value("enabled", false);
+		const bool on = allowed && a_state.value("chat", false);
+		g_allowed.store(allowed, std::memory_order_release);
+		VoiceInput::SetEnabled(a_state.value("talk", false));
 		g_available.store(on, std::memory_order_release);
 		if (!on) SetOpen(false);
 		std::scoped_lock lk(g_lock);
 		g_state = a_state;
-		if (!on) g_lines.clear();
+		if (!allowed) g_lines.clear();
 	}
+
+	bool Allowed() noexcept { return g_allowed.load(std::memory_order_acquire); }
 
 	bool Available() noexcept { return g_available.load(std::memory_order_acquire); }
 	bool IsOpen() noexcept { return g_open.load(std::memory_order_acquire); }
@@ -129,17 +136,20 @@ namespace SPF::UI::AgentChat
 
 	float OpenFor() noexcept { return static_cast<float>(::GetTickCount64() - g_openedAt.load(std::memory_order_acquire)) / 1000.0f; }
 
+	HotkeyChoice KeptKey(const char* a_name, const HotkeyChoice& a_default)
+	{
+		const auto kept = Core::ConfigManager::GetSingleton()->GetUiSetting(a_name);
+		if (!kept.is_array() || kept.size() != 4 || !kept[0].is_number_unsigned() || !kept[1].is_boolean() || !kept[2].is_boolean() || !kept[3].is_boolean()) return a_default;
+		return { kept[0].get<std::uint32_t>(), kept[1].get<bool>(), kept[2].get<bool>(), kept[3].get<bool>() };
+	}
+
 	HotkeyChoice DefaultKey() noexcept { return { VK_F6, true, false, false }; }
 
 	HotkeyChoice Key()
 	{
 		std::scoped_lock lk(g_lock);
 		if (!g_key) {
-			g_key = DefaultKey();
-			const auto kept = Core::ConfigManager::GetSingleton()->GetUiSetting("chat_key");
-			if (kept.is_array() && kept.size() == 4 && kept[0].is_number_unsigned() && kept[1].is_boolean() && kept[2].is_boolean() && kept[3].is_boolean()) {
-				g_key = HotkeyChoice{ kept[0].get<std::uint32_t>(), kept[1].get<bool>(), kept[2].get<bool>(), kept[3].get<bool>() };
-			}
+			g_key = KeptKey("chat_key", DefaultKey());
 		}
 		return *g_key;
 	}
@@ -153,7 +163,7 @@ namespace SPF::UI::AgentChat
 		Core::ConfigManager::GetSingleton()->SetUiSetting("chat_key", { a_key.vk, a_key.shift, a_key.ctrl, a_key.alt });
 	}
 
-	std::vector<std::string> TakeLines()
+	std::vector<Line> TakeLines()
 	{
 		std::scoped_lock lk(g_lock);
 		return std::exchange(g_lines, {});
@@ -211,7 +221,7 @@ namespace SPF::UI::AgentChat
 				g_deselect = true;
 			}
 			if (ImGui::InputTextWithHint("##text", "Write and press Enter. Esc closes.", text, sizeof(text), ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackAlways, KeepText)) {
-				Send(text);
+				Say(text, false);
 				text[0] = '\0';
 				refocus = true;
 			}

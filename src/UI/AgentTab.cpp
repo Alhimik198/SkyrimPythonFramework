@@ -3,10 +3,12 @@
 #include "Engine/EventBridge.h"
 #include "Engine/Speech.h"
 #include "Runtime/AgentSetup.h"
+#include "Runtime/Whisper.h"
 #include "UI/AgentChat.h"
 #include "UI/Localization.h"
 #include "UI/SmfGui.h"
 #include "UI/Style.h"
+#include "UI/VoiceInput.h"
 
 namespace SPF::UI::AgentTab
 {
@@ -91,6 +93,47 @@ namespace SPF::UI::AgentTab
 			G::SameLine();
 			if (G::Button(T("Listen"))) send("try", true);
 			G::EndDisabled();
+		}
+
+		void DrawTalk(const json& a_state)
+		{
+			using Runtime::Whisper;
+			auto*      whisper = Whisper::GetSingleton();
+			const auto state = whisper->GetState();
+			const auto kind = whisper->Chosen();
+			const bool there = state.installed[static_cast<int>(kind)];
+			const auto key = VoiceInput::Key();
+			Option(a_state, "talk", std::format("{} ({})###talk", T("Talk to the AI: hold the key and speak"), ControlCenter::FormatHotkeyCombo(key.vk, key.shift, key.ctrl, key.alt)).c_str(),
+				T("Your words are turned into text on this computer and sent nowhere else but to your AI. Any language. Change the key on the Settings tab."));
+			G::SameLine();
+			if (there) G::TextColored(kGood, "%s", T("Whisper is installed"));
+			else G::TextColored(kWait, "%s", T("Whisper is not installed"));
+
+			const auto title = [](Whisper::Kind a_kind) {
+				return std::format("{} ({} MB)", a_kind == Whisper::Kind::kBest ? T("Accurate, for NVIDIA cards") : T("Quick, for any computer"), Whisper::Megabytes(a_kind));
+			};
+			G::BeginDisabled(state.busy);
+			G::SetNextItemWidth(Style::Em(22.0f));
+			if (G::BeginCombo("##whisper", title(kind).c_str())) {
+				for (const auto one : { Whisper::Kind::kQuick, Whisper::Kind::kBest }) {
+					if (one == Whisper::Kind::kBest && !Whisper::HasNvidia()) continue;
+					if (G::Selectable(title(one).c_str(), one == kind)) whisper->Choose(one);
+				}
+				G::EndCombo();
+			}
+			G::EndDisabled();
+			G::SameLine();
+			if (state.busy) {
+				G::ProgressBar(state.part, ImVec2(Style::Em(14.0f), 0.0f), std::format("{} {:.0f}%", state.file, state.part * 100.0f).c_str());
+				G::SameLine();
+				if (G::Button(T("Cancel"))) whisper->Cancel();
+			} else if (there) {
+				if (G::Button(T("Remove Whisper"))) whisper->Remove(kind);
+			} else {
+				if (G::Button(T("Download and install Whisper"))) whisper->Install(kind);
+				if (G::IsItemHovered()) G::SetTooltip("%s", T("whisper.cpp from GitHub and a model from Hugging Face, both free (MIT license)."));
+			}
+			if (!state.busy && !state.error.empty()) G::TextColored(kBad, "%s: %s", T("Whisper was not installed"), state.error.c_str());
 		}
 
 		void DrawPrograms(const json& a_state)
@@ -262,6 +305,7 @@ namespace SPF::UI::AgentTab
 		}
 		DrawNow(state);
 		DrawVoice(state);
+		DrawTalk(state);
 		G::Separator();
 		if (G::CollapsingHeader(T("Programs with access"), ImGuiTreeNodeFlags_DefaultOpen)) DrawPrograms(state);
 		if (G::CollapsingHeader(T("Connect a program"), ImGuiTreeNodeFlags_DefaultOpen)) DrawConnect();

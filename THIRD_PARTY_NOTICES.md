@@ -432,3 +432,13 @@ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+## Speech recognition: downloaded by the player, not part of the mod
+
+The button on the AI Assistant tab downloads these files from their own publishers:
+
+| What | From | License |
+|---|---|---|
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) 1.9.2 | GitHub, ggml-org | MIT |
+| Whisper models (OpenAI) in ggml form | Hugging Face, ggerganov/whisper.cpp | MIT |
+| CUDA libraries inside the package for NVIDIA cards | the same package of whisper.cpp | NVIDIA CUDA Toolkit EULA |

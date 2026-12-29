@@ -14,8 +14,8 @@ from spf._backend import get_backend
 from spf.tasks import sleep
 
 
-def write(*lines: str) -> None:
-    get_backend().player_lines.extend(lines)
+def write(*lines: str, aloud: bool = False) -> None:
+    get_backend().player_lines.extend((line, aloud) for line in lines)
 
 
 def shown():
@@ -33,7 +33,7 @@ def test_line_comes_once_at_the_beginning(link, caller):  # noqa: F811
     }
     text = caller("spf_run_python", code="1 + 1")["text"]
     assert text.startswith("=== THE PLAYER WRITES TO YOU ===") and "поставь свечу" in text
-    assert "=== end; answer with spf_say ===\n2" in text
+    assert "=== end; answer with spf_say, in the language of these lines ===\n2" in text
     assert shown()[0]["name"] == "Claude Code"
     assert "PLAYER WRITES" not in caller("spf_run_python", code="1 + 1")["text"]
 
@@ -120,3 +120,10 @@ def test_said_aloud_when_the_player_lets_it(link, caller):  # noqa: F811
     assert not caller("spf_say", text="x", way="shout")["ok"]
     again = type(link.access)(link.folder)
     assert (again.voice_name, again.voice_volume, again.options["voice"]) == ("mark", 40, False)
+
+
+def test_spoken_words_are_marked(link, caller):  # noqa: F811
+    write("поставь бочку", aloud=True)
+    run(0.4)
+    text = caller("spf_run_python", code="1")["text"]
+    assert "misheard) поставь бочку" in text and 'way "voice", in the language' in text

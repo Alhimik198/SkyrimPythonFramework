@@ -6,6 +6,7 @@
 #include "Runtime/PythonRuntime.h"
 #include "Runtime/RuntimeTelemetry.h"
 #include "UI/AgentChat.h"
+#include "UI/VoiceInput.h"
 #include "UI/ControlCenter.h"
 #include "UI/Localization.h"
 #include "UI/ScriptEditor.h"
@@ -59,7 +60,7 @@ namespace SPF::UI
 				for (std::uint32_t k = 'A'; k <= 'Z'; ++k) v.push_back(k);
 				for (std::uint32_t k = '0'; k <= '9'; ++k) v.push_back(k);
 				for (std::uint32_t k = 0x60; k <= 0x69; ++k) v.push_back(k);
-				for (std::uint32_t k : { 0x2Du, 0x2Eu, 0x24u, 0x23u, 0x21u, 0x22u, 0x20u }) v.push_back(k);
+				for (std::uint32_t k : { 0x2Du, 0x2Eu, 0x24u, 0x23u, 0x21u, 0x22u, 0x20u, 0xDBu, 0xDDu, 0xBAu, 0xDEu, 0xBCu, 0xBEu, 0xBFu, 0xDCu, 0xC0u, 0xBDu, 0xBBu }) v.push_back(k);
 				return v;
 			}();
 			return keys;
@@ -83,6 +84,7 @@ namespace SPF::UI
 	{
 		const auto cfg = Core::ConfigManager::GetSingleton()->Get();
 		int        count = cfg.uiEnabled && cfg.uiToggleVk == a_vk && cfg.uiToggleShift == a_shift && cfg.uiToggleCtrl == a_ctrl && cfg.uiToggleAlt == a_alt;
+		count += VoiceInput::Available() && VoiceInput::Key() == HotkeyChoice{ a_vk, a_shift, a_ctrl, a_alt };
 		count += AgentChat::Available() && AgentChat::Key() == HotkeyChoice{ a_vk, a_shift, a_ctrl, a_alt };
 		for (const auto& hk : ListRegisteredHotkeys()) count += hk.MatchesKey(a_vk, a_shift, a_ctrl, a_alt);
 		return count;
@@ -606,6 +608,16 @@ namespace SPF::UI
 		}
 		if (G::BeginPopup("spf_chat")) {
 			if (const int done = DrawHotkeyPicker(choice, chat)) AgentChat::SetKey(done == 1 ? choice : AgentChat::DefaultKey());
+			G::EndPopup();
+		}
+		const auto talk = VoiceInput::Key();
+		FormLabel(T("Talk to the AI (hold)"), right);
+		if (G::Button((FormatHotkeyCombo(talk.vk, talk.shift, talk.ctrl, talk.alt) + "###talk").c_str())) {
+			choice = talk;
+			G::OpenPopup("spf_talk");
+		}
+		if (G::BeginPopup("spf_talk")) {
+			if (const int done = DrawHotkeyPicker(choice, talk)) VoiceInput::SetKey(done == 1 ? choice : VoiceInput::DefaultKey());
 			G::EndPopup();
 		}
 		for (const auto& mod : Runtime::RuntimeTelemetry::GetSingleton()->GetModules()) {

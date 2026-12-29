@@ -19,6 +19,19 @@ namespace SPF::UI::AgentChat
 	void         SetKey(const HotkeyChoice& a_key);
 	HotkeyChoice DefaultKey() noexcept;
 
-	std::vector<std::string> TakeLines();
+	/// A key kept in the settings of the menu.
+	HotkeyChoice KeptKey(const char* a_name, const HotkeyChoice& a_default);
+
+	bool Allowed() noexcept;  // the assistant is on and a program has access
+
+	/// Puts a line of the player in. Only for the window and for the microphone.
+	bool Say(std::string_view a_text, bool a_aloud);
+
+	struct Line
+	{
+		std::string text;
+		bool        aloud{ false };
+	};
+	std::vector<Line>        TakeLines();
 	void                     Draw();
 }
