@@ -31,6 +31,15 @@ One NPC and plain steps: the action `spf_npc` (`npc`, `steps` of go, sit, eat, d
 
 `async with spf.borrow_npcs(a, b) as (x, y):` takes both or raises `NpcUnavailable` with a reason, and gives everything back. Inside: `await x.go_to(...)`, `x.look_at(y)`, `await x.face(...)`, `x.mood("happy")`, `await x.perform("IdleApplaud2")`, `await x.say([topics])`, `await x.cast(spell, target)`, `await x.wait(s)` (not `spf.sleep`), `await spf.together(...)`.
 
+A long scene or a show (minutes, several people):
+
+- Borrowed but without an order, an NPC still follows their own day and may walk home. Give `go_to` to a waiting place at once, then wait.
+- Before each part check that everybody is there (`get_actor(id)`, distance to the place), and look at the results: `go_to` may say "refused". Bring who is missing, or skip the part.
+- Rehearse once at the real tempo. A shortened rehearsal hides what needs minutes: schedules, the idle camera, expired orders.
+- Other living scripts walk into the picture or open a window; turn them off for the scene and on again after it.
+- `player.sneak` and `player.jump` are coroutines: `await` them.
+- The names in `spf_run_python` are shared by all sessions: a loop started by an older copy of your code goes on until you stop it.
+
 ## Animations
 
 - `spf.play_animation(npc, "IdleWave")`: True = accepted. Did it play: `clips(npc)` 0.3-0.7 s later. `spf.stop_animation(npc)`: up to 4 s from the ground.
