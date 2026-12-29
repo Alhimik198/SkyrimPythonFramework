@@ -612,6 +612,7 @@ async def place(link: Link, args: Args) -> Reply:
             failed.append(f"Item {line}, {item.get('form_id')}: {exc}")
     if failed and (len(failed) == len(items) or not args.get("dry")):
         rest = " The other items had room, but one call is one step." if plan.lines else ""
+        rest += "" if args.get("dry") else work.leave(str(args.get("project") or ""))
         return tools._done(f"Nothing was placed.{rest} " + "\n".join(failed), False)
     if args.get("dry"):
         lines = [_line("-", spot.pose, spot.notes) for _, spot in plan.out]
@@ -690,13 +691,14 @@ async def _clear(work: Work, args: Args) -> Reply:
         for key, row in work.rows().items()
     }
     refs = clearing.standing_on(support) if support else []
+    other = "" if args.get("dry") else str(args.get("project") or "")
     if support and not refs and not named:
-        return tools._done(f"Nothing stands on {_title(support)}.", False)
+        return tools._done(f"Nothing stands on {_title(support)}.{work.leave(other)}", False)
     keep = [tools._ref(raw) for raw in args.get("except") or []]
     items, stay = clearing.choose([*refs, *map(tools._ref, named)], placed, keep)
     left = [f"These stay: {'; '.join(stay)}."] if stay else []
     if not items:
-        return tools._done(" ".join(["Nothing can be cleared.", *left]), False)
+        return tools._done(" ".join([f"Nothing can be cleared.{work.leave(other)}", *left]), False)
     if len(items) > clearing.MOST:
         raise ValueError(f"these are {len(items)} things; clear at most {clearing.MOST} at once")
     if args.get("dry"):
@@ -930,15 +932,25 @@ async def _show(work: Work) -> Reply:
 async def done(link: Link, args: Args) -> Reply:
     work = Work()
     what = str(args.get("what") or "")
+    name = str(args.get("project") or "")
+    if what == "drop" and name:
+        if not work.knows(name):
+            raise ValueError(f"there is no work {name!r}; nothing was dropped")
+        work.begin(name)
     if not work.project and what != "open":
         raise ValueError("nothing is being built; begin with spf_build_place")
     work.check()
     if what == "open":
-        work.begin(str(args.get("project") or ""))
+        work.begin(name)
         return tools._done(f"The work is {work.project!r}. There are: {_listed(work)}")
     if what == "show":
         return await _show(work)
     if what == "drop":
+        if work.kept and not name:
+            raise ValueError(
+                f"the open work is {work.project!r} with {_listed(work)}, and it was kept already. "
+                f"To take it away for good call drop with `project` {work.project!r}"
+            )
         mod = work.data["mod"]
         hidden = len(work.hidden)
         count, gone = work.drop()

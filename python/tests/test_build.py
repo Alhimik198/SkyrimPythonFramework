@@ -421,7 +421,7 @@ def test_a_finished_work_makes_room_for_another(game) -> None:
     assert len(placed()) == 1 and _build_work.Work().project == "Other"
     assert ask("done", what="keep").ok
     assert "'Nook'" in ask("done", what="open", project="nook").text
-    assert ask("done", what="drop").ok
+    assert ask("done", what="drop", project="Nook").ok
     assert game.krypton.projects == ["Mine", "Other"]
 
 
@@ -480,7 +480,9 @@ def test_sound_and_effects_go_with_their_thing(game) -> None:
     assert ask("change", do="remove", ids=[1]).ok and len(rules) == 1
     assert ask("change", do="undo").ok and len(rules) == 4  # they come back with it
     assert "effects added" in ask("done", what="mod").text
-    assert ask("done", what="drop").ok and list(rules) == ["sound 0x5~Mine.esp"]
+    assert ask("done", what="drop", project="SPF_Build").ok and list(rules) == [
+        "sound 0x5~Mine.esp"
+    ]
     for wrong in ({"sound": "nonsense"}, {"vfx": "nonsense"}, {"vfx": "..\\a.nif"}):
         reply = ask("place", items=[{"form_id": MUG, "on": hex(TABLE_REF), **wrong}])
         assert not reply.ok and "There are:" in reply.text and not placed()
@@ -551,7 +553,7 @@ def test_projects_of_the_player_are_left_alone(game) -> None:
     assert "Taken" in ask("done", what="mod", mod="Taken").text
     assert "Refresh MO2" in ask("done", what="mod", mod="Nook Mod").text
     assert game.krypton.projects == ["Mine", "Nook"]
-    assert "Nook Mod" in ask("done", what="drop").text
+    assert "Nook Mod" in ask("done", what="drop", project="Nook").text
     assert game.krypton.projects == ["Mine"]
     assert "nothing is being built" in ask("done", what="keep").text
     assert not any(a.get("do") in ("new", "use") for c, a in game.krypton.said if c == "project")
@@ -561,7 +563,7 @@ def test_drop_while_the_game_has_the_plugin(game) -> None:
     items = [{"form_id": MUG, "on": hex(TABLE_REF)}]
     assert ask("place", items=items, project="Nook").ok and ask("done", what="mod").ok
     game.krypton.loaded = True
-    reply = ask("done", what="drop")
+    reply = ask("done", what="drop", project="Nook")
     assert reply.ok and "switches the mod off" in reply.text
     assert list(game.krypton.objects) == ["p1"] and game.krypton.said[-1][1]["do"] == "save"
     game.krypton.loaded = False
@@ -702,3 +704,37 @@ def test_things_far_apart_get_pictures_of_their_own() -> None:
     assert sorted(map(len, groups)) == [1, 3]
     many = [Vec3(1000.0 * n, 0, 0) for n in range(7)]
     assert len(_agent_build._groups(many)) == _agent_build._PICTURES
+
+
+def test_a_failed_first_step_does_not_leave_the_last_work_to_drop(game) -> None:
+    items = [{"form_id": MUG, "on": hex(TABLE_REF)}]
+    assert ask("place", items=items, project="Kept").ok and ask("done", what="keep").ok
+    game.room.boxes.append((0x901, (-60, 70, 50), (60, 130, 60)))
+    assert ask("place", items=items, project="New", dry=True).text.count("open") == 0
+    reply = ask("place", items=items, project="New")
+    assert not reply.ok and "No work is open" in reply.text, reply.text
+    assert "nothing is being built" in ask("done", what="drop").text
+    assert "Kept" in game.krypton.projects and "b1" in game.krypton.objects
+    assert ask("done", what="open", project="Kept").ok
+    reply = ask("done", what="drop")
+    assert not reply.ok and "'Kept'" in reply.text and "b1" in game.krypton.objects
+    assert "no work 'Nope'" in ask("done", what="drop", project="Nope").text
+    assert ask("done", what="drop", project="kept").ok and "b1" not in game.krypton.objects
+
+
+def test_an_unsaved_work_stays_open_when_another_fails(game) -> None:
+    items = [{"form_id": MUG, "on": hex(TABLE_REF)}]
+    assert ask("place", items=items, project="Draft").ok
+    game.room.boxes.append((0x901, (-60, 70, 50), (60, 130, 60)))
+    assert "'Draft' is still open" in ask("place", items=items, project="New").text
+    assert _build_work.Work().project == "Draft"
+
+
+def test_an_empty_project_can_be_dropped(game) -> None:
+    assert ask("place", items=[{"form_id": MUG, "on": hex(TABLE_REF)}], project="Thin").ok
+    assert ask("done", what="keep").ok
+    assert ask("change", do="remove", ids=["w1"]).ok
+    _build_work.Work().clear()  # its record is lost
+    assert ask("done", what="open", project="Thin").ok
+    assert ask("done", what="drop", project="Thin").ok
+    assert game.krypton.projects == ["Mine"]

@@ -540,7 +540,7 @@
      },
      "project": {
       "type": "string",
-      "description": "For open: the name of the project"
+      "description": "For open: the name of the project. For drop: needed when the work was kept already"
      },
      "mod": {
       "type": "string",

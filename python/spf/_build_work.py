@@ -88,12 +88,42 @@ class Work:
                 return
         name = name or "SPF_Build"
         taken = [p["name"].casefold() for p in krypton.order("project")["projects"]]
-        if name.casefold() in taken:
+        if name.casefold() in taken and not self._is_empty(name):
             raise ValueError(
                 f"there is a project {name!r} already, and it is finished or the player's: "
                 "give another `project` name"
             )
         self.data["project"] = name
+        self.save()
+
+    def _is_empty(self, name: str) -> bool:
+        """A project from here with nothing in it: it can be taken up again, and dropped."""
+        if name not in self.ours():
+            return False
+        known = next(p for p in krypton.order("project")["projects"] if p["name"] == name)
+        return not any(known.get(key) for key in ("objects", "changes", "rules"))
+
+    def knows(self, name: str) -> bool:
+        """Whether there is a work of this name that can be opened."""
+        names = [self.project, *self.works(), *self.ours()]
+        return name.casefold() in [known.casefold() for known in names if known]
+
+    @property
+    def kept(self) -> bool:
+        """Whether it has been saved as a project or a mod at some time."""
+        return bool(self.data["saved"] or self.data["mod"] or self.project in self.ours())
+
+    def leave(self, name: str) -> str:
+        """The first step of another work has failed: the open one is put aside, or "drop" would
+        mean it. What is not saved stays open; then in words that it does."""
+        if not self.project or not name or name.casefold() == self.project.casefold():
+            return ""
+        if not self.data["saved"] and (self.things or self.hidden):
+            return f" The work {self.project!r} is still open and not saved."
+        if self.things or self.hidden:
+            self._store.set("works", {**self.works(), self.project: self.data})
+        self.clear()
+        return " No work is open now."
 
     # -- Things --------------------------------------------------------------------------------
 
