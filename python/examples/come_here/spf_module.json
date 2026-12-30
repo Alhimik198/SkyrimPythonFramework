@@ -7,5 +7,13 @@
   "enabled": false,
   "reloadable": true,
   "description": "Makes the NPC under the crosshair walk over to the player on Shift+F9.",
+  "uses_mods": [
+    {
+      "name": "PapyrusUtil SE - Modders Scripting Utility Functions",
+      "url": "https://www.nexusmods.com/skyrimspecialedition/mods/13048",
+      "required": true,
+      "note": "ActorUtil: the order to walk over"
+    }
+  ],
   "category": "Gameplay"
 }
