@@ -93,7 +93,7 @@ def _release_follow_package(npc_id: int, reason: str, *, notify: bool = False) -
     rem_fut.add_done_callback(_on_removed)
 
     if notify and reason == "arrived":
-        spf.show_notification(f"[SPF] {npc_name} подошёл(а).")
+        spf.show_notification(spf.tr("{name} is here.").format(name=npc_name))
 
 
 def _release_all(reason: str) -> None:
@@ -109,7 +109,7 @@ def _summon_npc(npc: spf.ActorSnapshot, player: spf.ActorSnapshot, source: str) 
     dist = _distance_3d(player.pos, npc.pos)
     if dist <= ARRIVAL_DISTANCE:
         spf.log_info(f"[come_here] {npc_name} already nearby ({dist:.0f}u)")
-        spf.show_notification(f"[SPF] {npc_name} уже рядом.")
+        spf.show_notification(spf.tr("{name} is near already.").format(name=npc_name))
         return
 
     old = _active_packages.pop(npc_id, None)
@@ -117,7 +117,7 @@ def _summon_npc(npc: spf.ActorSnapshot, player: spf.ActorSnapshot, source: str) 
         spf.cancel_timer(old[1])
 
     spf.log_info(f"[come_here] Summoning {npc_name} (0x{npc_id:08X}) via {source}")
-    spf.show_notification(f"[SPF] Зову {npc_name} ({source})...")
+    spf.show_notification(spf.tr("Calling {name}...").format(name=npc_name))
 
     fut = spf.call_papyrus_static(
         "ActorUtil",
@@ -134,7 +134,7 @@ def _summon_npc(npc: spf.ActorSnapshot, player: spf.ActorSnapshot, source: str) 
             f"ok={f.ok}, result={f.result!r}, err={f.error}"
         )
         if not f.ok:
-            spf.show_notification(f"[SPF] Не удалось позвать {npc_name} (ActorUtil error).")
+            spf.show_notification(spf.tr("Could not call {name}.").format(name=npc_name))
             return
 
         _evaluate_package(npc_id, "summon")
@@ -187,7 +187,7 @@ def _on_summon_hotkey(_event: spf.EventContext) -> None:
         return
 
     spf.log_info("[come_here] No living NPC found under crosshair or aim ray.")
-    spf.show_notification("[SPF] НПС под курсором не найден.")
+    spf.show_notification(spf.tr("Nobody under the crosshair."))
 
 
 @spf.on("game_saving")
@@ -203,7 +203,7 @@ def _on_game_pre_load(_event: spf.EventContext) -> None:
 def on_load() -> None:
     spf.log_info("come_here ready: aim at an NPC and press Shift+F9")
     if spf.get_session_info().get("in_game", False):
-        spf.show_notification("[SPF HotReload] Плагин 'come_here' загружен (Shift+F9)")
+        spf.show_notification(spf.tr("Come Here is ready: Shift+F9"))
 
 
 def on_unload() -> None:

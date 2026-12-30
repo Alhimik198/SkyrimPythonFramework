@@ -81,6 +81,21 @@ def _render_meta_ini() -> str:
     )
 
 
+def ini_differences(mine: Path, released: Path) -> list[str]:
+    """Settings of a kept INI that a player with the release will not have."""
+
+    def read(path: Path) -> dict[str, str]:
+        rows = re.findall(r"(?m)^\s*(\w+)\s*=[ \t]*(.*?)\s*$", path.read_text(encoding="utf-8"))
+        return dict(rows)
+
+    here, there = read(mine), read(released)
+    return [
+        f"{key}: here {here.get(key, '-')}, in the release {there.get(key, '-')}"
+        for key in sorted(here.keys() | there.keys())
+        if here.get(key) != there.get(key)
+    ]
+
+
 def stage_docs(spf_dir: Path) -> int:
     """All documents for people, into a release or straight into an installed mod."""
     root = _repo_root()
@@ -119,7 +134,6 @@ def deploy_to_mo2_mod(
     dst_src_scripts = mod_dir / "Source" / "Scripts"
     dst_skse.mkdir(parents=True, exist_ok=True)
     dst_spf.mkdir(parents=True, exist_ok=True)
-    dst_scripts.mkdir(parents=True, exist_ok=True)
     dst_src_scripts.mkdir(parents=True, exist_ok=True)
 
     src_skse = stage_dir / "SKSE" / "Plugins"
@@ -168,14 +182,11 @@ def deploy_to_mo2_mod(
     if (src_spf / "ai").is_dir():
         shutil.copytree(src_spf / "ai", dst_spf / "ai", dirs_exist_ok=True)
 
-    if (src_spf / "skills").is_dir():
-        shutil.copytree(src_spf / "skills", dst_spf / "skills", dirs_exist_ok=True)
-
-    if (src_spf / "docs").is_dir():
-        shutil.copytree(src_spf / "docs", dst_spf / "docs", dirs_exist_ok=True)
-
-    if (src_spf / "lang").is_dir():
-        shutil.copytree(src_spf / "lang", dst_spf / "lang", dirs_exist_ok=True)
+    for name in ("skills", "docs", "lang"):  # nothing of an older version stays
+        if (src_spf / name).is_dir():
+            if (dst_spf / name).exists():
+                shutil.rmtree(dst_spf / name)
+            shutil.copytree(src_spf / name, dst_spf / name)
 
     src_python = src_spf / "python"
     if src_python.is_dir():
@@ -183,6 +194,7 @@ def deploy_to_mo2_mod(
 
     src_scripts = stage_dir / "PythonScripts"
     if src_scripts.is_dir():
+        dst_scripts.mkdir(parents=True, exist_ok=True)
         for entry in src_scripts.iterdir():
             # One that is there may be switched on or changed by the user.
             if entry.is_dir() and not (dst_scripts / entry.name).exists():
@@ -209,6 +221,7 @@ def deploy_to_mo2_mod(
         "deployed_mod_dir": str(mod_dir),
         "deployed_ini": str(dst_ini),
         "ini_kept": ini_kept,
+        "ini_differs": ini_differences(dst_ini, src_skse / "SkyrimPythonFramework.ini"),
         "python_home": python_home or "",
         "scripts_dir": target_scripts_dir or "",
         "meta_ini_created": meta_ini.is_file(),
@@ -219,7 +232,7 @@ def build_release_package(
     *,
     output_root: Path | None = None,
     embed_python: Path | None = None,
-    with_examples: bool = True,
+    with_examples: bool = False,
 ) -> dict[str, object]:
     """Assemble MO2-compatible folder, zip archive, and SHA-256 manifest.json."""
     root = _repo_root()
@@ -373,9 +386,9 @@ def main(argv: list[str] | None = None) -> int:
         help="Download the pinned embeddable CPython (SHA-256 checked) and bundle it unpacked",
     )
     parser.add_argument(
-        "--no-examples",
+        "--with-examples",
         action="store_true",
-        help="Exclude example script modules from PythonScripts/",
+        help="Put the example scripts into PythonScripts/, switched off (default: no scripts)",
     )
     parser.add_argument(
         "--deploy-mod-dir",
@@ -427,7 +440,7 @@ def main(argv: list[str] | None = None) -> int:
     summary = build_release_package(
         output_root=args.output,
         embed_python=args.embed_python,
-        with_examples=not args.no_examples,
+        with_examples=args.with_examples,
     )
     for k, v in summary.items():
         print(f"{k}: {v}")

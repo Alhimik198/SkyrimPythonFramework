@@ -25,12 +25,12 @@ def _draw(kills: int, left: float) -> None:
     if _hud is None:
         return
     _hud.clear_widgets()
-    _hud.colored_text("Испытание арены", (1.0, 0.6, 0.15, 1.0))
-    _hud.text(f"Убито: {kills}/{GOAL}")
-    _hud.progress_bar(max(0.0, left / TIME_LIMIT), overlay_text=f"{left:.0f} с", width=180.0)
+    _hud.colored_text("Arena trial", (1.0, 0.6, 0.15, 1.0))
+    _hud.text(f"Killed: {kills}/{GOAL}")
+    _hud.progress_bar(max(0.0, left / TIME_LIMIT), overlay_text=f"{left:.0f} s", width=180.0)
     best = _storage.get("best_time", None)
     if best is not None:
-        _hud.text(f"Рекорд: {float(best):.1f} с")
+        _hud.text(f"Best: {float(best):.1f} s")
     _hud.show()
 
 
@@ -52,7 +52,7 @@ async def _trial() -> None:
     if wolf is not None:
         for _ in range(GOAL):
             spf.place_at_me(wolf.form_id)
-    spf.show_notification(f"Испытание! Убей {GOAL} врагов за {TIME_LIMIT:.0f} секунд.")
+    spf.show_notification(f"A trial! Kill {GOAL} enemies in {TIME_LIMIT:.0f} seconds.")
 
     try:
         while state["kills"] < GOAL:
@@ -67,7 +67,7 @@ async def _trial() -> None:
             if ev is None:
                 break  # timeout
             state["kills"] += 1
-            spf.show_notification(f"Убит {state['kills']}/{GOAL}")
+            spf.show_notification(f"Killed {state['kills']}/{GOAL}")
     finally:
         state["active"] = False
         _running = False
@@ -78,11 +78,11 @@ async def _trial() -> None:
         best = _storage.get("best_time", None)
         if best is None or elapsed < float(best):
             _storage.set("best_time", round(elapsed, 1))
-            spf.show_notification(f"Победа за {elapsed:.1f} с - новый рекорд!")
+            spf.show_notification(f"Won in {elapsed:.1f} s, a new record!")
         else:
-            spf.show_notification(f"Победа за {elapsed:.1f} с (+{REWARD_GOLD} золота)")
+            spf.show_notification(f"Won in {elapsed:.1f} s (+{REWARD_GOLD} gold)")
     else:
-        spf.show_notification(f"Время вышло: {state['kills']}/{GOAL}.")
+        spf.show_notification(f"Time is up: {state['kills']}/{GOAL}.")
     await spf.sleep(4.0)
     if _hud is not None and not _running:
         _hud.hide()
@@ -91,7 +91,7 @@ async def _trial() -> None:
 @spf.on_hotkey("F10", shift=True)
 def _start(_ev: spf.EventContext) -> None:
     if _running:
-        spf.show_notification("Испытание уже идёт.")
+        spf.show_notification("The trial is on already.")
         return
     _trial()
 

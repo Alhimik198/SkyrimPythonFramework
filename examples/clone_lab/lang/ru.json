@@ -1,0 +1,18 @@
+{
+  "Clone Lab": "Мастерская копий",
+  "Shift+F7: clone one item of every type and give it to the player; Ctrl+F7: equip the cloned gear.": "Shift+F7: выдаёт копию предмета каждого вида. Ctrl+F7: надевает скопированное снаряжение.",
+  "sword": "меч",
+  "dagger": "кинжал",
+  "bow": "лук",
+  "arrow": "стрела",
+  "cuirass": "кираса",
+  "helmet": "шлем",
+  "shield": "щит",
+  "potion": "зелье",
+  "tome": "том",
+  "Lab": "Лаб.",
+  "Clone Lab: made {count} of {all}": "Мастерская копий: сделано {count} из {all}",
+  ", not found: {names}": ", не найдено: {names}",
+  "Clone Lab: Shift+F7 first": "Мастерская копий: сначала Shift+F7",
+  "Clone Lab: {count} of 4 put on (the bow is yours to equip)": "Мастерская копий: надето {count} из 4 (лук наденьте сами)"
+}

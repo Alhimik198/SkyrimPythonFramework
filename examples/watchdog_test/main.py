@@ -24,7 +24,7 @@ def _hang(_ev: spf.EventContext) -> None:
 
 @spf.on("game_loaded")
 def _hint(_ev: spf.EventContext) -> None:
-    spf.show_notification("watchdog_test: Ctrl+F10 - зависший скрипт")
+    spf.show_notification("watchdog_test: Ctrl+F10 hangs this script")
 
 
 def on_load() -> None:

@@ -1959,8 +1959,6 @@ File: `Data/SKSE/Plugins/SkyrimPythonFramework.ini`.
 
 ## Examples
 
-Shipped with the mod, switched off: `auto_heal` (events, timers, settings) and `starter_spells` (things given once per save).
-
-In the [repository](https://github.com/Alhimik198/SkyrimPythonFramework), for developers:
+The archive of the mod holds no scripts. Examples are in the [repository](https://github.com/Alhimik198/SkyrimPythonFramework); copy the folder of an example into `Data/PythonScripts`. Begin with `examples/auto_heal` (events, timers, settings) and `examples/starter_spells` (things given once per save). The others are for developers:
 - `python/examples/`: `hello_player`, `come_here`, `half_health_test`, `scared_of_shootings`, `last_stand_mechanic`, `combat_ward_mechanic`, `hud_mcm_behavior_demo`;
 - `examples/`: `arena_trial`, `python_blacksmith`, `papyrus_event_spy`, `watchdog_test`, `clone_lab`.

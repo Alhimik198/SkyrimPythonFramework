@@ -1,4 +1,10 @@
 {
   "Come Here (Crosshair NPC)": "Подойди сюда",
-  "Makes the NPC under the crosshair walk over to the player on Shift+F9.": "Shift+F9: NPC под прицелом подходит к вам."
+  "Makes the NPC under the crosshair walk over to the player on Shift+F9.": "Shift+F9: NPC под прицелом подходит к вам.",
+  "{name} is here.": "{name} уже здесь.",
+  "{name} is near already.": "{name} и так рядом.",
+  "Calling {name}...": "Зову: {name}...",
+  "Could not call {name}.": "Не удалось позвать: {name}.",
+  "Nobody under the crosshair.": "Под прицелом никого нет.",
+  "Come Here is ready: Shift+F9": "«Подойди сюда» работает: Shift+F9"
 }

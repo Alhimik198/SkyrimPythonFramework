@@ -1959,8 +1959,6 @@ my_module._ouch(ev)
 
 ## Примеры
 
-Идут вместе с модом, выключенными: `auto_heal` (события, таймеры, настройки) и `starter_spells` (вещи один раз на сохранение).
-
-В [репозитории](https://github.com/Alhimik198/SkyrimPythonFramework), для разработчиков:
+В архиве мода скриптов нет. Примеры лежат в [репозитории](https://github.com/Alhimik198/SkyrimPythonFramework), папку примера скопируйте в `Data/PythonScripts`. Начните с `examples/auto_heal` (события, таймеры, настройки) и `examples/starter_spells` (вещи один раз на сохранение). Остальные для разработчиков:
 - `python/examples/`: `hello_player`, `come_here`, `half_health_test`, `scared_of_shootings`, `last_stand_mechanic`, `combat_ward_mechanic`, `hud_mcm_behavior_demo`;
 - `examples/`: `arena_trial`, `python_blacksmith`, `papyrus_event_spy`, `watchdog_test`, `clone_lab`.

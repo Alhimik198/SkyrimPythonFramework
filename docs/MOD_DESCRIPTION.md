@@ -42,7 +42,7 @@ Python здесь — настоящий CPython 3.13. Доступна стан
 - `lib/spf` — Python SDK;
 - `ai/` — MCP-сервер, через который подключается ваш ИИ ([CONNECT_AI.md](CONNECT_AI.md)), и `skills/` — инструкции для него;
 - `docs/` — руководства и справочник;
-- `Data/PythonScripts/` — папка ваших модулей, с двумя выключенными примерами;
+- папку ваших модулей `Data/PythonScripts/` SPF создаёт сам, в архиве скриптов нет;
 - `SPF_Bridge.pex` — мост с Papyrus;
 - `SkyrimPythonFramework.ini` — настройки.
 

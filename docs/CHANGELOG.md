@@ -2,6 +2,9 @@
 
 
 ## Unreleased
+- **`deploy.bat`**: one command builds SPF, packs the archive for players and puts the same files into a mod folder.
+- **The archive holds no scripts.** Auto Heal and Starter Spells are in `examples/` of the repository; `--with-examples` puts them in.
+- The examples speak English; Come Here and Clone Lab have a Russian translation.
 - **All documents come with the mod.** A release, a deploy into a mod folder and the post-build deploy of CMake bring the same set: guides, technical documents, both READMEs. `python -m tools.package_release --docs-only DIR` copies only them.
 - A deploy into a mod folder keeps the `SkyrimPythonFramework.ini` that is there; `--overwrite-ini` replaces it.
 - New document: [the activity dispatcher](ACTIVITY_DISPATCHER_EN.md), how things to do find their people.

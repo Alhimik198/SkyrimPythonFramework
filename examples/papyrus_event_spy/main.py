@@ -31,12 +31,12 @@ def _redraw() -> None:
     if _hud is None:
         return
     _hud.clear_widgets()
-    _hud.colored_text(f"Papyrus события: {sum(_counts.values())}", (1.0, 0.6, 0.15, 1.0))
+    _hud.colored_text(f"Papyrus events: {sum(_counts.values())}", (1.0, 0.6, 0.15, 1.0))
     for line in _recent:
         _hud.text(line)
     _hud.separator()
     for name, n in _counts.most_common(3):
-        _hud.text(f"топ: {name} x{n}")
+        _hud.text(f"top: {name} x{n}")
     _hud.show()
 
 
@@ -46,10 +46,10 @@ def _toggle(_ev: spf.EventContext) -> None:
     if _sub_id is None:
         _sub_id = bus.subscribe(papyrus.event_key("*"), _on_any)
         _redraw_timer = spf.every(0.5, _redraw)
-        spf.show_notification("Шпион событий Papyrus: ВКЛ")
+        spf.show_notification("Papyrus Event Spy: on")
     else:
         _stop()
-        spf.show_notification("Шпион событий Papyrus: ВЫКЛ")
+        spf.show_notification("Papyrus Event Spy: off")
 
 
 def _stop() -> None:

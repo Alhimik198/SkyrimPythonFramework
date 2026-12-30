@@ -9,3 +9,4 @@ ai/docs/
 ai/python/
 # Settings of this computer: only on its disk
 skills_local/
+deploy.local.bat

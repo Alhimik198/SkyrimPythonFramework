@@ -43,14 +43,14 @@ Read https://raw.githubusercontent.com/Alhimik198/SkyrimPythonFramework/master/A
 
 The archive has the same documents in `SKSE\Plugins\SkyrimPythonFramework\docs`.
 
-## Examples in the archive
+## Examples
 
-Both are off. Turn them on in the Control Center, on the **Scripts** tab.
+The archive holds no scripts: SPF alone changes nothing in your game. Examples are in [`examples`](examples) and [`python/examples`](python/examples). Copy a folder into `Data\PythonScripts`.
 
-- **Auto Heal** heals you fully when your health falls below a threshold. It shows events, timers and a settings page.
-- **Starter Spells** gives a new character spells, shouts, soul gems and gold. It shows how to give things once per save.
+- **Auto Heal** (`examples/auto_heal`) heals you fully when your health falls below a threshold. It shows events, timers and a settings page.
+- **Starter Spells** (`examples/starter_spells`) gives a new character spells, shouts, soul gems and gold. It shows how to give things once per save.
 
-More examples for developers are in [`examples`](examples) and [`python/examples`](python/examples).
+The others are for developers and take hotkeys.
 
 ## A script in one minute
 

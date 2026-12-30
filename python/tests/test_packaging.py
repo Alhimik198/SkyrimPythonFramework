@@ -127,7 +127,9 @@ def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> Non
     ini = mo2_mod / "SKSE" / "Plugins" / "SkyrimPythonFramework.ini"
     ini.write_text("mine = 1\n", encoding="utf-8")
     stage = tmp_path / "dist" / "TheElderPythonScrolls-0.2.0"
-    assert deploy_to_mo2_mod(stage, mo2_mod)["ini_kept"] is True
+    kept = deploy_to_mo2_mod(stage, mo2_mod)
+    assert kept["ini_kept"] is True
+    assert "mine: here 1, in the release -" in kept["ini_differs"]
     assert ini.read_text(encoding="utf-8") == "mine = 1\n"
     assert deploy_to_mo2_mod(stage, mo2_mod, overwrite_ini=True)["ini_kept"] is False
     assert "mine" not in ini.read_text(encoding="utf-8")
@@ -135,3 +137,8 @@ def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> Non
         (mo2_mod / "PythonScripts" / "auto_heal" / "spf_module.json").read_text(encoding="utf-8")
     )
     assert ls_manifest["enabled"] is False
+
+    # What goes to players by default holds no scripts at all
+    build_release_package(output_root=tmp_path / "clean", embed_python=embed_src)
+    with zipfile.ZipFile(tmp_path / "clean" / "TheElderPythonScrolls-0.2.0.zip") as zf:
+        assert not any(n.startswith("PythonScripts/") for n in zf.namelist())

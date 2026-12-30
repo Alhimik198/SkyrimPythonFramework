@@ -16,25 +16,25 @@ _storage = spf.get_save_storage()
 def _forge(_ev: spf.EventContext) -> None:
     base = spf.lookup_form_by_editor_id("IronSword")
     if base is None:
-        spf.show_notification("IronSword не найден")
+        spf.show_notification("IronSword not found")
         return
     tier = int(_storage.get("tier", 0)) + 1
     clone = spf.clone_form(base.form_id)
     if clone is None:
-        spf.show_notification("clone_form не удался")
+        spf.show_notification("clone_form failed")
         return
-    spf.set_form_name(clone.form_id, f"Питон-клинок +{tier}")
+    spf.set_form_name(clone.form_id, f"Python Blade +{tier}")
     spf.edit_weapon(clone.form_id, damage=10 + 5 * tier, speed=1.0 + 0.05 * tier)
     spf.add_item(spf.PLAYER_FORM_ID, clone.form_id, 1, silent=False)
     _storage.set("tier", tier)
-    spf.show_notification(f"Выкован Питон-клинок +{tier} (урон {10 + 5 * tier})")
+    spf.show_notification(f"Forged: Python Blade +{tier} (damage {10 + 5 * tier})")
 
 
 @spf.on_hotkey("F11", ctrl=True)
 def _journal(_ev: spf.EventContext) -> None:
     j = spf.get_form_journal()
     spf.show_notification(
-        f"Журнал форм: {len(j.get('ops', []))} правок, {len(j.get('clones', {}))} клонов"
+        f"Form journal: {len(j.get('ops', []))} edits, {len(j.get('clones', {}))} clones"
     )
 
 
