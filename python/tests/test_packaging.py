@@ -37,6 +37,8 @@ def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> Non
     (fake_repo / "docs" / "CONNECT_AI_EN.md").write_text("connect", encoding="utf-8")
     (fake_repo / "docs" / "JOURNEY.md").write_text("a diary", encoding="utf-8")
     (fake_repo / "AI_SETUP.md").write_text("setup", encoding="utf-8")
+    (fake_repo / "lang").mkdir()
+    (fake_repo / "lang" / "ru.json").write_text("new", encoding="utf-8")
     (fake_repo / "LICENSE").write_text("GPL", encoding="utf-8")
     (fake_repo / "THIRD_PARTY_NOTICES.md").write_text("notices", encoding="utf-8")
 
@@ -87,6 +89,10 @@ def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> Non
     custom_dir.mkdir(parents=True)
     (custom_dir / "main.py").write_text("keep = True\n", encoding="utf-8")
 
+    old_lang = mo2_mod / "SKSE" / "Plugins" / "SkyrimPythonFramework" / "lang" / "ru.json"
+    old_lang.parent.mkdir(parents=True)
+    old_lang.write_text("old", encoding="utf-8")
+
     deploy_res = deploy_to_mo2_mod(
         tmp_path / "dist" / "TheElderPythonScrolls-0.2.0",
         mo2_mod,
@@ -94,6 +100,7 @@ def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> Non
     )
     assert deploy_res["meta_ini_created"] is True
     assert (custom_dir / "main.py").is_file()
+    assert old_lang.read_text(encoding="utf-8") == "new"
     assert "python_home = C:\\Users\\Test\\Python313" in (
         mo2_mod / "SKSE" / "Plugins" / "SkyrimPythonFramework.ini"
     ).read_text(encoding="utf-8")

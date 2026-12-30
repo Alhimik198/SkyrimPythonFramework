@@ -131,6 +131,9 @@ def deploy_to_mo2_mod(
     if (src_spf / "docs").is_dir():
         shutil.copytree(src_spf / "docs", dst_spf / "docs", dirs_exist_ok=True)
 
+    if (src_spf / "lang").is_dir():
+        shutil.copytree(src_spf / "lang", dst_spf / "lang", dirs_exist_ok=True)
+
     src_python = src_spf / "python"
     if src_python.is_dir():
         shutil.copytree(src_python, dst_spf / "python", dirs_exist_ok=True)
