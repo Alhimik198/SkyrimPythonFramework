@@ -17,6 +17,7 @@
 - **Journeys tell sooner and more.** `npc_travel_end` has two new results: `blocked` (3 seconds instead of 20; `blocker_id` names the person in the way) and `overruled` (another package won over the order; `package` tells which and from what plugin). `go_to` waits for a person in the way and tries once more.
 - **Promised places.** `reserve_place`, `unreserve_place`, `reserved_for`, `places_of`: two scripts, or two NPCs of one script, no longer walk to the same chair. `is_seat_free`, `find_seats` and `sit_on` respect it.
 - **A forgotten requirement is told.** When a script loads, SPF compares its code with `uses_mods` and warns in the module log about a mod it uses but does not name: Papyrus extenders, functions of `spf` that need them, plugin files.
+- AI Assistant: while the game is loading for long, or after it was closed, the AI gets "Skyrim is loading" or "not running" again instead of `No module named '_ctypes'`: two files of Python were missing in its folder.
 
 ## [0.2.0] - 2026-12-29 — The Elder Python Scrolls
 - **Skills with one button.** "Install the skills" on the AI Assistant tab puts them where Claude Code, Codex and Cursor look for them, and updates them later; a zip for Claude Desktop is beside it.
