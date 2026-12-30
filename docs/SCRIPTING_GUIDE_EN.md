@@ -124,7 +124,15 @@ Manifest fields:
 ]
 ```
 
-Try to keep `required` at `false`: give a vanilla fallback, see [Animations of Other Mods](#animations-of-other-mods-step-by-step). The framework does not check whether the mods are there.
+Try to keep `required` at `false`: give a vanilla fallback, see [Animations of Other Mods](#animations-of-other-mods-step-by-step). The framework does not check whether the player has the mods.
+
+**SPF reminds you of a forgotten mod.** When a script loads, SPF reads its code and writes a warning to the module log and `SkyrimPythonFramework.log` if `uses_mods` lacks a mod the script clearly uses:
+
+```text
+uses PapyrusUtil (StorageUtil), but uses_mods in spf_module.json does not name it
+```
+
+It sees classes of known Papyrus extenders (`PO3_SKSEFunctions`, `StorageUtil`, `UIExtensions`...), functions of `spf` that need a mod (`spf.choose`, `spf.launch_arrow`...), and plugin names like `"Name.esp"` when the list is empty. The script works as usual. Animations, sounds and names put together at run time are not seen: list those yourself.
 
 **Helper files.** A module folder is a Python package. Import your own files using relative imports:
 

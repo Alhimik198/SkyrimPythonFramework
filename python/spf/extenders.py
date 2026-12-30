@@ -29,6 +29,16 @@ __all__ = [
 
 _PO3 = "PO3_SKSEFunctions"
 _UI = "UIExtensions"
+#: Which mod each function needs: a script that uses one is told to name it in `uses_mods`.
+NEEDS = {
+    "ask_text": "UIExtensions",
+    "choose": "UIExtensions",
+    "conditions_met": "powerofthree's Papyrus Extender",
+    "launch_arrow": "powerofthree's Papyrus Extender",
+    "launch_spell": "powerofthree's Papyrus Extender",
+    "set_can_be_detected": "powerofthree's Papyrus Extender",
+    "set_can_detect": "powerofthree's Papyrus Extender",
+}
 _ROWS = 128  # the list of UIExtensions has room for no more
 
 

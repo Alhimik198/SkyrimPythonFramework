@@ -11,7 +11,16 @@ import traceback
 from dataclasses import dataclass
 from pathlib import Path
 from types import CodeType, ModuleType
-from spf import _self_reload, events, guard, mod_export, module_log, module_settings, sandbox
+from spf import (
+    _requirements,
+    _self_reload,
+    events,
+    guard,
+    mod_export,
+    module_log,
+    module_settings,
+    sandbox,
+)
 from spf.behaviors import behavior_manager
 from spf.module_settings import ModuleSettings
 from spf.tasks import task_runner
@@ -60,6 +69,8 @@ class ModuleManager:
         rollback: bool = False,
         _code: CodeType | None = None,
     ) -> bool: ...
+    @staticmethod
+    def _tell_unlisted_mods(folder: Path, manifest: ModuleManifest) -> None: ...
     def unload_module(self, mod_id: str) -> None: ...
     @staticmethod
     def _purge_local_modules(*folders: Path) -> None: ...

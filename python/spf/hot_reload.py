@@ -14,6 +14,7 @@ from pathlib import Path
 from types import CodeType, ModuleType
 
 from spf import (
+    _requirements,
     _self_reload,
     events,
     guard,
@@ -305,6 +306,8 @@ class ModuleManager:
                 f"Loaded SPF module '{manifest.id}' v{manifest.version} ({entry_path.name})"
             )
             module_log.record(mod_id, "system", f"loaded v{manifest.version}")
+            if _code is None:
+                self._tell_unlisted_mods(real_dir, manifest)
             return True
         except (Exception, guard.ScriptTimeout) as exc:  # noqa: BLE001
             if isinstance(exc, guard.ScriptTimeout):
@@ -335,6 +338,13 @@ class ModuleManager:
             for folder in added_sys_path:
                 if folder in sys.path:
                     sys.path.remove(folder)
+
+    @staticmethod
+    def _tell_unlisted_mods(folder: Path, manifest: ModuleManifest) -> None:
+        with contextlib.suppress(Exception):  # advice for the author, never a reason to fail
+            for line in _requirements.warnings(folder, manifest):
+                get_backend().log_warn(f"Module '{manifest.id}' {line}")
+                module_log.record(manifest.id, "warn", line)
 
     def unload_module(self, mod_id: str) -> None:
         state = self.modules.get(mod_id)
