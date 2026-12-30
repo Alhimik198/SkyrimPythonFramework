@@ -13,7 +13,7 @@ import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
 
-from tools.build_ai_bundle import stage_ai
+from tools.build_ai_bundle import MANUAL, stage_ai
 from tools.install_skills import stage_skills
 from tools.prepare_embedded_python import download_embed, stage_spf_layout
 
@@ -87,6 +87,8 @@ def stage_docs(spf_dir: Path) -> int:
     wanted = [(root / "docs" / name, spf_dir / "docs" / name) for name in DOCS]
     wanted.append((root / "AI_SETUP.md", spf_dir / "docs" / "AI_SETUP.md"))
     wanted += [(root / name, spf_dir / name) for name in (*READMES, *LICENSE_FILES)]
+    if (spf_dir / "ai" / "docs").is_dir():  # the copy of the AI assistant
+        wanted += [(root / "docs" / name, spf_dir / "ai" / "docs" / name) for name in MANUAL]
     (spf_dir / "docs").mkdir(parents=True, exist_ok=True)
     found = [(src, dst) for src, dst in wanted if src.is_file()]
     for src, dst in found:
