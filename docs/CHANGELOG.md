@@ -2,6 +2,7 @@
 
 
 ## Unreleased
+- **Clones outlive a restart of the game by default:** `[Forms] persistent_clones` is on in a new `SkyrimPythonFramework.ini`. If you keep your old one, change the line there.
 - **`deploy.bat`**: one command builds SPF, packs the archive for players and puts the same files into a mod folder.
 - **The archive holds no scripts.** Auto Heal and Starter Spells are in `examples/` of the repository; `--with-examples` puts them in.
 - The examples speak English; Come Here and Clone Lab have a Russian translation.

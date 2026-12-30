@@ -1248,7 +1248,7 @@ Armor: `spf.edit_armor(id, armor_rating)`. Spells: `spf.edit_spell(id, cost_over
 SPF maintains a per-save **form journal**:
 - **Editing a base form** (e.g. `IronSword` damage) affects only the current save. Loading another save restores the original values; loading this save again reapplies the edits.
 - **Clones** are recreated when a save loads. The `forms_restored` event provides the mapping "clone key → FormID".
-- **Without `[Forms] persistent_clones = true`**, clones live until the game restarts. After restarting, the game strips them from inventories because it loads the save before SPF recreates them. With this option (experimental), clones are pre-created with saved FormIDs and stay in inventories.
+- **With `[Forms] persistent_clones = false`** (it is on by default) clones live until the game restarts. After restarting, the game strips them from inventories because it loads the save before SPF recreates them. When it is on (experimental), clones are pre-created with saved FormIDs and stay in inventories.
 - A clone cannot be deleted at runtime. Never create clones in a loop or on every event: create one once and keep its key.
 
 An edit of the template made before `clone_form` belongs to the clone too, also after a load.
@@ -1860,7 +1860,7 @@ my_module._ouch(ev)
 | `ScriptTimeout` in log, module quarantined | Handler ran longer than 2 s. Split the work into steps. |
 | `ImportError: … blocked by trust_level` | Import blocked by trust level (see [Section 20](#20-security-trust_level)). |
 | Reading immediately after `set_*` returns the old value | Mutations apply on the next frame. Wait (`await spf.sleep(0.05)`) or avoid re-reading. |
-| Clone vanished after restarting the game | Without `persistent_clones`, clones last one game run (see [Section 11](#11-forms-lookup-clones-edits)). |
+| Clone vanished after restarting the game | Switch `[Forms] persistent_clones` on: without it clones last one game run (see [Section 11](#11-forms-lookup-clones-edits)). |
 | A form edit leaked into another save | This shouldn't happen: the form journal reverts edits. If modified outside `spf` (e.g. via Papyrus), the journal doesn't track it. |
 | Timer keeps firing at the main menu | Timers live with the module, not the save. Cancel them in `game_pre_load`. |
 | Data isn't shared across saves | `get_save_storage()` is save-bound. Use `get_global_storage()` for shared data. |
@@ -1940,7 +1940,7 @@ File: `Data/SKSE/Plugins/SkyrimPythonFramework.ini`.
 | `debounce_ms` | `3000` | How long a file must stay unchanged before the module reloads (500–10000). |
 | `write_bytecode` | `false` | Write `__pycache__`. |
 | `combat_hook_enabled` | `true` | Damage hook (damage rules, `pre_health_damage`). |
-| `[Forms] persistent_clones` | `false` | Experimental: clones survive game restarts. |
+| `[Forms] persistent_clones` | `true` | Experimental: clones survive game restarts. |
 | `[Performance] game_thread_budget_us` | `1500` | Per-frame game-thread budget for Python tasks. |
 | `sync_query_timeout_ms` | `750` | Synchronous read timeout. |
 | `max_event_queue` / `max_task_queue` | `2048` / `1024` | Queue capacities. |

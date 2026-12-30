@@ -94,4 +94,4 @@ The natives are latent: the calling Papyrus stack waits while the Python worker 
 
 ## Persisted form edits (FormJournal)
 
-Clones and form edits made from Python are written to the SKSE cosave (record `SPFJ`) and replayed after the game loads. Subscribe to `forms_restored` to remap clone keys to their new FormIDs. Without `[Forms] persistent_clones = true` items that are clones leave the containers when the game is restarted.
+Clones and form edits made from Python are written to the SKSE cosave (record `SPFJ`) and replayed after the game loads. Subscribe to `forms_restored` to remap clone keys to their new FormIDs. With `[Forms] persistent_clones = false` (it is on by default) items that are clones leave the containers when the game is restarted.
