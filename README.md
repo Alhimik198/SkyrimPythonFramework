@@ -38,6 +38,7 @@ Read https://raw.githubusercontent.com/Alhimik198/SkyrimPythonFramework/master/A
 | to find a function | [API Reference](docs/API_REFERENCE.md) |
 | to work with Papyrus | [Papyrus: the necessary minimum](docs/PAPYRUS_EN.md) |
 | to teach Claude to use SPF well | [Skills](skills/README.md) |
+| to let NPCs find things to do | [Activity dispatcher](docs/ACTIVITY_DISPATCHER_EN.md) |
 | to know what is new | [Changelog](docs/CHANGELOG.md) |
 
 The archive has the same documents in `SKSE\Plugins\SkyrimPythonFramework\docs`.

@@ -21,16 +21,38 @@ VERSION = "0.2.0"
 LICENSE_FILES = ("LICENSE", "THIRD_PARTY_NOTICES.md")
 # For people; the AI has its own copy of the manual in ai/docs.
 DOCS = (
+    "ACTIVITY_DISPATCHER.md",
+    "ACTIVITY_DISPATCHER_EN.md",
     "API_REFERENCE.md",
+    "ARCHITECTURE.md",
     "CHANGELOG.md",
     "CONNECT_AI.md",
     "CONNECT_AI_EN.md",
+    "DEPENDENCIES.md",
+    "MOD_DESCRIPTION.md",
     "PAPYRUS.md",
     "PAPYRUS_EN.md",
     "PAPYRUS_EXTENDERS.md",
+    "PAPYRUS_INTEGRATION.md",
     "SCRIPTING_GUIDE.md",
     "SCRIPTING_GUIDE_EN.md",
+    "THREADING_MODEL.md",
 )
+# Diaries, plans and audits: only in the repository. A test asks that each document is in one of
+# the two lists, so a new one cannot be forgotten.
+INTERNAL_DOCS = (
+    "AE_1_6_1170_COMPATIBILITY_REPORT.md",
+    "AI_ASSISTANT_PLAN.md",
+    "API_CAPABILITY_MATRIX.md",
+    "AUDIT_2026-12-26.md",
+    "DEVELOPMENT_ROADMAP.md",
+    "GAMEAPI_AUDIT_REPORT.md",
+    "GAME_CONTROL.md",
+    "IMPLEMENTATION_STATUS.md",
+    "JOURNEY.md",
+    "LICENSE_AUDIT.md",
+)
+READMES = ("README.md", "README_RU.md")  # beside docs/, so that their links work
 
 
 def _repo_root() -> Path:
@@ -59,6 +81,19 @@ def _render_meta_ini() -> str:
     )
 
 
+def stage_docs(spf_dir: Path) -> int:
+    """All documents for people, into a release or straight into an installed mod."""
+    root = _repo_root()
+    wanted = [(root / "docs" / name, spf_dir / "docs" / name) for name in DOCS]
+    wanted.append((root / "AI_SETUP.md", spf_dir / "docs" / "AI_SETUP.md"))
+    wanted += [(root / name, spf_dir / name) for name in (*READMES, *LICENSE_FILES)]
+    (spf_dir / "docs").mkdir(parents=True, exist_ok=True)
+    found = [(src, dst) for src, dst in wanted if src.is_file()]
+    for src, dst in found:
+        shutil.copy2(src, dst)
+    return len(found)
+
+
 def deploy_to_mo2_mod(
     stage_dir: Path,
     mod_dir: Path,
@@ -66,8 +101,12 @@ def deploy_to_mo2_mod(
     python_home: str | None = None,
     scripts_dir: str | None = None,
     use_vfs_scripts_dir: bool = False,
+    overwrite_ini: bool = False,
 ) -> dict[str, object]:
-    """Deploy staged SPF artifacts into a live MO2 mod folder cleanly."""
+    """Deploy staged SPF artifacts into a live MO2 mod folder cleanly.
+
+    An INI that is there keeps the settings of the user, unless `overwrite_ini`.
+    """
     mod_dir = Path(mod_dir)
     stage_dir = Path(stage_dir)
     mod_dir.mkdir(parents=True, exist_ok=True)
@@ -89,12 +128,14 @@ def deploy_to_mo2_mod(
         src_spf / "SkyrimPythonFrameworkCore.dll", dst_spf / "SkyrimPythonFrameworkCore.dll"
     )
 
-    for name in LICENSE_FILES:
+    for name in (*LICENSE_FILES, *READMES):
         if (src_spf / name).is_file():
             shutil.copy2(src_spf / name, dst_spf / name)
 
     dst_ini = dst_skse / "SkyrimPythonFramework.ini"
-    shutil.copy2(src_skse / "SkyrimPythonFramework.ini", dst_ini)
+    ini_kept = dst_ini.is_file() and not overwrite_ini
+    if not ini_kept:
+        shutil.copy2(src_skse / "SkyrimPythonFramework.ini", dst_ini)
     ini_text = dst_ini.read_text(encoding="utf-8")
     if python_home is not None:
         ini_text = re.sub(
@@ -165,6 +206,7 @@ def deploy_to_mo2_mod(
     return {
         "deployed_mod_dir": str(mod_dir),
         "deployed_ini": str(dst_ini),
+        "ini_kept": ini_kept,
         "python_home": python_home or "",
         "scripts_dir": target_scripts_dir or "",
         "meta_ini_created": meta_ini.is_file(),
@@ -214,15 +256,7 @@ def build_release_package(
     if (root / "skills").is_dir():
         stage_skills(spf_dir / "skills", root / "skills")
         shutil.copy2(root / "skills" / "README.md", spf_dir / "skills" / "README.md")
-    for name in LICENSE_FILES:
-        if (root / name).is_file():
-            shutil.copy2(root / name, spf_dir / name)
-    (spf_dir / "docs").mkdir(exist_ok=True)
-    for name in DOCS:
-        if (root / "docs" / name).is_file():
-            shutil.copy2(root / "docs" / name, spf_dir / "docs" / name)
-    if (root / "AI_SETUP.md").is_file():
-        shutil.copy2(root / "AI_SETUP.md", spf_dir / "docs" / "AI_SETUP.md")
+    stage_docs(spf_dir)
     if (root / "lang").is_dir():
         shutil.copytree(root / "lang", spf_dir / "lang", dirs_exist_ok=True)
     # Examples ship disabled: installing SPF as a dependency
@@ -369,7 +403,22 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Also write the source archive (git archive of HEAD) next to the release zip",
     )
+    parser.add_argument(
+        "--overwrite-ini",
+        action="store_true",
+        help="On deploy replace an existing SkyrimPythonFramework.ini (default: keep it)",
+    )
+    parser.add_argument(
+        "--docs-only",
+        type=Path,
+        default=None,
+        metavar="DIR",
+        help="Only copy the documents into this SKSE/Plugins/SkyrimPythonFramework folder",
+    )
     args = parser.parse_args(argv)
+    if args.docs_only is not None:
+        print(f"documents: {stage_docs(args.docs_only)} -> {args.docs_only}")
+        return 0
     if args.download_python and args.embed_python is None:
         args.embed_python = download_embed(_repo_root() / "build" / "python_embed")
 
@@ -390,6 +439,7 @@ def main(argv: list[str] | None = None) -> int:
             python_home=args.python_home,
             scripts_dir=args.scripts_dir,
             use_vfs_scripts_dir=args.use_vfs_scripts_dir,
+            overwrite_ini=args.overwrite_ini,
         )
         for k, v in deploy_info.items():
             print(f"{k}: {v}")

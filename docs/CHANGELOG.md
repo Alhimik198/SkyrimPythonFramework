@@ -2,6 +2,9 @@
 
 
 ## Unreleased
+- **All documents come with the mod.** A release, a deploy into a mod folder and the post-build deploy of CMake bring the same set: guides, technical documents, both READMEs. `python -m tools.package_release --docs-only DIR` copies only them.
+- A deploy into a mod folder keeps the `SkyrimPythonFramework.ini` that is there; `--overwrite-ini` replaces it.
+- New document: [the activity dispatcher](ACTIVITY_DISPATCHER_EN.md), how things to do find their people.
 - **Setup by your AI.** `AI_SETUP.md`: give it to Claude Code, Codex or Cursor, and it checks what is missing, installs SPF, connects itself, installs the skills and tests the connection.
 - `spf.show_subtitle`: a line leaves the screen when its time is over, and a second line of the same speaker replaces the first. Before, the first one stayed.
 - `spf.show_subtitle("Voice", "...")`: any name instead of an NPC. `HudPanel(font_size=...)`: larger or smaller letters.

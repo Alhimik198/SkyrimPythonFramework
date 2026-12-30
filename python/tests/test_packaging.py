@@ -2,8 +2,27 @@ from __future__ import annotations
 
 import json
 import zipfile
+from pathlib import Path
 
-from tools.package_release import build_release_package, deploy_to_mo2_mod
+from tools.package_release import (
+    DOCS,
+    INTERNAL_DOCS,
+    build_release_package,
+    deploy_to_mo2_mod,
+    stage_docs,
+)
+
+
+def test_every_document_is_shipped_or_named_internal() -> None:
+    docs = {p.name for p in (Path(__file__).parents[2] / "docs").glob("*.md")}
+    assert docs == {*DOCS, *INTERNAL_DOCS}
+    assert not {*DOCS} & {*INTERNAL_DOCS}
+
+
+def test_documents_alone(tmp_path) -> None:
+    assert stage_docs(tmp_path) == len(DOCS) + 5
+    assert (tmp_path / "README_RU.md").is_file()
+    assert (tmp_path / "docs" / "AI_SETUP.md").is_file()
 
 
 def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> None:
@@ -104,6 +123,14 @@ def test_release_packaging_pipeline_with_fake_dlls(tmp_path, monkeypatch) -> Non
     assert "python_home = C:\\Users\\Test\\Python313" in (
         mo2_mod / "SKSE" / "Plugins" / "SkyrimPythonFramework.ini"
     ).read_text(encoding="utf-8")
+    # The settings of the user outlive the next deploy
+    ini = mo2_mod / "SKSE" / "Plugins" / "SkyrimPythonFramework.ini"
+    ini.write_text("mine = 1\n", encoding="utf-8")
+    stage = tmp_path / "dist" / "TheElderPythonScrolls-0.2.0"
+    assert deploy_to_mo2_mod(stage, mo2_mod)["ini_kept"] is True
+    assert ini.read_text(encoding="utf-8") == "mine = 1\n"
+    assert deploy_to_mo2_mod(stage, mo2_mod, overwrite_ini=True)["ini_kept"] is False
+    assert "mine" not in ini.read_text(encoding="utf-8")
     ls_manifest = json.loads(
         (mo2_mod / "PythonScripts" / "auto_heal" / "spf_module.json").read_text(encoding="utf-8")
     )

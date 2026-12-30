@@ -39,6 +39,7 @@
 | связать скрипт с Papyrus | [Papyrus: необходимый минимум](docs/PAPYRUS.md) |
 | научить Claude хорошо пользоваться SPF | [Скиллы](skills/README.md) (на английском) |
 | узнать, как всё устроено | [Описание фреймворка](docs/MOD_DESCRIPTION.md) |
+| чтобы NPC сами находили себе дела | [Диспетчер занятий](docs/ACTIVITY_DISPATCHER.md) |
 | узнать, что нового | [Список изменений](docs/CHANGELOG.md) (на английском) |
 
 Руководства, справочник и список изменений есть и в архиве: `SKSE\Plugins\SkyrimPythonFramework\docs`.

@@ -281,7 +281,9 @@ if(SPF_DEPLOY_DIR)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:${PROJECT_NAME}>" "${SPF_DEPLOY_DIR}/$<TARGET_FILE_NAME:${PROJECT_NAME}>"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:SkyrimPythonFrameworkCore>" "${SPF_DEPLOY_DIR}/SkyrimPythonFramework/$<TARGET_FILE_NAME:SkyrimPythonFrameworkCore>"
         COMMAND ${_spf_ini_cmd}
-        COMMENT "Deploying SkyrimPythonFramework ${PROJECT_VERSION} (proxy + core) to ${SPF_DEPLOY_DIR}"
+        COMMAND "${Python_EXECUTABLE}" -m tools.package_release --docs-only "${SPF_DEPLOY_DIR}/SkyrimPythonFramework"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        COMMENT "Deploying SkyrimPythonFramework ${PROJECT_VERSION} (proxy + core + docs) to ${SPF_DEPLOY_DIR}"
         VERBATIM
     )
     message(STATUS "SkyrimPythonFramework: deploy -> ${SPF_DEPLOY_DIR}")
