@@ -13,7 +13,7 @@ __all__ = ["reach_for"]
 
 _OUT, _REST = 0.7, 0.9  # seconds until the hand is there; until it is back
 _HANDS = {"": 0, "right": 1, "left": 2}
-_WHERE = 1  # when in the frame the core turns the bones
+_WHERE = 4  # when in the frame the core turns the bones: 1 and 2 were seen to change nothing
 
 
 async def reach_for(

@@ -2,6 +2,7 @@
 
 
 ## Unreleased
+- `reach_for` moves the arm: before, the bones were turned at a moment when the game took no notice.
 - **Witnesses:** `spf.onlookers`, `spf.who_sees_place`, `spf.guards_near`: who is around, whose a thing is, who sees the player or an empty place on a table.
 - **Clones outlive a restart of the game by default:** `[Forms] persistent_clones` is on in a new `SkyrimPythonFramework.ini`. If you keep your old one, change the line there.
 - **`deploy.bat`**: one command builds SPF, packs the archive for players and puts the same files into a mod folder.
