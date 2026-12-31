@@ -1,5 +1,6 @@
 #include "Engine/BodyDrag.h"
 
+#include "Engine/ArmReach.h"
 #include "Engine/EventBridge.h"
 #include "Engine/GameThreadDispatcher.h"
 #include "Engine/ObjectHandle.h"
@@ -15,9 +16,10 @@ namespace SPF::Engine::BodyDrag
 	{
 		constexpr float kReach = 170.0f;      // units: no farther may the limb be at the start
 		constexpr float kLost = 450.0f;
-		constexpr float kBehind = 24.0f, kBeside = 22.0f, kHeight = 56.0f;  // the hand of a walking person
+		constexpr float kBehind = 28.0f, kBeside = 20.0f, kHeight = 70.0f;  // the hand of a walking person
 		constexpr float kPull = 11.0f;        // per second: how fast the gap closes
 		constexpr float kFastest = 380.0f;    // units per second
+		constexpr float kMostWeight = 28.0f;
 		constexpr float kTurning = 3.5f;      // radians per second
 		constexpr float kRise = 0.7f;         // seconds until the limb is up
 		constexpr float kStuckGap = 60.0f, kFreeGap = 22.0f;
@@ -35,8 +37,10 @@ namespace SPF::Engine::BodyDrag
 		{
 			RE::FormID        body{ 0 };
 			State             state;
+			bool              arm{ false };
 			RE::NiPoint3      last{};    // the actor in the frame before
 			RE::NiPoint3      pace{};    // and its velocity, evened out
+			RE::NiPoint3      weight{};  // how far the body hangs behind, made up for
 			float             yaw{ 0.0f };
 			float             held{ 0.0f }, passing{ 0.0f };
 			std::vector<Part> parts;     // as they were, while the body goes through things
@@ -157,6 +161,8 @@ namespace SPF::Engine::BodyDrag
 			if (!Sound(at) || !Sound(goal) || !std::isfinite(off)) return End(a_drag, "body");
 			a_drag.state.gap = off;
 			if (off > kLost) return End(a_drag, "far");
+			// The arm follows the limb, but never far from where a hand can be.
+			if (a_drag.arm) ArmReach::Hold(a_actorId, actor->Get3D(false), off > 30.0f ? goal - gap * (30.0f / off) : at, 1);
 
 			if (a_drag.state.passing) {
 				a_drag.passing += a_dt;
@@ -166,7 +172,13 @@ namespace SPF::Engine::BodyDrag
 				if (a_drag.held > kStuckAfter) BeginPassing(a_drag, root);
 			}
 
-			auto wanted = gap * (kPull * std::min(1.0f, a_drag.state.seconds / kRise)) + a_drag.pace;
+			if (a_drag.state.passing || off > kStuckGap) {
+				a_drag.weight = {};
+			} else {
+				a_drag.weight += gap * (3.0f * a_dt);
+				if (const float much = a_drag.weight.Length(); much > kMostWeight) a_drag.weight = a_drag.weight * (kMostWeight / much);
+			}
+			auto wanted = (gap + a_drag.weight) * (kPull * std::min(1.0f, a_drag.state.seconds / kRise)) + a_drag.pace;
 			if (const float fast = wanted.Length(); fast > kFastest) wanted = wanted * (kFastest / fast);
 
 			RE::BSWriteLockGuard lock(world->worldLock);
@@ -183,7 +195,7 @@ namespace SPF::Engine::BodyDrag
 		}
 	}
 
-	bool Start(RE::FormID a_actorId, RE::FormID a_bodyId, std::uint32_t a_limb)
+	bool Start(RE::FormID a_actorId, RE::FormID a_bodyId, std::uint32_t a_limb, bool a_arm)
 	{
 		if (a_limb > 2 || a_actorId == a_bodyId || a_actorId == 0x14 || a_bodyId == 0x14) return false;
 		return GameThreadDispatcher::GetSingleton()->RunSyncQuery<bool>("BodyDrag", [=]() -> bool {
@@ -214,6 +226,7 @@ namespace SPF::Engine::BodyDrag
 			std::erase_if(g_drags, [](const auto& a_it) { return !a_it.second.state.active; });
 			drag.body = a_bodyId;
 			drag.state.active = true;
+			drag.arm = a_arm;
 			drag.root = reinterpret_cast<std::uintptr_t>(root);
 			drag.last = actor->GetPosition();
 			drag.yaw = actor->GetAngleZ();

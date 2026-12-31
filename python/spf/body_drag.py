@@ -47,10 +47,11 @@ class BodyDrag:
     passing: bool
 
 
-def start_body_drag(actor_id: int, body_id: int, limb: str = "") -> bool:
+def start_body_drag(actor_id: int, body_id: int, limb: str = "", *, arm: bool = True) -> bool:
     """Take a dead body by the nearer foot, which looks most natural, or by a "hand": it follows
     wherever the NPC walks, until `stop_body_drag`. The NPC must stand beside it. Persons only,
-    for both."""
+    for both.
+    `arm`: the NPC holds the limb with the right hand; without it the arm just swings."""
     if limb not in _LIMBS:
         raise ValueError(f"unknown limb {limb!r}; expected 'hand', 'foot' or ''")
     start = getattr(get_backend(), "body_drag", None)
@@ -58,7 +59,7 @@ def start_body_drag(actor_id: int, body_id: int, limb: str = "") -> bool:
         return False
     # A foot first; whatever is near when it has none
     order = (_LIMBS[limb],) if limb else (_LIMBS["foot"], _LIMBS[""])
-    if not any(start(int(actor_id), int(body_id), which) for which in order):
+    if not any(start(int(actor_id), int(body_id), which, bool(arm)) for which in order):
         return False
     remember(("body_drag", int(actor_id)), lambda: get_backend().body_drag_stop(int(actor_id)))
     return True
@@ -85,6 +86,7 @@ async def drag_body(
     place: int | Sequence[float] | Vec3,
     *,
     limb: str = "",
+    arm: bool = True,
     radius: float = 90.0,
     timeout: float = 90.0,
 ) -> str:
@@ -96,9 +98,9 @@ async def drag_body(
     """
     try:
         if isinstance(npc, BorrowedNpc):
-            return await _drag(npc, int(body_id), place, limb, radius, timeout)
+            return await _drag(npc, int(body_id), place, limb, arm, radius, timeout)
         async with borrow_npcs(int(npc)) as (one,):
-            return await _drag(one, int(body_id), place, limb, radius, timeout)
+            return await _drag(one, int(body_id), place, limb, arm, radius, timeout)
     except NpcInterrupted:
         return "interrupted"
     except NpcUnavailable:
@@ -122,6 +124,7 @@ async def _drag(
     body_id: int,
     place: int | Sequence[float] | Vec3,
     limb: str,
+    arm: bool,
     radius: float,
     timeout: float,
 ) -> str:
@@ -144,7 +147,7 @@ async def _drag(
         if ev.payload.get("actor_id") == npc.form_id:
             ends.append(str(ev.payload.get("result", "")))
 
-    if not start_body_drag(npc.form_id, body_id, limb):
+    if not start_body_drag(npc.form_id, body_id, limb, arm=arm):
         return "refused"
     listening = bus.subscribe("npc_travel_end", ended)
     try:

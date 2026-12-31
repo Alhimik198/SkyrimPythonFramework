@@ -457,7 +457,7 @@ namespace SPF::Runtime
 			out["frames"] = state->frames;
 			return out;
 		}, py::arg("actor_id"));
-		a_m.def("body_drag", &SPF::Engine::BodyDrag::Start, py::arg("actor_id"), py::arg("body_id"), py::arg("limb"),
+		a_m.def("body_drag", &SPF::Engine::BodyDrag::Start, py::arg("actor_id"), py::arg("body_id"), py::arg("limb"), py::arg("arm"),
 			py::call_guard<SPF::Runtime::WorkerRelease>());
 		a_m.def("body_drag_stop", &SPF::Engine::BodyDrag::Stop, py::arg("actor_id"), py::call_guard<SPF::Runtime::WorkerRelease>());
 		a_m.def("body_drag_state", [](RE::FormID a_actorId) -> py::object {

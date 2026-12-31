@@ -15,6 +15,7 @@ namespace SPF::Engine::ArmReach
 
 		constexpr std::uint64_t kOut = 550, kHold = 350, kBack = 600;  // milliseconds
 		constexpr std::uint64_t kKeep = 4000;                         // afterwards the result can be asked for
+		constexpr std::uint64_t kSilence = 250;                       // Hold() was not repeated: the arm goes back
 
 		struct Bone
 		{
@@ -27,6 +28,7 @@ namespace SPF::Engine::ArmReach
 		struct Item
 		{
 			std::uint64_t began{ 0 };
+			std::uint64_t held{ 0 };  // the last Hold(), 0 for a gesture
 			Vec           to;
 			std::uint32_t hand{ 0 }, where{ 0 };
 			std::uintptr_t root{ 0 };
@@ -105,6 +107,15 @@ namespace SPF::Engine::ArmReach
 			return 0.0f;
 		}
 
+		/// How old a gesture would look the same.
+		std::uint64_t AgeOf(const Item& a_item, std::uint64_t a_now)
+		{
+			const auto age = a_now - a_item.began;
+			if (a_item.held == 0) return age;
+			const auto silent = a_now - a_item.held;
+			return silent < kSilence ? std::min(age, kOut) : kOut + kHold + (silent - kSilence);
+		}
+
 		void Pick(Item& a_item, RE::NiAVObject* a_root)
 		{
 			std::uint32_t hand = a_item.hand;
@@ -124,7 +135,7 @@ namespace SPF::Engine::ArmReach
 		/// Turns the bones of one frame. Called again within the frame, it starts from the animation anew.
 		void Apply(Item& a_item, RE::NiAVObject* a_root, bool a_place)
 		{
-			const auto  age = ::GetTickCount64() - a_item.began;
+			const auto  age = AgeOf(a_item, ::GetTickCount64());
 			const float weight = WeightAt(age);
 			a_item.state.weight = weight;
 			if (weight <= 0.0f) return;
@@ -143,7 +154,7 @@ namespace SPF::Engine::ArmReach
 
 			const auto spine = PlaceOf(nodes[0], a_root), upper = PlaceOf(nodes[1], a_root), fore = PlaceOf(nodes[2], a_root);
 			const auto tip = PlaceOf(hand, a_root);
-			const auto bend = Reach({ spine.pos, upper.pos, fore.pos, tip.pos }, a_item.to, weight);
+			const auto bend = Reach({ spine.pos, upper.pos, fore.pos, tip.pos }, a_item.to, weight, a_item.held ? 0.2f : 0.65f);
 
 			const auto over = [&](int i) { return PlaceOf(nodes[i]->parent, a_root).turn; };
 			const Turn locals[3]{ over(0).Back() * bend.lean * spine.turn,
@@ -241,7 +252,7 @@ namespace SPF::Engine::ArmReach
 			Install();
 			std::scoped_lock lk(g_lock);
 			const auto       now = ::GetTickCount64();
-			std::erase_if(g_items, [&](const auto& a_it) { return now - a_it.second.began > kOut + kHold + kBack + kKeep; });
+			std::erase_if(g_items, [&](const auto& a_it) { return now - std::max(a_it.second.began, a_it.second.held) > kOut + kHold + kBack + kKeep; });
 			Item item;
 			item.began = now;
 			item.to = { a_x, a_y, a_z };
@@ -252,6 +263,28 @@ namespace SPF::Engine::ArmReach
 			g_until = now + kOut + kHold + kBack + 100;
 			return true;
 		}).value_or(false);
+	}
+
+	void Hold(RE::FormID a_actorId, RE::NiAVObject* a_root, const RE::NiPoint3& a_to, std::uint32_t a_hand)
+	{
+		if (!a_root || !a_root->GetObjectByName("NPC R UpperArm [RUar]")) return;
+		Install();
+		std::scoped_lock lk(g_lock);
+		const auto       now = ::GetTickCount64();
+		auto&            item = g_items[a_actorId];
+		const auto       root = reinterpret_cast<std::uintptr_t>(a_root);
+		if (item.held == 0 || item.root != root || item.hand != a_hand || now - item.held > kSilence + kBack) {
+			item = {};
+			item.began = now;
+			item.hand = a_hand;
+			item.where = 4;
+			item.root = root;
+		} else if (now - item.held > kSilence) {
+			item.began = now - std::min(now - item.began, kOut);  // a pause of the game: nobody has seen the arm go
+		}
+		item.held = now;
+		item.to = { a_to.x, a_to.y, a_to.z };
+		g_until = std::max(g_until.load(), now + kSilence + kBack + 100);
 	}
 
 	void Stop(RE::FormID a_actorId)

@@ -292,9 +292,9 @@
 ## `spf.body_drag`
 
 - **class `BodyDrag`** — How the dragging goes. `ended` is "" or why it is over: "released", "actor", "body" (dead, gone or not loaded) or "far". `gap`: units between the limb and the place it should be at. `freed`: how often the body was caught and went through an obstacle; `passing`: it does now.
-- `drag_body(npc: 'int | BorrowedNpc', body_id: 'int', place: 'int | Sequence[float] | Vec3', *, limb: 'str' = '', radius: 'float' = 90.0, timeout: 'float' = 90.0) -> 'str'` — Let an NPC walk to a dead body, take it and drag it to a place. Returns how it ended:
+- `drag_body(npc: 'int | BorrowedNpc', body_id: 'int', place: 'int | Sequence[float] | Vec3', *, limb: 'str' = '', arm: 'bool' = True, radius: 'float' = 90.0, timeout: 'float' = 90.0) -> 'str'` — Let an NPC walk to a dead body, take it and drag it to a place. Returns how it ended:
 - `get_body_drag(actor_id: 'int') -> 'BodyDrag | None'` — The dragging of this NPC, also the last one that is over; None when there was none.
-- `start_body_drag(actor_id: 'int', body_id: 'int', limb: 'str' = '') -> 'bool'` — Take a dead body by the nearer foot, which looks most natural, or by a "hand": it follows wherever the NPC walks, until `stop_body_drag`. The NPC must stand beside it. Persons only, for both.
+- `start_body_drag(actor_id: 'int', body_id: 'int', limb: 'str' = '', *, arm: 'bool' = True) -> 'bool'` — Take a dead body by the nearer foot, which looks most natural, or by a "hand": it follows wherever the NPC walks, until `stop_body_drag`. The NPC must stand beside it. Persons only, for both. `arm`: the NPC holds the limb with the right hand; without it the arm just swings.
 - `stop_body_drag(actor_id: 'int') -> 'None'` — Let go of the body: it stays where it is.
 
 ## `spf.catalog`

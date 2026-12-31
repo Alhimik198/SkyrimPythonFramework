@@ -19,7 +19,7 @@ def test_start_and_stop(isolated_spf_runtime) -> None:
     mock = isolated_spf_runtime
     assert spf.get_body_drag(NPC) is None
     assert spf.start_body_drag(NPC, BODY, "foot")
-    assert ("body_drag", (NPC, BODY, 2)) in mock.mutations
+    assert ("body_drag", (NPC, BODY, 2, True)) in mock.mutations
     state = spf.get_body_drag(NPC)
     assert state is not None and state.active and state.ended == ""
     spf.stop_body_drag(NPC)
@@ -43,7 +43,7 @@ def test_without_the_core(isolated_spf_runtime) -> None:
 
 def test_a_foot_first_then_what_is_there(isolated_spf_runtime) -> None:
     asked: list[int] = []
-    isolated_spf_runtime.body_drag = lambda _a, _b, limb: asked.append(limb) or limb == 0
+    isolated_spf_runtime.body_drag = lambda _a, _b, limb, _arm: asked.append(limb) or limb == 0
     assert spf.start_body_drag(NPC, BODY)
     assert asked == [2, 0]
     asked.clear()

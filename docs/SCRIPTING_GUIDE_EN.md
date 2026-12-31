@@ -1111,6 +1111,7 @@ The NPC walks to the body, takes the nearer foot (`limb="hand"` for a hand) and 
 
 - Results: `"arrived"`, `"no way"`, `"refused"` (busy NPC, or the body cannot be taken), `"lost"`, `"interrupted"` (a fight, a talk), `"timeout"`. The body lies where it was let go, so try again later or leave it.
 - A body that gets caught goes through the obstacle for a moment: `get_body_drag(npc).freed` counts it.
+- `arm=False`: the NPC does not hold on with the hand, the arm swings as usual.
 - For walks of your own: `start_body_drag`, `get_body_drag`, `stop_body_drag`.
 - People only, one body for one NPC, near the player: far away there is no physics. Not through doors with a loading screen. Nothing of it is saved: after loading a save the NPC no longer holds the body.
 - Leave the bodies of quests alone.

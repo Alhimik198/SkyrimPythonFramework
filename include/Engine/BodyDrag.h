@@ -22,7 +22,8 @@ namespace SPF::Engine::BodyDrag
 
 	/// `a_limb`: 0 the nearest, 1 a hand, 2 a foot. False: one of them is not loaded, the body is alive
 	/// or has no such limb, or is too far away.
-	bool Start(RE::FormID a_actorId, RE::FormID a_bodyId, std::uint32_t a_limb);
+	/// `a_arm`: the actor holds the limb with the right hand, see ArmReach.
+	bool Start(RE::FormID a_actorId, RE::FormID a_bodyId, std::uint32_t a_limb, bool a_arm);
 	void Stop(RE::FormID a_actorId);
 	void Clear();
 	std::optional<State> Get(RE::FormID a_actorId);

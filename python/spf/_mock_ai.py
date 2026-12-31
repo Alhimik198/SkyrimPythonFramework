@@ -743,7 +743,7 @@ class InMemoryAiMixin:
     def arm_reach_stop(self, actor_id: int) -> None:
         self._record_ai("arm_reach_stop", actor_id)
 
-    def body_drag(self, actor_id: int, body_id: int, limb: int) -> bool:
+    def body_drag(self, actor_id: int, body_id: int, limb: int, arm: bool) -> bool:
         self.dragging = {
             "active": True,
             "ended": "",
@@ -753,7 +753,7 @@ class InMemoryAiMixin:
             "freed": 0,
             "passing": False,
         }
-        return self._record_ai("body_drag", actor_id, body_id, limb)
+        return self._record_ai("body_drag", actor_id, body_id, limb, arm)
 
     def body_drag_stop(self, actor_id: int) -> None:
         self._record_ai("body_drag_stop", actor_id)

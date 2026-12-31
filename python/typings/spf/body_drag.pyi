@@ -28,7 +28,7 @@ class BodyDrag:
     freed: int
     passing: bool
 
-def start_body_drag(actor_id: int, body_id: int, limb: str = "") -> bool: ...
+def start_body_drag(actor_id: int, body_id: int, limb: str = "", *, arm: bool = True) -> bool: ...
 def stop_body_drag(actor_id: int) -> None: ...
 def get_body_drag(actor_id: int) -> BodyDrag | None: ...
 async def drag_body(
@@ -37,6 +37,7 @@ async def drag_body(
     place: int | Sequence[float] | Vec3,
     *,
     limb: str = "",
+    arm: bool = True,
     radius: float = 90.0,
     timeout: float = 90.0,
 ) -> str: ...
@@ -46,6 +47,7 @@ async def _drag(
     body_id: int,
     place: int | Sequence[float] | Vec3,
     limb: str,
+    arm: bool,
     radius: float,
     timeout: float,
 ) -> str: ...
