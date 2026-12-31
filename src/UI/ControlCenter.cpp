@@ -1,3 +1,4 @@
+#include "Engine/BodyDrag.h"
 #include "Engine/Observe.h"
 #include "Engine/GameApi.h"
 #include "Engine/MoreEvents.h"
@@ -2017,6 +2018,7 @@ namespace SPF::UI
 		Engine::MoreEvents::OnFrame();
 		Engine::NpcControl::GetSingleton()->OnFrame();
 		Engine::GameApi::OnFrame();
+		Engine::BodyDrag::OnFrame();
 		auto*      self = GetSingleton();
 		auto*      ui = RE::UI::GetSingleton();
 		const bool inLoadingMenu = ui && ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME);

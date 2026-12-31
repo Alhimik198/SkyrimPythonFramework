@@ -1,6 +1,7 @@
 #include "Runtime/NativeBindings.h"
 
 #include "Engine/ArmReach.h"
+#include "Engine/BodyDrag.h"
 #include "Engine/Catalog.h"
 #include "Engine/Film.h"
 #include "Engine/GameApi.h"
@@ -454,6 +455,22 @@ namespace SPF::Runtime
 			out["weight"] = state->weight;
 			out["distance"] = state->distance;
 			out["frames"] = state->frames;
+			return out;
+		}, py::arg("actor_id"));
+		a_m.def("body_drag", &SPF::Engine::BodyDrag::Start, py::arg("actor_id"), py::arg("body_id"), py::arg("limb"),
+			py::call_guard<SPF::Runtime::WorkerRelease>());
+		a_m.def("body_drag_stop", &SPF::Engine::BodyDrag::Stop, py::arg("actor_id"), py::call_guard<SPF::Runtime::WorkerRelease>());
+		a_m.def("body_drag_state", [](RE::FormID a_actorId) -> py::object {
+			const auto state = SPF::Engine::BodyDrag::Get(a_actorId);
+			if (!state) return py::none();
+			py::dict out;
+			out["active"] = state->active;
+			out["ended"] = state->ended;
+			out["limb"] = GameText(state->limb);
+			out["gap"] = state->gap;
+			out["seconds"] = state->seconds;
+			out["freed"] = state->freed;
+			out["passing"] = state->passing;
 			return out;
 		}, py::arg("actor_id"));
 		a_m.def("get_node_positions", [](RE::FormID a_refId, std::vector<std::string> a_names) -> py::object {

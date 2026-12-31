@@ -1,6 +1,7 @@
 #include "Engine/SessionEnd.h"
 
 #include "Engine/ArmReach.h"
+#include "Engine/BodyDrag.h"
 #include "Engine/GameApi.h"
 #include "Engine/Highlight.h"
 #include "Engine/MoreEvents.h"
@@ -16,6 +17,7 @@ namespace SPF::Engine
 	void EndSession()
 	{
 		ArmReach::Clear();
+		BodyDrag::Clear();
 		GameApi::ForgetSession();
 		Highlight::Forget();
 		MoreEvents::ForgetWeather();

@@ -743,6 +743,25 @@ class InMemoryAiMixin:
     def arm_reach_stop(self, actor_id: int) -> None:
         self._record_ai("arm_reach_stop", actor_id)
 
+    def body_drag(self, actor_id: int, body_id: int, limb: int) -> bool:
+        self.dragging = {
+            "active": True,
+            "ended": "",
+            "limb": "NPC R Hand [RHnd]",
+            "gap": 5.0,
+            "seconds": 1.0,
+            "freed": 0,
+            "passing": False,
+        }
+        return self._record_ai("body_drag", actor_id, body_id, limb)
+
+    def body_drag_stop(self, actor_id: int) -> None:
+        self._record_ai("body_drag_stop", actor_id)
+        self.dragging = None
+
+    def body_drag_state(self, actor_id: int) -> dict[str, Any] | None:
+        return getattr(self, "dragging", None)
+
     def player_look(self, yaw: float, pitch: float, glide: float) -> bool:
         return self._record_ai("player_look", yaw, pitch, glide)
 

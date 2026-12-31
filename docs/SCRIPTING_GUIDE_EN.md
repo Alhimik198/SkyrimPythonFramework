@@ -1097,6 +1097,24 @@ await spf.reach_for(npc_id, dish_pos, taken, hand="right")
 - It takes about 1.6 seconds. When the arm is too short, the NPC leans forward; a thing too far away is only reached towards.
 - `False` means the NPC is not loaded, dead or not a person. `taken` runs all the same, so that the scene does not get stuck.
 
+### Dragging a Body
+
+> **Experimental.** The body is moved by the physics of the game.
+
+```python
+result = await spf.drag_body(guard_id, body_id, (x, y, z))   # or a reference as the place
+if result != "arrived":
+    spf.log_info(f"the body was left on the way: {result}")
+```
+
+The NPC walks to the body, takes the nearer foot (`limb="hand"` for a hand) and drags it to the place. `drag_body` borrows the NPC by itself; inside `borrow_npcs` give it the borrowed one.
+
+- Results: `"arrived"`, `"no way"`, `"refused"` (busy NPC, or the body cannot be taken), `"lost"`, `"interrupted"` (a fight, a talk), `"timeout"`. The body lies where it was let go, so try again later or leave it.
+- A body that gets caught goes through the obstacle for a moment: `get_body_drag(npc).freed` counts it.
+- For walks of your own: `start_body_drag`, `get_body_drag`, `stop_body_drag`.
+- People only, one body for one NPC, near the player: far away there is no physics. Not through doors with a loading screen. Nothing of it is saved: after loading a save the NPC no longer holds the body.
+- Leave the bodies of quests alone.
+
 ### Animations of Other Mods, Step by Step
 
 **1. See how the mod adds animations.** Look into its folder, `meshes/actors/character/animations/`:

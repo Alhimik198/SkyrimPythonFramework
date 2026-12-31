@@ -80,6 +80,7 @@ set(CORE_SOURCES
     src/Engine/GameThreadDispatcher.cpp
     src/Engine/AnimationEvents.cpp
     src/Engine/ArmReach.cpp
+    src/Engine/BodyDrag.cpp
     src/Engine/Microphone.cpp
     src/Engine/MoreEvents.cpp
     src/Engine/NpcControl.cpp

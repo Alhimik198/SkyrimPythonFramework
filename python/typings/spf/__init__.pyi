@@ -231,6 +231,7 @@ from spf.behaviors import (
     bind_behavior,
 )
 from spf.body import reach_for
+from spf.body_drag import BodyDrag, drag_body, get_body_drag, start_body_drag, stop_body_drag
 from spf.catalog import PlaceableObject, find_objects, get_object
 from spf.events import EventBus, bus, off, on, on_hotkey, on_mod_event, resolve_key_vk
 from spf.exports import papyrus_callable
@@ -894,4 +895,9 @@ __all__ = [
     "unequip_item",
     "unlock_word",
     "wait_for_event",
+    "BodyDrag",
+    "drag_body",
+    "get_body_drag",
+    "start_body_drag",
+    "stop_body_drag",
 ]
