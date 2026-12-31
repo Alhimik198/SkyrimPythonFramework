@@ -694,6 +694,18 @@ went = spf.give_back_stolen(owner_form_id, npc_id)  # all of this owner, worn th
 
 The owner is an NPC (base form) or a faction. The same things bought honestly stay. Quest items are left alone.
 
+**Witnesses.** Who is around, whom they belong to and what they see.
+
+```python
+people = spf.onlookers(1500.0) or []               # adults, awake, not fighting, in no scene
+owners = [p for p in people if p.owns(owner_form_id)]      # the NPC, or a member of the faction
+seen_me = [p.name for p in people if p.sees_player]
+missed = spf.who_sees_place(owners, (x, y, z))     # the place is before their eyes, even when it is empty
+guards = spf.guards_near(owners[0].law) if owners else []  # guards of this hold
+```
+
+`onlookers` costs one batch for everybody: ask every couple of seconds, not every frame. `sees_player` is one moment, and people turn away, so judge by several looks. `who_sees_place` sends a ray from the eyes and respects where the person is turned.
+
 ### People, shops, settings, saves
 
 ```python

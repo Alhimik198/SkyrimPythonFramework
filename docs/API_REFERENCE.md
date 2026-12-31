@@ -825,3 +825,12 @@
 - **class `UiWindow`** — Interactive standalone ImGui window toggleable independently from Control Center.
 - `on_ui_action(*, surface_id: 'str | None' = None, widget_id: 'str | None' = None, priority: 'int' = 0, owner: 'str | None' = None) -> 'Callable[[EventHandler], EventHandler]'` — Decorator subscribing to interactive ImGui `ui_action` events.
 - `ui_manager` — экземпляр `UiManager` (глобальный синглтон)
+
+## `spf.witnesses`
+
+- **class `Onlooker`** — An adult who is awake and minds their own life. `law` is the crime faction of their hold.
+  - `looks_towards(self, pos: 'Vec3 | Sequence[float]', angle: 'float' = 100.0) -> 'bool'` — Whether the place is before them, within `angle` degrees to either side.
+  - `owns(self, owner_form_id: 'int') -> 'bool'` — Whether a thing of this owner, an NPC or a faction, is theirs.
+- `guards_near(law: 'int', radius: 'float' = 2500.0) -> 'list[Onlooker]'` — Guards of this hold (`law` is its crime faction) around the player, the nearest first.
+- `onlookers(radius: 'float' = 2000.0, *, center: 'int' = 20) -> 'list[Onlooker] | None'` — People around `center` who could notice something, the nearest first.
+- `who_sees_place(people: 'Sequence[Onlooker]', pos: 'Vec3 | Sequence[float]', *, within: 'float' = 600.0) -> 'list[Onlooker]'` — Those of `people` who have the place before their eyes, even when nothing stands there.

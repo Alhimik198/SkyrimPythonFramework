@@ -432,6 +432,7 @@ from spf.types import (
     WorldSnapshot,
 )
 from spf.ui import HudPanel, McmPage, UiManager, UiSurface, UiWindow, on_ui_action, ui_manager
+from spf.witnesses import Onlooker, guards_near, onlookers, who_sees_place
 
 __version__ = "0.2.0"
 __all__ = [
@@ -682,6 +683,10 @@ __all__ = [
     "get_stolen_items",
     "get_world",
     "give_back_stolen",
+    "Onlooker",
+    "guards_near",
+    "onlookers",
+    "who_sees_place",
     "has_keyword",
     "has_line_of_sight",
     "has_magic_effect_with_keyword",
