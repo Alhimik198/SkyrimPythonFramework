@@ -50,7 +50,7 @@ A long scene or a show (minutes, several people):
 
 ## Spawning
 
-`await dummy(base, point)`, `await puppet(base, point)` of the prelude, `await clean()` at the end. A bandit such as `0x39CF6` is hostile at once: `spf.block_combat` until the moment, then `release_npc` + `spf.start_combat`. A spawned NPC may carry its weapon in the bag: `spf.equip_item`. Neutral bases near towns: guards attack a dummy of a hostile faction.
+`await dummy(base, point)`, `await puppet(base, point)` of the prelude, `await clean()` at the end. A bandit such as `0x39CF6` is hostile at once: `spf.block_combat` until the moment, then `release_npc` + `spf.start_combat`. A spawned NPC may carry its weapon in the bag: `spf.equip_item`. Neutral bases near towns: guards attack a dummy of a hostile faction. Never spawn from the `base_form_id` of a living guard or bandit (`0xFF...`): it belongs to that one NPC, and after a load the game crashes. Newer SPF refuses it.
 
 ## Reading
 
