@@ -264,6 +264,7 @@ namespace SPF::Engine
 		RE::FormID   ownerFormId{ 0 };
 		RE::FormID   linkedRefFormId{ 0 };
 		RE::FormID   leadsToFormId{ 0 };  // the door on the other side
+		Vec3         leadsToPos{};        // where one stands after going through
 		bool         isActor{ false };
 		bool         isDead{ false };
 		bool         isDisabled{ false };

@@ -599,6 +599,8 @@ class RefDetailsSnapshot:
     has_start_position: bool = False
     start_pos: Vec3 | None = None
     start_angle: Vec3 | None = None
+    # Of a door that loads another place: where one stands after going through, always on a floor
+    leads_to_pos: Vec3 | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> RefDetailsSnapshot:
@@ -634,6 +636,9 @@ class RefDetailsSnapshot:
             has_start_position=bool(data.get("has_start_position", False)),
             start_pos=_placed(data, "start_pos"),
             start_angle=_placed(data, "start_angle"),
+            leads_to_pos=Vec3.from_dict(data.get("leads_to_pos"))
+            if data.get("leads_to_form_id")
+            else None,
         )
 
 

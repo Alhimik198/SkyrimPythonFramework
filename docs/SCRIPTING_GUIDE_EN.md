@@ -476,7 +476,7 @@ for ref in potions:
 
 **Disabled objects.** By default the search skips disabled (invisible) references: picked-up items, quest NPCs whose quest has not started. Orders have no effect on such NPCs. If you do need them, pass `include_disabled=True` and check `ref.is_disabled`.
 
-**Where a door leads.** `spf.get_ref_details(door_id).leads_to_form_id` is the door on the other side of a load door, 0 for ordinary doors.
+**Where a door leads.** `spf.get_ref_details(door_id).leads_to_form_id` is the door on the other side of a load door, 0 for ordinary doors. `leads_to_pos` is where one stands after going through, always on a floor. The door itself may hang above it, so put things and bodies there: `spf.move_to(thing, door.leads_to_form_id, *offset)`, the offset being `leads_to_pos` minus the place of that door.
 
 **Where an object was originally placed.** `get_ref_details` also returns the position defined in the plugin (ESP/ESM):
 
@@ -661,6 +661,7 @@ To reiterate the main point: mutations are queued and executed on an upcoming fr
 - `add_item` / `remove_item` with `silent=False` display the "Added..." HUD message. FormLists are expanded and leveled lists are resolved for the player's level. No more items are removed than the inventory holds.
 - `delete_reference` takes a moment for an NPC: its model finishes loading, the NPC disappears, and half a second later it is gone. You need not do anything else.
 - `place_at_me` given a leveled actor or item list spawns the resolved entry.
+- The `base_form_id` of a guard or a bandit is often temporary (`0xFF...`): the game made it for that one NPC. `place_at_me` returns `None` (or takes the NPC it was made from, when the game remembers it). To spawn a guard, use a record of a plugin. Do not keep such ids across loads.
 - `kill_actor` performs a real kill: the body ragdolls and the death event fires. `resurrect_actor` leaves living actors and NPCs marked to start dead untouched.
 - `add_perk` / `remove_perk` also work on NPCs, but they modify the **base** record: all copies of that NPC receive the perk. Saves do not keep it: add it again after every load.
 - `set_essential` and `set_protected` are mutually exclusive: enabling one clears the other. On an NPC reference (not a base record) the protection lasts until a save is loaded or the game is closed, also for NPCs a script created. A killing blow leaves the NPC with a tenth of its health.

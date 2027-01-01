@@ -1,6 +1,8 @@
 #include "GameApiShared.h"
+#include "Engine/FormJournal.h"
 #include "Engine/GameThreadDispatcher.h"
 #include "Engine/ObjectHandle.h"
+#include "Engine/SaveRules.h"
 
 namespace SPF::Engine
 {
@@ -20,6 +22,21 @@ namespace SPF::Engine
 				}
 			}
 			return true;
+		}
+
+		// The game makes a base of its own for each NPC of a leveled list and throws it away with that
+		// NPC: after a load the id belongs to somebody else, and a second NPC made from it crashes the
+		// game. The NPC it was made from serves instead; nullptr when there is none. Clones are kept.
+		RE::TESBoundObject* LastingBase(RE::TESBoundObject* a_base)
+		{
+			auto* npc = a_base ? a_base->As<RE::TESNPC>() : nullptr;
+			if (!npc || !SaveRules::IsDynamicId(npc->GetFormID())) return a_base;
+			for (int i = 0; npc && i < 8; ++i) {
+				if (!SaveRules::IsDynamicId(npc->GetFormID()) || FormJournal::GetSingleton()->KeyForForm(npc).starts_with("clone:")) return npc;
+				npc = npc->baseTemplateForm ? npc->baseTemplateForm->As<RE::TESNPC>() : nullptr;
+			}
+			logger::warn("[PlaceAtMe] 0x{:08X} is a temporary base of one NPC and cannot be used for another", a_base->GetFormID());
+			return nullptr;
 		}
 
 		// Invokes TESObjectREFR::MoveTo_Impl (private in CommonLibSSE-NG TESObjectREFR.h; same SE+AE
@@ -334,7 +351,7 @@ namespace SPF::Engine
 						}
 					}
 				} else {
-					boundObj = baseForm->As<RE::TESBoundObject>();
+					boundObj = LastingBase(baseForm->As<RE::TESBoundObject>());
 				}
 				if (!boundObj) {
 					return NearbyRefSnapshot{};

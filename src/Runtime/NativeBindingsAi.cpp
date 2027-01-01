@@ -121,6 +121,7 @@ namespace
 		d["owner_form_id"] = a_r.ownerFormId;
 		d["linked_ref_form_id"] = a_r.linkedRefFormId;
 		d["leads_to_form_id"] = a_r.leadsToFormId;
+		d["leads_to_pos"] = SPF::Runtime::Vec3ToPyDict(a_r.leadsToPos);
 		d["is_actor"] = a_r.isActor;
 		d["is_dead"] = a_r.isDead;
 		d["is_disabled"] = a_r.isDisabled;

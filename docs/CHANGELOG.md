@@ -3,6 +3,8 @@
 
 ## Unreleased
 - **People drag the dead** (experimental): `await spf.drag_body(npc, body, place)`. The NPC takes the body by a hand or a foot and walks, the body trails behind; when it is caught, it goes through the obstacle for a moment. `start_body_drag`, `get_body_drag` and `stop_body_drag` for walks of your own.
+- `get_ref_details(door).leads_to_pos`: where one stands after going through a load door, always on a floor.
+- `place_at_me` with the base of a living guard or bandit (`0xFF...`, made by the game for that one NPC) returns `None`, or takes the NPC it was made from when the game remembers it. Before, the spawned one could crash the game when a save was loaded.
 - `reach_for` moves the arm: before, the bones were turned at a moment when the game took no notice.
 - **Witnesses:** `spf.onlookers`, `spf.who_sees_place`, `spf.guards_near`: who is around, whose a thing is, who sees the player or an empty place on a table.
 - **Clones outlive a restart of the game by default:** `[Forms] persistent_clones` is on in a new `SkyrimPythonFramework.ini`. If you keep your old one, change the line there.
